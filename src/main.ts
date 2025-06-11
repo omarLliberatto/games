@@ -1,23 +1,30 @@
-import { NestFactory, Reflector } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 
-import { JwtGuard } from './auth/guard/jwt-auth.guard';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
+import {
+  FastifyAdapter,
+  NestFastifyApplication,
+} from '@nestjs/platform-fastify';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    new FastifyAdapter(),
+  );
   app.setGlobalPrefix('api/v1');
 
-  app.useGlobalFilters(new GlobalErrorHandler());
+  const httpAdapterHost = app.get(HttpAdapterHost);
+  app.useGlobalFilters(new GlobalErrorHandler(httpAdapterHost));
 
   app.enableCors({
     origin: '*',
   });
 
   const config = new DocumentBuilder()
-    .setTitle('Vextar - Blueprint')
+    .setTitle('Casino API')
     .setVersion('1.0')
     .addBearerAuth(
       {

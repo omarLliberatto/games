@@ -1,3 +1,3 @@
 [submodule "src/submodules/error-handler"]
 	path = src/submodules/error-handler
-	url = https://github.com/vextar-lat/ms-error-handler.git
+	url = git@github.com:vextar-lat/ms-error-handler.git

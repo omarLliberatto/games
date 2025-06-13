@@ -50,7 +50,7 @@ export class RolesController {
   }
 
   @Put(':id')
-  @ApiOkResponse({ status: 200, type: Role })
+  @ApiOkResponse({ type: Role })
   @RequirePermissions(Permissions.UPDATE_ROLE)
   update(@Param('id') id: string, @Body() updateRoleDto: UpdateRoleDto) {
     return this.rolesService.update(id, updateRoleDto);

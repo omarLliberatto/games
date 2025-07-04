@@ -8,8 +8,6 @@ import { SignInDto } from '../dtos/sign-in.dto';
 import { SignInResponseDto } from '../dtos/sign-in-response.dto';
 import { JwtRefreshGuard } from '../guard/jwt-refrest.guard';
 import { LogoutResponseDto } from '../dtos/logout-response.dto';
-import { SignUpDto } from '../dtos/sign-up.dto';
-import { SignUpResponseDto } from '../dtos/sign-up-response.dto';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -22,13 +20,6 @@ export class AuthController {
   @ApiResponse({ status: 200, type: SignInResponseDto })
   login(@Body() signInDto: SignInDto) {
     return this.authService.generateJWT(signInDto);
-  }
-
-  @Post('sign-up')
-  @IsPublicApi()
-  @ApiResponse({ status: 201, type: SignUpResponseDto })
-  async signUp(@Body() signUpDto: SignUpDto) {
-    return this.authService.signUp(signUpDto);
   }
 
   @Post('refresh')

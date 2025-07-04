@@ -12,7 +12,6 @@ export class UsersRepository {
     lastName: true,
     username: true,
     email: true,
-    roleId: true,
     createdAt: true,
     updatedAt: true,
   };

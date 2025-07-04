@@ -1,16 +1,16 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
-import * as Joi from 'joi';
+
 import { config } from './config';
+import { EnvSchema } from './env-schema';
+import { JwtGuard } from './auth/guard/jwt-auth.guard';
+
+// Modules
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { UsersModule } from './users/users.module';
-import { RolesModule } from './roles/roles.module';
-import { PermissionsModule } from './permissions/permissions.module';
-import { APP_GUARD } from '@nestjs/core';
-import { PermissionsGuard } from './auth/guard/permissions.guard';
-import { JwtGuard } from './auth/guard/jwt-auth.guard';
 
 @Module({
   imports: [
@@ -18,31 +18,18 @@ import { JwtGuard } from './auth/guard/jwt-auth.guard';
       envFilePath: '.env',
       isGlobal: true,
       load: [config],
-      validationSchema: Joi.object({
-        HTTP_PORT: Joi.number().default(2001),
-        DATABASE_URL: Joi.string().required(),
-        JWT_SECRET: Joi.string().required(),
-        JWT_EXPIRES_IN: Joi.string().required(),
-        JWT_EXPIRES_IN_REFRESH: Joi.string().required(),
-        DEFAULT_ROLE: Joi.string().uuid().required(),
-      }),
+      validationSchema: EnvSchema,
     }),
     DatabaseModule,
     AuthModule,
     CommonModule,
     UsersModule,
-    RolesModule,
-    PermissionsModule,
   ],
   controllers: [],
   providers: [
     {
       provide: APP_GUARD,
       useClass: JwtGuard,
-    },
-    {
-      provide: APP_GUARD,
-      useClass: PermissionsGuard,
     },
   ],
 })

@@ -1,6 +1,4 @@
 import {
-  BadRequestException,
-  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -12,8 +10,6 @@ import { HashService } from '@common/services/hash.service';
 import { UsersService } from 'src/users/users.service';
 import { SignInDto } from '../dtos/sign-in.dto';
 import { UserListDto } from 'src/users/dto/user-list.dto';
-import { SignUpDto } from '../dtos/sign-up.dto';
-import { CreateUserDto } from 'src/users/dto/create-user.dto';
 
 import { config } from 'src/config';
 import { ConfigType } from '@nestjs/config';
@@ -22,7 +18,6 @@ import { ConfigType } from '@nestjs/config';
 export class AuthService {
   constructor(
     private jwtService: JwtService,
-    @Inject(config.KEY) private configService: ConfigType<typeof config>,
     private usersService: UsersService,
     private hashService: HashService,
   ) {}
@@ -34,28 +29,6 @@ export class AuthService {
     const isMatch = this.hashService.checkHash(password, user.password);
     if (!isMatch) throw new UnauthorizedException('Incorrect Password');
     return user;
-  }
-
-  async signUp(data: SignUpDto) {
-    if (data.password !== data.repeatPassword)
-      throw new BadRequestException('Passwords does not match');
-
-    const checkUser = await this.usersService.findByUsername(data.email);
-    if (checkUser) throw new ConflictException('User already exists');
-
-    const user: CreateUserDto = {
-      name: data.name,
-      lastName: data.lastName,
-      password: data.password,
-      username: data.email,
-      email: data.email,
-      roleId: this.configService.defaultRole,
-    };
-
-    await this.usersService.create(user);
-    return {
-      message: 'Signed up successfully',
-    };
   }
 
   async generateJWT(signInDto: SignInDto) {

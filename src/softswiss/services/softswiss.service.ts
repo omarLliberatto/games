@@ -4,9 +4,32 @@ import { GetGamesRequestConfig } from '../dtos/games-list-request';
 import { ISO_1366_Countries as L } from '@common/enums/ISO-3166.enum';
 import { GameListResponse } from '../dtos/games-list.response';
 
+import { PrismaService } from '@db/prisma/prisma.service';
+
 @Injectable()
 export class SoftswissService {
-  constructor(private http: SignedHttpService) {}
+  constructor(
+    private http: SignedHttpService,
+    private prisma: PrismaService,
+  ) {}
+
+  unhandledWebhook(
+    body: any,
+    method: string,
+    url: string,
+    query: any,
+    headers: any,
+  ) {
+    return this.prisma.softswissLog.create({
+      data: {
+        url,
+        method,
+        requestBody: { body },
+        queryParams: { query },
+        requestHeaders: { headers },
+      },
+    });
+  }
 
   getGamesList() {
     const payload: GetGamesRequestConfig = {

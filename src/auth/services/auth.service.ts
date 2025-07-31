@@ -26,7 +26,7 @@ export class AuthService {
     const user = await this.usersService.findByUsername(username);
     if (!user) throw new NotFoundException(`User not found`);
 
-    const isMatch = this.hashService.checkHash(password, user.password);
+    const isMatch = this.hashService.checkPassword(password, user.password);
     if (!isMatch) throw new UnauthorizedException('Incorrect Password');
     return user;
   }

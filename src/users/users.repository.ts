@@ -44,7 +44,7 @@ export class UsersRepository {
     return this.prisma.user.create({
       data: {
         ...data,
-        password: this.hashService.createHash(data.password),
+        password: this.hashService.hashPassword(data.password),
       },
     });
   }
@@ -54,13 +54,13 @@ export class UsersRepository {
       where: { id },
       data: {
         ...data,
-        password: this.hashService.createHash(data.password),
+        password: this.hashService.hashPassword(data.password),
       },
     });
   }
 
   async updateRefreshToken(id: string, token: string | null) {
-    const refreshToken = token ? this.hashService.createHash(token) : null;
+    const refreshToken = token ? this.hashService.hashPassword(token) : null;
 
     return this.prisma.user.update({
       where: { id },

@@ -31,7 +31,7 @@ export class JwtRefreshStrategy extends PassportStrategy(
 
     if (!user) throw new UnauthorizedException('Invalid Refresh Token');
 
-    const isMatch = await this.hashService.checkHash(
+    const isMatch = await this.hashService.checkPassword(
       refreshToken,
       user.refreshToken,
     );

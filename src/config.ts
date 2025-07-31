@@ -11,6 +11,10 @@ const config = registerAs('config', () => {
       JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN,
       JWT_EXPIRES_IN_REFRESH: process.env.JWT_EXPIRES_IN_REFRESH,
     },
+    softswiss: {
+      AUTH_TOKEN: process.env.AUTH_TOKEN,
+      HOST: process.env.SOFTSWISS_HOST,
+    },
   };
 });
 

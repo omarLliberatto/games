@@ -37,7 +37,7 @@ export class SoftswissService {
       filter: {
         fee_groups: ['provider1_feegroup1', 'provider3_feegroup2'],
         include_recalled: true,
-        licences: [L.ALGERIA, L.BELARUS],
+        licences: [L.PARAGUAY],
         producers: ['producer1', 'producer2', 'producer3'],
         providers: ['provider1', 'provider2'],
       },

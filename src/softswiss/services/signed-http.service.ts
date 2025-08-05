@@ -10,7 +10,8 @@ export class SignedHttpService extends HttpService {
   constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {
     super(
       axios.create({
-        baseURL: 'https://casino.rtd.a8r.games',
+        // baseURL: 'https://casino.demo.a8r.games/',
+        baseURL: env.softswiss.HOST,
       }),
     );
 
@@ -30,5 +31,7 @@ export class SignedHttpService extends HttpService {
 
       return config;
     });
+
+    this.axiosRef.interceptors.response.use((response) => response.data);
   }
 }

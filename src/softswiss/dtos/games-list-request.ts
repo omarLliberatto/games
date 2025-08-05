@@ -2,7 +2,7 @@ import { ISO_1366_Countries } from '@common/enums/ISO-3166.enum';
 
 export interface GetGamesRequestConfig {
   casino_id: string;
-  filter: GameFilter;
+  filter: any;
 }
 
 interface GameFilter {

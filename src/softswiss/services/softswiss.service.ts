@@ -1,16 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { SignedHttpService } from './signed-http.service';
 import { GetGamesRequestConfig } from '../dtos/games-list-request';
-import { ISO_1366_Countries as L } from '@common/enums/ISO-3166.enum';
 import { GameListResponse } from '../dtos/games-list.response';
 
 import { PrismaService } from '@db/prisma/prisma.service';
+import { ConfigType } from '@nestjs/config';
+import { config } from 'src/config';
+import { catchError } from 'rxjs';
 
 @Injectable()
 export class SoftswissService {
   constructor(
     private http: SignedHttpService,
     private prisma: PrismaService,
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
   unhandledWebhook(
@@ -20,6 +23,16 @@ export class SoftswissService {
     query: any,
     headers: any,
   ) {
+    const data = {
+      url,
+      method,
+      requestBody: { body },
+      queryParams: { query },
+      requestHeaders: { headers },
+    };
+
+    console.log(data);
+
     return this.prisma.softswissLog.create({
       data: {
         url,
@@ -31,21 +44,56 @@ export class SoftswissService {
     });
   }
 
+  getProviders() {
+    const payload = {
+      casino_id: this.env.softswiss.CASINO_ID,
+    };
+
+    return this.http.post('/v2/casino_a8r.Game/Providers', payload);
+  }
+
   getGamesList() {
     const payload: GetGamesRequestConfig = {
-      casino_id: 'casino_id_example',
+      casino_id: this.env.softswiss.CASINO_ID,
       filter: {
-        fee_groups: ['provider1_feegroup1', 'provider3_feegroup2'],
         include_recalled: true,
-        licences: [L.PARAGUAY],
-        producers: ['producer1', 'producer2', 'producer3'],
-        providers: ['provider1', 'provider2'],
+        licences: ['EE'],
+        providers: ['bgmng', 'acceptance'],
       },
     };
 
-    return this.http.post<GameListResponse>(
-      '/v2/casino_a8r.Game/List',
-      payload,
+    return this.http
+      .post<GameListResponse>('/v2/casino_a8r.Game/List', payload)
+      .pipe(
+        catchError((error) => {
+          console.error(error.response.data);
+          throw error;
+        }),
+      );
+  }
+
+  getDemoLauncher(
+    gameId: string,
+    playerIP: string,
+    clientType: 'desktop' | 'mobile',
+  ) {
+    const payload = {
+      casino_id: this.env.softswiss.CASINO_ID,
+      game: gameId,
+      locale: 'es',
+      ip: playerIP,
+      client_type: clientType,
+      urls: {
+        return_url: 'https://games-staging.orbitalsolutions.dev/',
+      },
+      jurisdiction: 'EE',
+    };
+
+    return this.http.post('/v2/casino_a8r.Launcher/Demo', payload).pipe(
+      catchError((error) => {
+        console.error(error.response.data);
+        throw error;
+      }),
     );
   }
 }

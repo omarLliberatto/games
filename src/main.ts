@@ -12,7 +12,10 @@ import { GlobalErrorHandler } from './submodules/error-handler/filters/global-er
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    new FastifyAdapter({
+      // ! Security breach - Remove this for production
+      trustProxy: true,
+    }),
   );
   app.setGlobalPrefix('api/v1');
 

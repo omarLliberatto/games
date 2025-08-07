@@ -130,7 +130,7 @@ export class SoftswissService {
       session_payload: sessionId,
     };
 
-    return this.http.post('/v2/casino_a8r.Launcher/Demo', payload).pipe(
+    return this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
       catchError((error) => {
         console.error(error.response.data);
         throw error;

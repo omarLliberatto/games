@@ -41,10 +41,45 @@ export class SoftswissController {
     return this.softswissService.getDemoLauncher(id, IP, clientType);
   }
 
+  @Get('games/real/:id')
+  @IsPublicApi()
+  getRealLauncher(@Param('id') id: string, @Req() request: Request) {
+    const IP = request.ip;
+    const userAgent = request.headers['user-agent'];
+    const parser = new UAParser(userAgent);
+    const result = parser.getResult();
+    const clientType = result.device.type ? 'mobile' : 'desktop';
+
+    console.log('GAME REAL LAUNCHER', {
+      IP,
+      clientType,
+    });
+
+    return this.softswissService.getDemoLauncher(id, IP, clientType);
+  }
+
   @Get('providers')
   @IsPublicApi()
   async getProviders() {
     return this.softswissService.getProviders();
+  }
+
+  @Post()
+  @IsPublicApi()
+  async rootCallback(
+    @Body() body: CallbackData,
+    @Query() query: CallbackQuery,
+    @Req() req: Request,
+  ) {
+    const { method, url, headers } = req;
+
+    return this.softswissService.unhandledWebhook(
+      body,
+      method,
+      url,
+      query,
+      headers,
+    );
   }
 
   @Post('*')

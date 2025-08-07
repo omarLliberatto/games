@@ -8,6 +8,21 @@ import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 import { catchError } from 'rxjs';
 
+const mockPlayer = {
+  id: '458f80a6-c9e8-46b6-802f-83d284b23051',
+  email: 'matias@vextar.lat',
+  firstname: 'Matias',
+  lastname: 'Vextar',
+  nickname: 'Matias-Vextar',
+  date_of_birth: '2003-12-31T15:30:00Z',
+  registered_at: '2024-12-31T15:30:00Z',
+  country: 'EE',
+  tags: [],
+  currency: 'USD',
+};
+
+const sessionId = '7458f80a6-c9e8-46c6-802f-83d284b23012';
+
 @Injectable()
 export class SoftswissService {
   constructor(
@@ -30,8 +45,6 @@ export class SoftswissService {
       queryParams: { query },
       requestHeaders: { headers },
     };
-
-    console.log(data);
 
     return this.prisma.softswissLog.create({
       data: {
@@ -87,6 +100,34 @@ export class SoftswissService {
         return_url: 'https://games-staging.orbitalsolutions.dev/',
       },
       jurisdiction: 'EE',
+    };
+
+    return this.http.post('/v2/casino_a8r.Launcher/Demo', payload).pipe(
+      catchError((error) => {
+        console.error(error.response.data);
+        throw error;
+      }),
+    );
+  }
+
+  getRealLauncher(
+    gameId: string,
+    playerIP: string,
+    clientType: 'desktop' | 'mobile',
+  ) {
+    const payload = {
+      casino_id: this.env.softswiss.CASINO_ID,
+      game: gameId,
+      locale: 'es',
+      ip: playerIP,
+      client_type: clientType,
+      urls: {
+        return_url: 'https://games-staging.orbitalsolutions.dev/',
+        deposit_url: 'https://games-staging.orbitalsolutions.dev/',
+      },
+      player: mockPlayer,
+      jurisdiction: 'EE',
+      session_payload: sessionId,
     };
 
     return this.http.post('/v2/casino_a8r.Launcher/Demo', payload).pipe(

@@ -55,7 +55,7 @@ export class SoftswissController {
       clientType,
     });
 
-    return this.softswissService.getDemoLauncher(id, IP, clientType);
+    return this.softswissService.getRealLauncher(id, IP, clientType);
   }
 
   @Get('providers')

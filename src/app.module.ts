@@ -27,7 +27,6 @@ import { SoftswissModule } from './softswiss/softswiss.module';
     UsersModule,
     SoftswissModule,
   ],
-  controllers: [],
   providers: [
     {
       provide: APP_GUARD,

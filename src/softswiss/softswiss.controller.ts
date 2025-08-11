@@ -64,24 +64,6 @@ export class SoftswissController {
     return this.softswissService.getProviders();
   }
 
-  @Post()
-  @IsPublicApi()
-  async rootCallback(
-    @Body() body: CallbackData,
-    @Query() query: CallbackQuery,
-    @Req() req: Request,
-  ) {
-    const { method, url, headers } = req;
-
-    return this.softswissService.unhandledWebhook(
-      body,
-      method,
-      url,
-      query,
-      headers,
-    );
-  }
-
   @Post('*')
   @IsPublicApi()
   async callback(

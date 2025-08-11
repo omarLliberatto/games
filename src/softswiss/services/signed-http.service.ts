@@ -8,12 +8,7 @@ import axios from 'axios';
 
 export class SignedHttpService extends HttpService {
   constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {
-    super(
-      axios.create({
-        // baseURL: 'https://casino.demo.a8r.games/',
-        baseURL: env.softswiss.HOST,
-      }),
-    );
+    super(axios.create({ baseURL: env.softswiss.HOST }));
 
     this.axiosRef.interceptors.request.use((config) => {
       if (config.data) {

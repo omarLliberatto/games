@@ -1,11 +1,13 @@
-export interface PlayerBalanceRequest {
-  currency: string;
-  game_id: string;
-  player_id: string;
-  session_payload: string;
-  wallet_id: string;
+import { ApiProperty } from '@nestjs/swagger';
+
+export class PlayerBalanceRequest {
+  @ApiProperty() currency: string;
+  @ApiProperty() game_id: string;
+  @ApiProperty() player_id: string;
+  @ApiProperty() session_payload: string;
+  @ApiProperty() wallet_id: string;
 }
 
-export interface PlayerBalanceResponse {
-  balance: string;
+export class PlayerBalanceResponse {
+  @ApiProperty() balance: string;
 }

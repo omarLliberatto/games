@@ -20,7 +20,7 @@ const mockPlayer = {
 };
 
 @Controller('softswiss')
-@UseGuards(SoftswissGuardGuard)
+// @UseGuards(SoftswissGuardGuard)
 export class HooksController {
   @IsPublicApi()
   @HttpCode(200)

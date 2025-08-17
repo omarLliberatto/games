@@ -13,14 +13,14 @@ import {
 } from './types/hooks/player-balance';
 import { IsPublicApi } from 'src/auth/decorators/public-api.decorator';
 import { BetWinRequest, BetWinResponse } from './types/hooks/bet-win';
-import { SoftswissGuardGuard } from './guards/softswiss-guard/softswiss-guard.guard';
+import { SoftswissGuard } from './guards/softswiss-guard/softswiss.guard';
 
 const mockPlayer = {
   balance: '100.00',
 };
 
 @Controller('softswiss')
-// @UseGuards(SoftswissGuardGuard)
+@UseGuards(SoftswissGuard)
 export class HooksController {
   @IsPublicApi()
   @HttpCode(200)

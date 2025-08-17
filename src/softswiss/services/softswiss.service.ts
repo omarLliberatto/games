@@ -27,34 +27,41 @@ const sessionId = '7458f80a6-c9e8-46c6-802f-83d284b23012';
 export class SoftswissService {
   constructor(
     private http: SignedHttpService,
-    private prisma: PrismaService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
+    private prisma: PrismaService,
   ) {}
 
-  unhandledWebhook(
-    body: any,
-    method: string,
-    url: string,
-    query: any,
-    headers: any,
-  ) {
-    const data = {
-      url,
-      method,
-      requestBody: { body },
-      queryParams: { query },
-      requestHeaders: { headers },
-    };
+  async getLogs(query: { page?: number; count?: number; path?: string }) {
+    const page = query.page && query.page > 0 ? query.page : 1;
+    const count = query.count && query.count > 0 ? query.count : 10;
+    const skip = (page - 1) * count;
 
-    return this.prisma.softswissLog.create({
-      data: {
-        url,
-        method,
-        requestBody: { body },
-        queryParams: { query },
-        requestHeaders: { headers },
-      },
-    });
+    const where: any = {};
+
+    if (query.path) {
+      where.url = {
+        contains: query.path, // busca substring
+        mode: 'insensitive', // case insensitive
+      };
+    }
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.softswissLog.findMany({
+        where,
+        skip,
+        take: count,
+        orderBy: { date: 'desc' },
+      }),
+      this.prisma.softswissLog.count({ where }),
+    ]);
+
+    return {
+      page,
+      count,
+      total,
+      totalPages: Math.ceil(total / count),
+      items,
+    };
   }
 
   getProviders() {

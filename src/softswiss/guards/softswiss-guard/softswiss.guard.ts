@@ -11,7 +11,7 @@ import { Observable } from 'rxjs';
 import { config } from 'src/config';
 
 @Injectable()
-export class SoftswissGuardGuard implements CanActivate {
+export class SoftswissGuard implements CanActivate {
   constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {}
 
   canActivate(
@@ -36,6 +36,9 @@ export class SoftswissGuardGuard implements CanActivate {
   }
 
   createSignature(body: any) {
+    body = body || {};
+    body = typeof body === 'string' ? body : JSON.stringify(body);
+
     return createHmac('sha256', this.env.softswiss.AUTH_TOKEN)
       .update(body)
       .digest('hex');

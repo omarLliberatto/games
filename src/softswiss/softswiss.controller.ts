@@ -64,21 +64,17 @@ export class SoftswissController {
     return this.softswissService.getProviders();
   }
 
-  @Post('*')
+  @Get('logs')
   @IsPublicApi()
-  async callback(
-    @Body() body: CallbackData,
-    @Query() query: CallbackQuery,
-    @Req() req: Request,
+  getLogs(
+    @Query('page') page?: number,
+    @Query('count') count?: number,
+    @Query('path') path?: string,
   ) {
-    const { method, url, headers } = req;
-
-    return this.softswissService.unhandledWebhook(
-      body,
-      method,
-      url,
-      query,
-      headers,
-    );
+    return this.softswissService.getLogs({
+      page: Number(page),
+      count: Number(count),
+      path,
+    });
   }
 }

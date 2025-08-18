@@ -1,7 +1,7 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
+  BadRequestException,
   Inject,
   Injectable,
 } from '@nestjs/common';
@@ -21,16 +21,16 @@ export class SoftswissGuard implements CanActivate {
     const body = request.body;
     const forbiddenResponse = {
       code: 'invalid_argument',
-      meta: { api_code: 403 },
+      meta: { api_code: 400 },
     };
 
     const expectedSignature = this.createSignature(body);
     const signature = request.headers['x-request-sign'];
 
-    if (!signature) throw new ForbiddenException(forbiddenResponse);
+    if (!signature) throw new BadRequestException(forbiddenResponse);
 
     if (signature !== expectedSignature)
-      throw new ForbiddenException(forbiddenResponse);
+      throw new BadRequestException(forbiddenResponse);
 
     return true;
   }

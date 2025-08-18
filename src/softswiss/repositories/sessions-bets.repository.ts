@@ -41,6 +41,14 @@ export class SessionsBetsRepository {
     type: BetType,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      const existingBet = await tx.sessionBet.findFirst({
+        where: {
+          externalId: transaction.id,
+        },
+      });
+
+      if (existingBet) return existingBet;
+
       const player = await tx.player.findUnique({
         where: { id: payload.player_id },
       });

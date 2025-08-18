@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/hooks/bet-win';
@@ -80,6 +80,8 @@ export class SessionsBetsRepository {
       const balanceChange = type === BetType.WIN ? amount : -amount;
       const newBalance = player.balance + balanceChange;
 
+      Logger.log(`${type} ${sessionBet.id}: ${amount} - BALANCE ${newBalance}`);
+
       await tx.player.update({
         where: { id: player.id },
         data: { balance: newBalance },
@@ -123,6 +125,10 @@ export class SessionsBetsRepository {
       });
       const balanceChange = bet.type === BetType.WIN ? -bet.amount : bet.amount;
       const newBalance = player.balance + balanceChange;
+
+      Logger.warn(
+        `ROLLBACK ${updatedBet.type} ${updatedBet.id}: ${updatedBet.amount} - BALANCE ${newBalance}`,
+      );
 
       await tx.player.update({
         where: { id: player.id },

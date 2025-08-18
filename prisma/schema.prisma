@@ -85,7 +85,7 @@ model SessionBet {
   session   PlayerSession @relation(fields: [sessionId], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @updatedAt @map("updated_at") @default(now())
 
   @@map("session_bets")
 }

@@ -28,10 +28,10 @@ import { SoftswissModule } from './softswiss/softswiss.module';
     SoftswissModule,
   ],
   providers: [
-    {
-      provide: APP_GUARD,
-      useClass: JwtGuard,
-    },
+    // {
+    //   provide: APP_GUARD,
+    //   useClass: JwtGuard,
+    // },
   ],
 })
 export class AppModule {}

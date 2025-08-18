@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/hooks/bet-win';
+import { BetType } from '@prisma/client';
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -50,7 +51,7 @@ export class SessionsBetsRepository {
           amount: Number(transaction.amount),
           currency: payload.currency,
           externalId: transaction.id,
-          type: transaction.bet_type,
+          type: BetType.BET,
           status: 'OK',
           reason: null,
         },
@@ -82,7 +83,7 @@ export class SessionsBetsRepository {
           amount: Number(transaction.amount),
           currency: payload.currency,
           externalId: transaction.id,
-          type: transaction.bet_type,
+          type: BetType.WIN,
           status: 'OK',
           reason: null,
         },

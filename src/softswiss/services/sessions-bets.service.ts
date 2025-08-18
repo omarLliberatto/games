@@ -89,7 +89,7 @@ export class SessionsBetsService {
 
     for (const transaction of data.transactions) {
       handledTransactions.push(
-        await this.sessionsBetsRepository.handleRollback(transaction),
+        await this.sessionsBetsRepository.handleRollback(data, transaction),
       );
     }
 

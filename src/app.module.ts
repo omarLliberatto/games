@@ -12,7 +12,6 @@ import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { UsersModule } from './users/users.module';
 import { SoftswissModule } from './softswiss/softswiss.module';
-import { SessionsBetsService } from './softswiss/services/sessions-bets.service';
 
 @Module({
   imports: [
@@ -33,7 +32,6 @@ import { SessionsBetsService } from './softswiss/services/sessions-bets.service'
       provide: APP_GUARD,
       useClass: JwtGuard,
     },
-    SessionsBetsService,
   ],
 })
 export class AppModule {}

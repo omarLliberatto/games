@@ -5,8 +5,8 @@ import { SoftswissService } from './services/softswiss.service';
 import { SoftswissController } from './softswiss.controller';
 import { SignedHttpService } from './services/signed-http.service';
 import { SessionsBetsController } from './controllers/sessions-bets.controller';
-import { SessionsBetsRepository } from './repositories/sessions-bets.repository';
 import { SessionsBetsService } from './services/sessions-bets.service';
+import { SessionsBetsRepository } from './repositories/sessions-bets.repository';
 
 @Module({
   imports: [HttpModule],
@@ -15,8 +15,8 @@ import { SessionsBetsService } from './services/sessions-bets.service';
     SoftswissService,
     SignedHttpService,
 
-    SessionsBetsService,
     SessionsBetsRepository,
+    SessionsBetsService,
   ],
 })
 export class SoftswissModule {}

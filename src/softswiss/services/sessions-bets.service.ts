@@ -6,6 +6,7 @@ import {
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
 import { BetWinRequest } from '../types/hooks/bet-win';
 import { BetType, SessionBet } from '@prisma/client';
+import { RollbackBetRequest } from '../types/hooks/rollback';
 
 @Injectable()
 export class SessionsBetsService {
@@ -76,6 +77,29 @@ export class SessionsBetsService {
         return {
           id: bet.externalId,
           bonus_amount: bet.amount.toString(),
+          id_casino: bet.id,
+          processed_at: bet.createdAt.toISOString(),
+        };
+      }),
+    };
+  }
+
+  async handleRollback(data: RollbackBetRequest) {
+    const handledTransactions: SessionBet[] = [];
+
+    for (const transaction of data.transactions) {
+      handledTransactions.push(
+        await this.sessionsBetsRepository.handleRollback(transaction),
+      );
+    }
+
+    const currentPlayerBalance = await this.getPlayerBalance(data.player_id);
+    return {
+      balance: currentPlayerBalance.balance,
+      round_id_casino: data.round_id,
+      transactions: handledTransactions.map((bet) => {
+        return {
+          id: bet.externalId,
           id_casino: bet.id,
           processed_at: bet.createdAt.toISOString(),
         };

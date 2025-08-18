@@ -47,8 +47,8 @@ enum ClientType {
 model PlayerSession {
   id         String     @id @default(uuid()) @db.Uuid
   gameId     String     @map("game_id")
-  playerIp   String @map("player_ip")
-  clientType ClientType     @map("client_type")
+  playerIp   String     @map("player_ip")
+  clientType ClientType @map("client_type")
 
   createdAt DateTime @default(now()) @map("created_at")
 
@@ -75,7 +75,7 @@ model SessionBet {
   roundId    String @map("round_id")
   amount     Float  @map("amount")
   currency   String @map("currency")
-  externalId String @map("external_id")
+  externalId String @unique @map("external_id")
 
   type   BetType   @default(BET) @map("type")
   status BetStatus @default(OK) @map("status")
@@ -85,6 +85,7 @@ model SessionBet {
   session   PlayerSession @relation(fields: [sessionId], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("session_bets")
 }

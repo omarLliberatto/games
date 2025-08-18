@@ -3,6 +3,10 @@ import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/hooks/bet-win';
 import { BetType } from '@prisma/client';
+import {
+  RollbackBetRequest,
+  RollbackBetRequestTransaction,
+} from '../types/hooks/rollback';
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -91,5 +95,41 @@ export class SessionsBetsRepository {
 
   async handleWin(payload: BetWinRequest, transaction: RequestTransaction) {
     return this.handleTransaction(payload, transaction, BetType.WIN);
+  }
+
+  async handleRollback(transaction: RollbackBetRequestTransaction) {
+    return this.prisma.$transaction(async (tx) => {
+      const bet = await tx.sessionBet.findFirst({
+        include: { session: true },
+        where: {
+          externalId: transaction.original_id,
+        },
+      });
+
+      if (!bet) throw new NotFoundException('Bet not found');
+
+      await tx.sessionBet.update({
+        where: {
+          externalId: transaction.original_id,
+        },
+        data: {
+          status: 'ROLLED_BACK',
+          reason: null,
+        },
+      });
+
+      const player = await tx.player.findUnique({
+        where: { id: bet.session.playerId },
+      });
+      const balanceChange = bet.type === BetType.WIN ? -bet.amount : bet.amount;
+      const newBalance = player.balance + balanceChange;
+
+      await tx.player.update({
+        where: { id: player.id },
+        data: { balance: newBalance },
+      });
+
+      return bet;
+    });
   }
 }

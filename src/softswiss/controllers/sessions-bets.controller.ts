@@ -15,6 +15,10 @@ import {
 import { BetWinRequest, BetWinResponse } from '../types/hooks/bet-win';
 import { SoftswissGuard } from '../guards/softswiss-guard/softswiss.guard';
 import { SessionsBetsService } from '../services/sessions-bets.service';
+import {
+  RollbackBetRequest,
+  RollbackBetResponse,
+} from '../types/hooks/rollback';
 
 @Controller('softswiss')
 @UseGuards(SoftswissGuard)
@@ -33,5 +37,10 @@ export class SessionsBetsController {
   @HttpCode(200)
   betWin(@Body() body: BetWinRequest): Promise<BetWinResponse> {
     return this.sessionsBetsService.handleBetWin(body);
+  }
+
+  @Post('v2/a8r_casino.Round/Rollback')
+  rollbackBet(@Body() body: RollbackBetRequest): Promise<RollbackBetResponse> {
+    return this.sessionsBetsService.handleRollback(body);
   }
 }

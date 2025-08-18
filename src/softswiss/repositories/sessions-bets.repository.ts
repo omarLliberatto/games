@@ -108,7 +108,7 @@ export class SessionsBetsRepository {
 
       if (!bet) throw new NotFoundException('Bet not found');
 
-      await tx.sessionBet.update({
+      const updatedBet = await tx.sessionBet.update({
         where: {
           externalId: transaction.original_id,
         },
@@ -129,7 +129,7 @@ export class SessionsBetsRepository {
         data: { balance: newBalance },
       });
 
-      return bet;
+      return updatedBet;
     });
   }
 }

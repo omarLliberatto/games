@@ -9,6 +9,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ! Deprecated
 model User {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name         String
@@ -23,16 +24,72 @@ model User {
   @@map("users")
 }
 
+model Player {
+  id        String   @id @default(uuid()) @db.Uuid
+  username  String   @unique
+  fullName  String   @map("full_name")
+  country   String   @map("country")
+  currency  String   @map("currency")
+  balance   Float    @default(0) @map("balance")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  sessions PlayerSession[]
+
+  @@map("players")
+}
+
+model PlayerSession {
+  id         String @id @default(uuid()) @db.Uuid
+  gameId     String @map("game_id")
+  playerIp   String @map("player_ip")
+  clientType String @map("client_type")
+
+  playerId String       @map("player_id") @db.Uuid
+  player   Player       @relation(fields: [playerId], references: [id])
+  bets     SessionBet[]
+
+  @@map("player_sessions")
+}
+
+enum BetType {
+  BET
+  WIN
+}
+
+enum BetStatus {
+  OK
+  ROLLED_BACK
+}
+
+model SessionBet {
+  id         String @id @default(uuid()) @db.Uuid
+  gameId     String @map("game_id")
+  roundId    String @map("round_id")
+  amount     Float  @map("amount")
+  currency   String @map("currency")
+  externalId String @map("external_id")
+
+  type       BetType   @default(BET) @map("type")
+  status     BetStatus @default(OK) @map("status")
+  reason     String?   @map("reason")
+
+  sessionId String        @map("session_id") @db.Uuid
+  session   PlayerSession @relation(fields: [sessionId], references: [id])
+
+  @@map("session_bets")
+}
+
 // Error Logging | SubModule
 
 model SoftswissLog {
-  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  url String
-  method String
-  date DateTime @default(now())
-  requestBody Json @map("request_body")
-  queryParams Json @map("query_params")
-  requestHeaders Json @map("request_headers") 
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  url            String
+  method         String
+  date           DateTime @default(now())
+  requestBody    Json     @map("request_body")
+  queryParams    Json     @map("query_params")
+  requestHeaders Json     @map("request_headers")
 
   @@map("softswiss_logs")
 }

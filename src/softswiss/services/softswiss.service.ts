@@ -14,11 +14,7 @@ const mockPlayer = {
   email: 'matias@vextar.lat',
   firstname: 'Matias',
   lastname: 'Vextar',
-  nickname: 'Matias-Vextar',
-  date_of_birth: '2003-12-31T15:30:00Z',
-  registered_at: '2024-12-31T15:30:00Z',
   country: 'EE',
-  tags: [],
   currency: 'USD',
 };
 

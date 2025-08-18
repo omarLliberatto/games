@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { BetType } from '@prisma/client';
 
 export class Jackpotdetails {
   @ApiProperty() total_contribution: string;
@@ -9,19 +10,18 @@ export class RequestTransaction {
   @ApiProperty() id: string;
   @ApiProperty() type: string;
   @ApiProperty() amount: string;
-  @ApiProperty() bet_type: string;
+  @ApiProperty() bet_type: BetType;
   @ApiProperty() jackpot_details: Jackpotdetails;
 }
 
 export class BetWinRequest {
-  @ApiProperty() currency: string;
-  @ApiProperty() finished: boolean;
   @ApiProperty() game_id: string;
-  @ApiProperty() player_id: string;
+  @ApiProperty() currency: string;
   @ApiProperty() round_id: string;
-  @ApiProperty() session_payload: string;
+  @ApiProperty() player_id: string;
+  @ApiProperty() finished: boolean;
   @ApiProperty() transactions: RequestTransaction[];
-  @ApiProperty() wallet_id: string;
+  @ApiProperty() session_payload?: string;
 }
 
 // Response

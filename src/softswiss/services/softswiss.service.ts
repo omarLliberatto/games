@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { SignedHttpService } from './signed-http.service';
 import { GetGamesRequestConfig } from '../dtos/games-list-request';
 import { GameListResponse } from '../dtos/games-list.response';
@@ -8,17 +8,8 @@ import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 import { catchError } from 'rxjs';
 import { Prisma } from '@prisma/client';
-
-const mockPlayer = {
-  id: '458f80a6-c9e8-46b6-802f-83d284b23062',
-  email: 'matias@vextar.lat',
-  firstname: 'Matias',
-  lastname: 'Vextar',
-  country: 'EE',
-  currency: 'USD',
-};
-
-const sessionId = '7458f80a6-c9e8-46c6-802f-83d284b23012';
+import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
+import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
 
 @Injectable()
 export class SoftswissService {
@@ -26,7 +17,12 @@ export class SoftswissService {
     private http: SignedHttpService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
     private prisma: PrismaService,
+    private sessionsRepository: SessionsBetsRepository,
   ) {}
+
+  async getPlayer() {
+    return this.prisma.player.findFirst();
+  }
 
   async getLogs(query: { page?: number; count?: number; path?: string }) {
     const page = query.page && query.page > 0 ? query.page : 1;
@@ -118,24 +114,35 @@ export class SoftswissService {
     );
   }
 
-  getRealLauncher(
-    gameId: string,
-    playerIP: string,
-    clientType: 'desktop' | 'mobile',
-  ) {
+  async getRealLauncher(params: CreateSessionForUserParams) {
+    const player = await this.prisma.player.findUnique({
+      where: { id: params.playerId },
+    });
+
+    if (!player) throw new NotFoundException('Player not found');
+
+    const session =
+      await this.sessionsRepository.createSessionForPlayer(params);
+
     const payload = {
-      casino_id: this.env.softswiss.CASINO_ID,
-      game: gameId,
+      ip: params.playerIp,
+      game: params.gameId,
+      client_type: params.clientType,
+      jurisdiction: player.country,
+      session_payload: session.id,
+
+      player: {
+        ...player,
+        nickname: player.fullName.replace(' ', '-'),
+        date_of_birth: player.createdAt.toISOString(),
+        registered_at: player.createdAt.toISOString(),
+      },
       locale: 'es',
-      ip: playerIP,
-      client_type: clientType,
       urls: {
         return_url: 'https://games-staging.orbitalsolutions.dev/',
         deposit_url: 'https://games-staging.orbitalsolutions.dev/',
       },
-      player: mockPlayer,
-      jurisdiction: 'EE',
-      session_payload: sessionId,
+      casino_id: this.env.softswiss.CASINO_ID,
     };
 
     return this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(

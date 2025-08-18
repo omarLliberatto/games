@@ -18,6 +18,12 @@ export class CallbackQuery {
 export class SoftswissController {
   constructor(private readonly softswissService: SoftswissService) {}
 
+  @Get('player')
+  @IsPublicApi()
+  async getPlayer() {
+    return this.softswissService.getPlayer();
+  }
+
   @Get('games')
   @IsPublicApi()
   async games() {
@@ -33,29 +39,28 @@ export class SoftswissController {
     const result = parser.getResult();
     const clientType = result.device.type ? 'mobile' : 'desktop';
 
-    console.log('GAME DEMO LAUNCHER', {
-      IP,
-      clientType,
-    });
-
     return this.softswissService.getDemoLauncher(id, IP, clientType);
   }
 
-  @Get('games/real/:id')
+  @Get('games/real/:gameId/:playerId')
   @IsPublicApi()
-  getRealLauncher(@Param('id') id: string, @Req() request: Request) {
+  getRealLauncher(
+    @Param('gameId') gameId: string,
+    @Param('playerId') playerId: string,
+    @Req() request: Request,
+  ) {
     const IP = request.ip;
     const userAgent = request.headers['user-agent'];
     const parser = new UAParser(userAgent);
     const result = parser.getResult();
     const clientType = result.device.type ? 'mobile' : 'desktop';
 
-    console.log('GAME REAL LAUNCHER', {
-      IP,
+    return this.softswissService.getRealLauncher({
+      gameId,
+      playerId,
+      playerIp: IP,
       clientType,
     });
-
-    return this.softswissService.getRealLauncher(id, IP, clientType);
   }
 
   @Get('providers')

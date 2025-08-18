@@ -1,0 +1,62 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
+import { BetWinRequest } from '../types/hooks/bet-win';
+import { BetType, SessionBet } from '@prisma/client';
+
+@Injectable()
+export class SessionsBetsService {
+  constructor(private sessionsBetsRepository: SessionsBetsRepository) {}
+
+  async getPlayerBalance(playerId: string) {
+    const player = await this.sessionsBetsRepository.getPlayer(playerId);
+
+    return {
+      balance: player.balance.toString(),
+    };
+  }
+
+  async handleBetWin(data: BetWinRequest) {
+    if (!data.session_payload) {
+      const lastSession =
+        await this.sessionsBetsRepository.getLastPlayerSessionForGame(
+          data.game_id,
+          data.player_id,
+        );
+
+      data.session_payload = lastSession.id;
+    }
+
+    if (!data.session_payload)
+      throw new NotFoundException(`Not found session for game ${data.game_id}`);
+
+    const handledTransactions: SessionBet[] = [];
+
+    for (const transaction of data.transactions) {
+      if (transaction.type.toUpperCase() === BetType.BET) {
+        handledTransactions.push(
+          await this.sessionsBetsRepository.handleBet(data, transaction),
+        );
+      }
+      if (transaction.type.toUpperCase() === BetType.WIN) {
+        handledTransactions.push(
+          await this.sessionsBetsRepository.handleWin(data, transaction),
+        );
+      }
+    }
+
+    const player = await this.getPlayerBalance(data.player_id);
+
+    return {
+      balance: player.balance.toString(),
+      round_id_casino: data.round_id,
+      transactions: handledTransactions.map((bet) => {
+        return {
+          id: bet.externalId,
+          bonus_amount: bet.amount.toString(),
+          id_casino: bet.id,
+          processed_at: bet.createdAt.toISOString(),
+        };
+      }),
+    };
+  }
+}

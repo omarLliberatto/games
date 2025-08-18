@@ -10,7 +10,7 @@ import { catchError } from 'rxjs';
 import { Prisma } from '@prisma/client';
 
 const mockPlayer = {
-  id: '458f80a6-c9e8-46b6-802f-83d284b23051',
+  id: '458f80a6-c9e8-46b6-802f-83d284b23062',
   email: 'matias@vextar.lat',
   firstname: 'Matias',
   lastname: 'Vextar',

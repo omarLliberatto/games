@@ -12,7 +12,6 @@ import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { UsersModule } from './users/users.module';
 import { SoftswissModule } from './softswiss/softswiss.module';
-import { LoggerInterceptor } from './app.middleware';
 
 @Module({
   imports: [
@@ -33,7 +32,6 @@ import { LoggerInterceptor } from './app.middleware';
       provide: APP_GUARD,
       useClass: JwtGuard,
     },
-    LoggerInterceptor,
   ],
 })
 export class AppModule {}

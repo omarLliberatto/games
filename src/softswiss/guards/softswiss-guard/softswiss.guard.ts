@@ -17,7 +17,6 @@ export class SoftswissGuard implements CanActivate {
   canActivate(
     context: ExecutionContext,
   ): boolean | Promise<boolean> | Observable<boolean> {
-    // return true;
     const request = context.switchToHttp().getRequest();
     const body = request.body;
     const forbiddenResponse = {
@@ -29,6 +28,8 @@ export class SoftswissGuard implements CanActivate {
       },
     };
 
+    console.log('\n');
+    console.log('RAW BODY', body);
     const expectedSignature = this.createSignature(body);
     const signature = request.headers['x-request-sign'];
 
@@ -39,7 +40,6 @@ export class SoftswissGuard implements CanActivate {
       });
 
     console.log('RECEIVED SIGNATURE', signature);
-    console.log('EXPECTED SIGNATURE', expectedSignature);
 
     if (signature !== expectedSignature)
       throw new BadRequestException({
@@ -56,8 +56,16 @@ export class SoftswissGuard implements CanActivate {
 
     console.log('BODY', body);
 
-    return createHmac('sha256', this.env.softswiss.AUTH_TOKEN)
+    const keyFirst = createHmac('sha256', this.env.softswiss.AUTH_TOKEN)
       .update(body)
       .digest('hex');
+    const bodyFirst = createHmac('sha256', body)
+      .update(this.env.softswiss.AUTH_TOKEN)
+      .digest('hex');
+
+    console.log('KEY FIRST', keyFirst);
+    console.log('BODY FIRST', bodyFirst);
+
+    return keyFirst;
   }
 }

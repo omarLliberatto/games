@@ -8,7 +8,6 @@ import {
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
-import { LoggerInterceptor } from './app.middleware';
 import { PrismaService } from '@db/prisma/prisma.service';
 
 async function bootstrap() {
@@ -32,9 +31,9 @@ async function bootstrap() {
         data: {
           url: urlWithoutQuery,
           method: req.method,
-          requestBody: req.body ? { body: req.body } : {},
-          queryParams: req.query ? { query: req.query } : {},
-          requestHeaders: req.headers ? { headers: req.headers } : {},
+          requestBody: req.body ? req.body : {},
+          queryParams: req.query ? req.query : {},
+          requestHeaders: req.headers ? req.headers : {},
         },
       });
     } catch (error) {

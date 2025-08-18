@@ -21,6 +21,8 @@ export class SignedHttpService extends HttpService {
           .update(body)
           .digest('hex');
 
+        console.log('SENT REQUEST SIGNED WITH', signature);
+
         config.headers.set('X-REQUEST-SIGN', signature);
       }
 

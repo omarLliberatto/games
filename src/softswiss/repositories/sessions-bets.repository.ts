@@ -114,7 +114,7 @@ export class SessionsBetsRepository {
         },
         data: {
           status: 'ROLLED_BACK',
-          reason: null,
+          reason: transaction.id,
         },
       });
 

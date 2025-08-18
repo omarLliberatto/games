@@ -99,7 +99,7 @@ export class SessionsBetsService {
       round_id_casino: data.round_id,
       transactions: handledTransactions.map((bet) => {
         return {
-          id: bet.externalId,
+          id: bet.reason,
           id_casino: bet.id,
           processed_at: bet.updatedAt.toISOString(),
         };

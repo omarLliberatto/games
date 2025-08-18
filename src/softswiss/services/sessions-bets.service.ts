@@ -31,10 +31,10 @@ export class SessionsBetsService {
         isRaw: true,
         body: {
           code: 'invalid_argument',
-          msg: 'Player has not enough funds to process an action.',
+          msg: 'Player has not enough funds to process an action',
           meta: {
             api_code: 100,
-            api_message: 'Player has not enough funds to process an action.',
+            api_message: 'Player has not enough funds to process an action',
             balance: currentPlayerBalance.balance,
           },
         },

@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/hooks/bet-win';
-import { BetType } from '@prisma/client';
+import { BetType, Prisma, PrismaClient } from '@prisma/client';
 import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
@@ -15,6 +15,17 @@ export class SessionsBetsRepository {
   async getPlayer(playerId: string) {
     return this.prisma.player.findFirst({
       where: { id: playerId },
+    });
+  }
+
+  async updatePlayerBalance(
+    transaction: Prisma.TransactionClient,
+    playerId: string,
+    balance: number,
+  ) {
+    return transaction.player.update({
+      where: { id: playerId },
+      data: { balance: balance >= 0 ? Number(balance.toFixed(12)) : 0 },
     });
   }
 
@@ -92,10 +103,7 @@ export class SessionsBetsRepository {
 
       Logger.log(`${type} ${sessionBet.id}: ${amount} - BALANCE ${newBalance}`);
 
-      await tx.player.update({
-        where: { id: player.id },
-        data: { balance: newBalance },
-      });
+      await this.updatePlayerBalance(tx, player.id, newBalance);
 
       return sessionBet;
     });
@@ -163,10 +171,7 @@ export class SessionsBetsRepository {
         `ROLLBACK ${updatedBet.type} ${updatedBet.id}: ${updatedBet.amount} - BALANCE ${newBalance}`,
       );
 
-      await tx.player.update({
-        where: { id: player.id },
-        data: { balance: newBalance >= 0 ? newBalance : 0 },
-      });
+      await this.updatePlayerBalance(tx, player.id, newBalance);
 
       return updatedBet;
     });

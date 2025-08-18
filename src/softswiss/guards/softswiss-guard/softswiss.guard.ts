@@ -27,10 +27,17 @@ export class SoftswissGuard implements CanActivate {
     const expectedSignature = this.createSignature(body);
     const signature = request.headers['x-request-sign'];
 
-    if (!signature) throw new BadRequestException(forbiddenResponse);
+    if (!signature)
+      throw new BadRequestException({
+        isRaw: true,
+        body: forbiddenResponse,
+      });
 
     if (signature !== expectedSignature)
-      throw new BadRequestException(forbiddenResponse);
+      throw new BadRequestException({
+        isRaw: true,
+        body: forbiddenResponse,
+      });
 
     return true;
   }

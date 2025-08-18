@@ -132,7 +132,7 @@ export class SessionsBetsRepository {
 
       await tx.player.update({
         where: { id: player.id },
-        data: { balance: newBalance },
+        data: { balance: newBalance >= 0 ? newBalance : 0 },
       });
 
       return updatedBet;

@@ -35,67 +35,53 @@ export class SessionsBetsRepository {
     });
   }
 
-  async handleBet(payload: BetWinRequest, transaction: RequestTransaction) {
+  private async handleTransaction(
+    payload: BetWinRequest,
+    transaction: RequestTransaction,
+    type: BetType,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       const player = await tx.player.findUnique({
         where: { id: payload.player_id },
       });
 
-      if (!player) throw new NotFoundException('Player not found');
+      if (!player) {
+        throw new NotFoundException('Player not found');
+      }
 
-      const bet = await tx.sessionBet.create({
+      const amount = Number(transaction.amount);
+
+      const sessionBet = await tx.sessionBet.create({
         data: {
           gameId: payload.game_id,
           roundId: payload.round_id,
           sessionId: payload.session_payload,
-          amount: Number(transaction.amount),
+          amount,
           currency: payload.currency,
           externalId: transaction.id,
-          type: BetType.BET,
+          type,
           status: 'OK',
           reason: null,
         },
       });
 
-      const newBalance = player.balance - bet.amount;
+      const balanceChange = type === BetType.WIN ? amount : -amount;
+      const newBalance = player.balance + balanceChange;
+
       await tx.player.update({
         where: { id: player.id },
         data: { balance: newBalance },
       });
 
-      return bet;
+      return sessionBet;
     });
   }
 
+  async handleBet(payload: BetWinRequest, transaction: RequestTransaction) {
+    return this.handleTransaction(payload, transaction, BetType.BET);
+  }
+
   async handleWin(payload: BetWinRequest, transaction: RequestTransaction) {
-    return this.prisma.$transaction(async (tx) => {
-      const player = await tx.player.findUnique({
-        where: { id: payload.player_id },
-      });
-
-      if (!player) throw new NotFoundException('Player not found');
-
-      const bet = await tx.sessionBet.create({
-        data: {
-          gameId: payload.game_id,
-          roundId: payload.round_id,
-          sessionId: payload.session_payload,
-          amount: Number(transaction.amount),
-          currency: payload.currency,
-          externalId: transaction.id,
-          type: BetType.WIN,
-          status: 'OK',
-          reason: null,
-        },
-      });
-
-      const newBalance = player.balance + bet.amount;
-      await tx.player.update({
-        where: { id: player.id },
-        data: { balance: newBalance },
-      });
-
-      return bet;
-    });
+    return this.handleTransaction(payload, transaction, BetType.WIN);
   }
 }

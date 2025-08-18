@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
 import { BetWinRequest } from '../types/hooks/bet-win';
 import { BetType, SessionBet } from '@prisma/client';
@@ -16,6 +20,24 @@ export class SessionsBetsService {
   }
 
   async handleBetWin(data: BetWinRequest) {
+    const currentPlayerBalance = await this.getPlayerBalance(data.player_id);
+    const totalBetAmount = data.transactions.reduce((acc, transaction) => {
+      if (transaction.type.toUpperCase() === BetType.WIN) return acc;
+      return acc + Number(transaction.amount);
+    }, 0);
+
+    if (Number(currentPlayerBalance.balance) < totalBetAmount)
+      throw new BadRequestException({
+        isRaw: true,
+        body: {
+          code: 'invalid_argument',
+          meta: {
+            api_code: 100,
+            balance: currentPlayerBalance.balance,
+          },
+        },
+      });
+
     if (!data.session_payload) {
       const lastSession =
         await this.sessionsBetsRepository.getLastPlayerSessionForGame(

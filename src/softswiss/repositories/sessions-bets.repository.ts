@@ -135,7 +135,7 @@ export class SessionsBetsRepository {
             ).id,
             amount: 0,
             currency: payload.currency,
-            externalId: transaction.id,
+            externalId: transaction.original_id,
             type: 'BET',
             status: 'ROLLED_BACK',
             reason: transaction.id,

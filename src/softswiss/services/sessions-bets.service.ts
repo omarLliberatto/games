@@ -31,8 +31,10 @@ export class SessionsBetsService {
         isRaw: true,
         body: {
           code: 'invalid_argument',
+          message: 'Insufficient funds',
           meta: {
             api_code: 100,
+            api_message: 'Insufficient funds',
             balance: currentPlayerBalance.balance,
           },
         },

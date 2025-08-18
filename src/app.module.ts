@@ -12,7 +12,7 @@ import { AuthModule } from './auth/auth.module';
 import { CommonModule } from './common/common.module';
 import { UsersModule } from './users/users.module';
 import { SoftswissModule } from './softswiss/softswiss.module';
-import { LoggerMiddleware } from './app.middleware';
+import { LoggerInterceptor } from './app.middleware';
 
 @Module({
   imports: [
@@ -33,10 +33,7 @@ import { LoggerMiddleware } from './app.middleware';
       provide: APP_GUARD,
       useClass: JwtGuard,
     },
+    LoggerInterceptor,
   ],
 })
-export class AppModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(LoggerMiddleware).forRoutes('*'); // aplica a todas las rutas
-  }
-}
+export class AppModule {}

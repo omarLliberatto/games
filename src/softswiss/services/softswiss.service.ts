@@ -7,6 +7,7 @@ import { PrismaService } from '@db/prisma/prisma.service';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 import { catchError } from 'rxjs';
+import { Prisma } from '@prisma/client';
 
 const mockPlayer = {
   id: '458f80a6-c9e8-46b6-802f-83d284b23051',
@@ -36,7 +37,11 @@ export class SoftswissService {
     const count = query.count && query.count > 0 ? query.count : 10;
     const skip = (page - 1) * count;
 
-    const where: any = {};
+    const where: Prisma.SoftswissLogWhereInput = {
+      NOT: {
+        url: '/api/v1/softswiss/logs',
+      },
+    };
 
     if (query.path) {
       where.url = {

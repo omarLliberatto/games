@@ -8,6 +8,8 @@ import {
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
+import { LoggerInterceptor } from './app.middleware';
+import { PrismaService } from '@db/prisma/prisma.service';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
@@ -18,6 +20,27 @@ async function bootstrap() {
     }),
   );
   app.setGlobalPrefix('api/v1');
+
+  // Development Logs
+  const prisma = app.get(PrismaService);
+  const fastifyInstance = app.getHttpAdapter().getInstance();
+  fastifyInstance.addHook('preHandler', async (req: any, reply: any) => {
+    try {
+      const urlWithoutQuery = req.url.split('?')[0];
+
+      await prisma.softswissLog.create({
+        data: {
+          url: urlWithoutQuery,
+          method: req.method,
+          requestBody: req.body ? { body: req.body } : {},
+          queryParams: req.query ? { query: req.query } : {},
+          requestHeaders: req.headers ? { headers: req.headers } : {},
+        },
+      });
+    } catch (error) {
+      console.error('Error saving request log in hook:', error);
+    }
+  });
 
   const httpAdapterHost = app.get(HttpAdapterHost);
   app.useGlobalFilters(new GlobalErrorHandler(httpAdapterHost));

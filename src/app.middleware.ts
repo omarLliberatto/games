@@ -1,28 +1,41 @@
-import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
-import { Request, Response, NextFunction } from 'express';
+import {
+  Injectable,
+  NestInterceptor,
+  ExecutionContext,
+  CallHandler,
+  Logger,
+} from '@nestjs/common';
+import { Observable } from 'rxjs';
+import { tap } from 'rxjs/operators';
 import { PrismaService } from '@db/prisma/prisma.service';
 
 @Injectable()
-export class LoggerMiddleware implements NestMiddleware {
+export class LoggerInterceptor implements NestInterceptor {
   constructor(private readonly prisma: PrismaService) {}
 
-  async use(req: Request, res: Response, next: NextFunction) {
-    const urlWithoutQuery = req.originalUrl.split('?')[0];
+  intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
+    const request = context.switchToHttp().getRequest();
+    const urlWithoutQuery = request.originalUrl.split('?')[0];
 
-    try {
-      await this.prisma.softswissLog.create({
-        data: {
-          url: urlWithoutQuery,
-          method: req.method,
-          requestBody: req.body ? { body: req.body } : {},
-          queryParams: req.query ? { query: req.query } : {},
-          requestHeaders: req.headers ? { headers: req.headers } : {},
-        },
-      });
-    } catch (error) {
-      Logger.error('Error saving request log:', error);
-    }
+    const logData = {
+      url: urlWithoutQuery,
+      method: request.method,
+      requestBody: request.body ? request.body : {},
+      queryParams: request.query ? { query: request.query } : {},
+      requestHeaders: request.headers ? { headers: request.headers } : {},
+    };
 
-    next();
+    return next.handle().pipe(
+      tap(async () => {
+        console.log('INTERCEPTOR', logData);
+        try {
+          await this.prisma.softswissLog.create({
+            data: logData,
+          });
+        } catch (error) {
+          Logger.error('Error saving request log:', error);
+        }
+      }),
+    );
   }
 }

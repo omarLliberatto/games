@@ -101,7 +101,7 @@ export class SessionsBetsService {
         return {
           id: bet.externalId,
           id_casino: bet.id,
-          processed_at: bet.createdAt.toISOString(),
+          processed_at: bet.updatedAt.toISOString(),
         };
       }),
     };

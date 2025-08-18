@@ -40,6 +40,7 @@ export class SessionsBetsController {
   }
 
   @Post('v2/a8r_casino.Round/Rollback')
+  @HttpCode(200)
   rollbackBet(@Body() body: RollbackBetRequest): Promise<RollbackBetResponse> {
     return this.sessionsBetsService.handleRollback(body);
   }

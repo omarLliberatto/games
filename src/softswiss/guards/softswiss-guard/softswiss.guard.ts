@@ -38,11 +38,11 @@ export class SoftswissGuard implements CanActivate {
         body: forbiddenResponse,
       });
 
-    console.log('RECEIVED SIGN', signature);
-    console.log('EXPECTED SIGN', expectedSignature);
+    // console.log('RECEIVED SIGN', signature);
+    // console.log('EXPECTED SIGN', expectedSignature);
 
     if (signature !== expectedSignature) {
-      Logger.error('SIGNATURE DOES NOT MATCH');
+      // Logger.error('SIGNATURE DOES NOT MATCH');
       return true;
       throw new BadRequestException({
         isRaw: true,

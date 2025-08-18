@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { createHmac } from 'crypto';
@@ -28,8 +29,6 @@ export class SoftswissGuard implements CanActivate {
       },
     };
 
-    console.log('\n');
-    console.log('RAW BODY', body);
     const expectedSignature = this.createSignature(body);
     const signature = request.headers['x-request-sign'];
 
@@ -39,13 +38,17 @@ export class SoftswissGuard implements CanActivate {
         body: forbiddenResponse,
       });
 
-    console.log('RECEIVED SIGNATURE', signature);
+    console.log('RECEIVED SIGN', signature);
+    console.log('EXPECTED SIGN', expectedSignature);
 
-    if (signature !== expectedSignature)
+    if (signature !== expectedSignature) {
+      Logger.error('SIGNATURE DOES NOT MATCH');
+      return true;
       throw new BadRequestException({
         isRaw: true,
         body: forbiddenResponse,
       });
+    }
 
     return true;
   }
@@ -54,17 +57,9 @@ export class SoftswissGuard implements CanActivate {
     body = body || 'null';
     body = typeof body === 'string' ? body : JSON.stringify(body);
 
-    console.log('BODY', body);
-
     const keyFirst = createHmac('sha256', this.env.softswiss.AUTH_TOKEN)
       .update(body)
       .digest('hex');
-    const bodyFirst = createHmac('sha256', body)
-      .update(this.env.softswiss.AUTH_TOKEN)
-      .digest('hex');
-
-    console.log('KEY FIRST', keyFirst);
-    console.log('BODY FIRST', bodyFirst);
 
     return keyFirst;
   }

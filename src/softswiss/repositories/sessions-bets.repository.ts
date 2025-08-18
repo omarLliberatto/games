@@ -51,7 +51,17 @@ export class SessionsBetsRepository {
         },
       });
 
-      if (existingBet) return existingBet;
+      if (existingBet) {
+        if (existingBet.status !== 'ROLLED_BACK') return existingBet;
+        // When rollback comes before bet/win request
+        return this.prisma.sessionBet.update({
+          where: { id: existingBet.id },
+          data: {
+            amount: Number(transaction.amount),
+            type,
+          },
+        });
+      }
 
       const player = await tx.player.findUnique({
         where: { id: payload.player_id },
@@ -99,16 +109,39 @@ export class SessionsBetsRepository {
     return this.handleTransaction(payload, transaction, BetType.WIN);
   }
 
-  async handleRollback(transaction: RollbackBetRequestTransaction) {
+  async handleRollback(
+    payload: RollbackBetRequest,
+    transaction: RollbackBetRequestTransaction,
+  ) {
     return this.prisma.$transaction(async (tx) => {
-      const bet = await tx.sessionBet.findFirst({
+      let bet = await tx.sessionBet.findFirst({
         include: { session: true },
         where: {
           externalId: transaction.original_id,
         },
       });
 
-      if (!bet) throw new NotFoundException('Bet not found');
+      if (!bet) {
+        // When rollback comes before bet/win request
+        return this.prisma.sessionBet.create({
+          data: {
+            gameId: payload.game_id,
+            roundId: payload.round_id,
+            sessionId: (
+              await this.getLastPlayerSessionForGame(
+                payload.game_id,
+                payload.player_id,
+              )
+            ).id,
+            amount: 0,
+            currency: payload.currency,
+            externalId: transaction.id,
+            type: 'BET',
+            status: 'ROLLED_BACK',
+            reason: transaction.id,
+          },
+        });
+      }
 
       const updatedBet = await tx.sessionBet.update({
         where: {

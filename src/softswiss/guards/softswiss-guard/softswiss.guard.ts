@@ -21,7 +21,11 @@ export class SoftswissGuard implements CanActivate {
     const body = request.body;
     const forbiddenResponse = {
       code: 'invalid_argument',
-      meta: { api_code: 400 },
+      msg: 'Forbidden',
+      meta: {
+        api_code: '403',
+        api_message: 'Forbidden',
+      },
     };
 
     const expectedSignature = this.createSignature(body);
@@ -32,6 +36,13 @@ export class SoftswissGuard implements CanActivate {
         isRaw: true,
         body: forbiddenResponse,
       });
+
+    console.log(
+      'RECEIVED SIGNATURE',
+      signature,
+      'EXPECTED SIGNATURE',
+      expectedSignature,
+    );
 
     if (signature !== expectedSignature)
       throw new BadRequestException({

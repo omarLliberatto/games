@@ -77,15 +77,16 @@ model SessionBet {
   currency   String @map("currency")
   externalId String @unique @map("external_id")
 
-  type   BetType   @default(BET) @map("type")
-  status BetStatus @default(OK) @map("status")
-  reason String?   @map("reason")
+  type          BetType   @default(BET) @map("type")
+  status        BetStatus @default(OK) @map("status")
+  roundFinished Boolean   @map("round_finished")
+  reason        String?   @map("reason")
 
   sessionId String        @map("session_id") @db.Uuid
   session   PlayerSession @relation(fields: [sessionId], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at") @default(now())
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
   @@map("session_bets")
 }

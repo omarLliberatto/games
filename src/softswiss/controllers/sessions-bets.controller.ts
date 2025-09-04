@@ -19,6 +19,7 @@ import {
   RollbackBetRequest,
   RollbackBetResponse,
 } from '../types/hooks/rollback';
+import { FinishRoundRequest } from '../types/hooks/finish';
 
 @Controller('softswiss')
 @UseGuards(SoftswissGuard)
@@ -43,5 +44,11 @@ export class SessionsBetsController {
   @HttpCode(200)
   rollbackBet(@Body() body: RollbackBetRequest): Promise<RollbackBetResponse> {
     return this.sessionsBetsService.handleRollback(body);
+  }
+
+  @Post('v2/a8r_casino.Round/Finish')
+  @HttpCode(200)
+  finishRound(@Body() body: FinishRoundRequest): Promise<{ balance: string }> {
+    return this.sessionsBetsService.handleRoundFinish(body);
   }
 }

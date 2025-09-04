@@ -37,8 +37,8 @@ export class SoftswissService {
 
     if (query.path) {
       where.url = {
-        contains: query.path, // busca substring
-        mode: 'insensitive', // case insensitive
+        contains: query.path,
+        mode: 'insensitive',
       };
     }
 

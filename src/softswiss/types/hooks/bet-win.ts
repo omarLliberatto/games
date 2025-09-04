@@ -19,7 +19,7 @@ export class BetWinRequest {
   @ApiProperty() currency: string;
   @ApiProperty() round_id: string;
   @ApiProperty() player_id: string;
-  @ApiProperty() finished: boolean;
+  @ApiProperty() finished?: boolean;
   @ApiProperty() transactions: RequestTransaction[];
   @ApiProperty() session_payload?: string;
 }

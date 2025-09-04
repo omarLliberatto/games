@@ -2,11 +2,12 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/hooks/bet-win';
-import { BetType, Prisma, PrismaClient } from '@prisma/client';
+import { BetType, PlayerSession, Prisma, PrismaClient } from '@prisma/client';
 import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
 } from '../types/hooks/rollback';
+import { FinishRoundRequest } from '../types/hooks/finish';
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -89,6 +90,7 @@ export class SessionsBetsRepository {
           gameId: payload.game_id,
           roundId: payload.round_id,
           sessionId: payload.session_payload,
+          roundFinished: payload.finished || false,
           amount,
           currency: payload.currency,
           externalId: transaction.id,
@@ -129,17 +131,27 @@ export class SessionsBetsRepository {
 
       if (!bet) {
         // When rollback comes before bet/win request
+        let lastSession: PlayerSession | undefined;
+
+        if (!payload.session_payload) {
+          lastSession = await this.getLastPlayerSessionForGame(
+            payload.game_id,
+            payload.player_id,
+          );
+
+          if (!lastSession)
+            throw new NotFoundException(
+              'Player has not active session for game',
+            );
+        }
+
         return this.prisma.sessionBet.create({
           data: {
             gameId: payload.game_id,
             roundId: payload.round_id,
-            sessionId: (
-              await this.getLastPlayerSessionForGame(
-                payload.game_id,
-                payload.player_id,
-              )
-            ).id,
+            sessionId: payload.session_payload || lastSession.id,
             amount: 0,
+            roundFinished: payload.finished || false,
             currency: payload.currency,
             externalId: transaction.original_id,
             type: 'BET',
@@ -169,6 +181,16 @@ export class SessionsBetsRepository {
       await this.updatePlayerBalance(tx, player.id, newBalance);
 
       return updatedBet;
+    });
+  }
+
+  async handleRoundFinish(payload: FinishRoundRequest) {
+    return this.prisma.sessionBet.updateMany({
+      where: {
+        roundId: payload.round_id,
+        sessionId: payload.session_payload,
+      },
+      data: { roundFinished: true },
     });
   }
 }

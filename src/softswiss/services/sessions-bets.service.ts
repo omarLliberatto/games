@@ -1,12 +1,14 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
 import { BetWinRequest } from '../types/hooks/bet-win';
 import { BetType, SessionBet } from '@prisma/client';
 import { RollbackBetRequest } from '../types/hooks/rollback';
+import { FinishRoundRequest } from '../types/hooks/finish';
 
 @Injectable()
 export class SessionsBetsService {
@@ -14,6 +16,8 @@ export class SessionsBetsService {
 
   async getPlayerBalance(playerId: string) {
     const player = await this.sessionsBetsRepository.getPlayer(playerId);
+
+    if (!player) throw new NotFoundException('Player not found');
 
     return {
       balance: player.balance.toString(),
@@ -105,5 +109,14 @@ export class SessionsBetsService {
         };
       }),
     };
+  }
+
+  async handleRoundFinish(data: FinishRoundRequest) {
+    try {
+      await this.sessionsBetsRepository.handleRoundFinish(data);
+    } catch {
+      Logger.warn('Round to finish not found. Returning player`s balance');
+    }
+    return await this.getPlayerBalance(data.player_id);
   }
 }

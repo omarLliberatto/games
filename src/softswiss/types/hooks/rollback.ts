@@ -1,10 +1,11 @@
 export interface RollbackBetRequest {
   game_id: string;
   currency: string;
-  finished: boolean;
+  finished?: boolean;
   round_id: string;
   player_id: string;
   transactions: RollbackBetRequestTransaction[];
+  session_payload: string;
 }
 
 export interface RollbackBetRequestTransaction {

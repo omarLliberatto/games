@@ -101,8 +101,6 @@ export class SessionsBetsRepository {
       const balanceChange = type === BetType.WIN ? amount : -amount;
       const newBalance = player.balance + balanceChange;
 
-      Logger.log(`${type} ${sessionBet.id}: ${amount} - BALANCE ${newBalance}`);
-
       await this.updatePlayerBalance(tx, player.id, newBalance);
 
       return sessionBet;
@@ -165,11 +163,8 @@ export class SessionsBetsRepository {
         where: { id: bet.session.playerId },
       });
       const balanceChange = bet.type === BetType.WIN ? -bet.amount : bet.amount;
-      const newBalance = player.balance + balanceChange;
-
-      Logger.warn(
-        `ROLLBACK ${updatedBet.type} ${updatedBet.id}: ${updatedBet.amount} - BALANCE ${newBalance}`,
-      );
+      let newBalance = player.balance + balanceChange;
+      newBalance = newBalance >= 0 ? Number(newBalance.toFixed(12)) : 0;
 
       await this.updatePlayerBalance(tx, player.id, newBalance);
 

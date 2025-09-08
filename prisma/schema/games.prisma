@@ -30,7 +30,7 @@ model GameExclusion {
 
 model Game {
   id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  providerGameId String @map("provider_game_id")
+  externalId String @map("external_id")
 
   providerId String   @map("provider_id") @db.Uuid()
   producerId String   @map("producer_id") @db.Uuid()
@@ -58,7 +58,7 @@ model Game {
   exclusions     GameExclusion[]
   playerSessions PlayerGameSession[]
 
-  @@unique([providerId, providerGameId]) // Garantiza que no se dupliquen juegos por proveedor
+  @@unique([providerId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
   @@index([providerId])
   @@index([producerId])
   @@index([category])

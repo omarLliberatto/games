@@ -8,6 +8,10 @@ import { EnvSchema } from './env-schema';
 import { DatabaseModule } from './database/database.module';
 import { CommonModule } from './common/common.module';
 import { SoftswissModule } from './softswiss/softswiss.module';
+import { GamesModule } from './games/games.module';
+import { SyncModule } from './sync/sync.module';
+
+import { AppController } from './app.controller';
 
 @Module({
   imports: [
@@ -19,7 +23,10 @@ import { SoftswissModule } from './softswiss/softswiss.module';
     }),
     DatabaseModule,
     CommonModule,
-    SoftswissModule,
+    // SoftswissModule,
+    // GamesModule,
+    SyncModule,
   ],
+  controllers: [AppController],
 })
 export class AppModule {}

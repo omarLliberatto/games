@@ -2,7 +2,12 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
-import { BetType, PlayerSession, Prisma, PrismaClient } from '@prisma/client';
+import {
+  SessionTransactionType,
+  PlayerGameSession,
+  Prisma,
+  PrismaClient,
+} from '@prisma/client';
 import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
@@ -54,7 +59,7 @@ export class SessionsBetsRepository {
   private async handleTransaction(
     payload: BetWinRequest,
     transaction: RequestTransaction,
-    type: BetType,
+    type: SessionTransactionType,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const existingBet = await tx.sessionBet.findFirst({
@@ -100,7 +105,8 @@ export class SessionsBetsRepository {
         },
       });
 
-      const balanceChange = type === BetType.WIN ? amount : -amount;
+      const balanceChange =
+        type === SessionTransactionType.WIN ? amount : -amount;
       const newBalance = player.balance + balanceChange;
 
       await this.updatePlayerBalance(tx, player.id, newBalance);
@@ -110,11 +116,19 @@ export class SessionsBetsRepository {
   }
 
   async handleBet(payload: BetWinRequest, transaction: RequestTransaction) {
-    return this.handleTransaction(payload, transaction, BetType.BET);
+    return this.handleTransaction(
+      payload,
+      transaction,
+      SessionTransactionType.BET,
+    );
   }
 
   async handleWin(payload: BetWinRequest, transaction: RequestTransaction) {
-    return this.handleTransaction(payload, transaction, BetType.WIN);
+    return this.handleTransaction(
+      payload,
+      transaction,
+      SessionTransactionType.WIN,
+    );
   }
 
   async handleRollback(
@@ -131,7 +145,7 @@ export class SessionsBetsRepository {
 
       if (!bet) {
         // When rollback comes before bet/win request
-        let lastSession: PlayerSession | undefined;
+        let lastSession: PlayerGameSession | undefined;
 
         if (!payload.session_payload) {
           lastSession = await this.getLastPlayerSessionForGame(
@@ -174,7 +188,8 @@ export class SessionsBetsRepository {
       const player = await tx.player.findUnique({
         where: { id: bet.session.playerId },
       });
-      const balanceChange = bet.type === BetType.WIN ? -bet.amount : bet.amount;
+      const balanceChange =
+        bet.type === SessionTransactionType.WIN ? -bet.amount : bet.amount;
       let newBalance = player.balance + balanceChange;
       newBalance = newBalance >= 0 ? Number(newBalance.toFixed(12)) : 0;
 

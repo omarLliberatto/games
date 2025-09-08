@@ -2,7 +2,6 @@ import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import { SoftswissService } from './services/softswiss.service';
 import { Request } from 'express';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsPublicApi } from 'src/auth/decorators/public-api.decorator';
 import { UAParser } from 'ua-parser-js';
 
 export class CallbackData {
@@ -19,19 +18,16 @@ export class SoftswissController {
   constructor(private readonly softswissService: SoftswissService) {}
 
   @Get('player')
-  @IsPublicApi()
   async getPlayer() {
     return this.softswissService.getPlayer();
   }
 
   @Get('games')
-  @IsPublicApi()
   async games() {
     return this.softswissService.getGamesList();
   }
 
   @Get('games/demo/:id')
-  @IsPublicApi()
   getDemoLauncher(@Param('id') id: string, @Req() request: Request) {
     const IP = request.ip;
     const userAgent = request.headers['user-agent'];
@@ -43,7 +39,6 @@ export class SoftswissController {
   }
 
   @Get('games/real/:gameId/:playerId')
-  @IsPublicApi()
   getRealLauncher(
     @Param('gameId') gameId: string,
     @Param('playerId') playerId: string,
@@ -64,13 +59,11 @@ export class SoftswissController {
   }
 
   @Get('providers')
-  @IsPublicApi()
   async getProviders() {
     return this.softswissService.getProviders();
   }
 
   @Get('logs')
-  @IsPublicApi()
   getLogs(
     @Query('page') page?: number,
     @Query('count') count?: number,

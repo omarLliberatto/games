@@ -10,19 +10,17 @@ import { catchError } from 'rxjs';
 import { Prisma } from '@prisma/client';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
+import { MockPlayersService } from '@common/mock/mock-players.service';
 
 @Injectable()
 export class SoftswissService {
   constructor(
-    private http: SignedHttpService,
-    @Inject(config.KEY) private env: ConfigType<typeof config>,
     private prisma: PrismaService,
+    private http: SignedHttpService,
+    private playersService: MockPlayersService,
     private sessionsRepository: SessionsBetsRepository,
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
-
-  async getPlayer() {
-    return this.prisma.player.findFirst();
-  }
 
   async getLogs(query: { page?: number; count?: number; path?: string }) {
     const page = query.page && query.page > 0 ? query.page : 1;
@@ -144,6 +142,8 @@ export class SoftswissService {
       },
       casino_id: this.env.softswiss.CASINO_ID,
     };
+
+    console.log(payload.player);
 
     return this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
       catchError((error) => {

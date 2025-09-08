@@ -1,8 +1,9 @@
-import { Module } from '@nestjs/common';
-import { HashService } from './services/hash.service';
+import { Global, Module } from '@nestjs/common';
+import { MockPlayersService } from './mock/mock-players.service';
 
+@Global()
 @Module({
-  providers: [HashService],
-  exports: [HashService],
+  providers: [MockPlayersService],
+  exports: [MockPlayersService],
 })
 export class CommonModule {}

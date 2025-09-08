@@ -1,26 +1,11 @@
 import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import { SoftswissService } from './services/softswiss.service';
 import { Request } from 'express';
-import { ApiProperty } from '@nestjs/swagger';
 import { UAParser } from 'ua-parser-js';
-
-export class CallbackData {
-  @ApiProperty()
-  data: any;
-}
-export class CallbackQuery {
-  @ApiProperty()
-  data: string;
-}
 
 @Controller('softswiss')
 export class SoftswissController {
   constructor(private readonly softswissService: SoftswissService) {}
-
-  @Get('player')
-  async getPlayer() {
-    return this.softswissService.getPlayer();
-  }
 
   @Get('games')
   async games() {

@@ -6,6 +6,7 @@ export type CanonicalGame = Omit<
 >;
 
 export interface IGameProviderAdapter {
+  providerCode: string;
   getProvider(): Promise<Provider>;
   fetchAndTransformGames(): Promise<CanonicalGame[]>;
 }

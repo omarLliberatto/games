@@ -11,10 +11,12 @@ import { GamesModule } from './games/games.module';
 import { SyncModule } from './sync/sync.module';
 
 import { AppController } from './app.controller';
+import { ScheduleModule } from '@nestjs/schedule';
 import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
+    ScheduleModule.forRoot(),
     ConfigModule.forRoot({
       envFilePath: '.env',
       isGlobal: true,

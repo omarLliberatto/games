@@ -12,7 +12,7 @@ import { SoftswissService } from '../services/softswiss.service';
 @Injectable()
 export class SoftswissAdapter implements IGameProviderAdapter {
   private provider: Provider;
-  private readonly providerCode = 'softswiss';
+  public readonly providerCode = 'softswiss';
 
   constructor(
     private prisma: PrismaService,
@@ -67,8 +67,8 @@ export class SoftswissAdapter implements IGameProviderAdapter {
           payout: raw.payout ? new Prisma.Decimal(raw.payout) : undefined,
           volatilityRating: raw.volatility_rating,
           hitRate: raw.hit_rate,
-          hasFreespins: raw.has_freespins,
-          hasJackpot: raw.has_jackpot,
+          hasFreespins: !!raw.has_freespins,
+          hasJackpot: !!raw.has_jackpot,
           lines: raw.lines ? Number(raw.lines) : undefined,
           ways: raw.ways ? Number(raw.ways) : undefined,
           active: !raw.recalled_at,

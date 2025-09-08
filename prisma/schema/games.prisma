@@ -39,12 +39,12 @@ model Game {
 
   title      String
   category   GameCategory
-  theme      GameTheme
+  theme      String
   devices    String[]
   live       Boolean
   releasedAt DateTime?    @map("released_at")
 
-  payout           Decimal? @db.Decimal(5, 5) // RTP, ej: 96.50
+  payout           Decimal? @db.Decimal(9, 5) // RTP, ej: 96.50
   volatilityRating String?  @map("volatility_rating")
   hitRate          String?  @map("hit_rate")
   hasFreespins     Boolean  @map("has_freespins")

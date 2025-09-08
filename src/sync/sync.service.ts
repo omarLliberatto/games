@@ -1,0 +1,104 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+
+import {
+  CanonicalGame,
+  IGameProviderAdapter,
+} from './interfaces/adapter.interface';
+
+import { PrismaService } from '@db/prisma/prisma.service';
+import { SoftswissAdapter } from './adapters/softswiss.adapter';
+
+@Injectable()
+export class SyncService {
+  private adapters: IGameProviderAdapter[];
+
+  constructor(
+    private adapter: SoftswissAdapter,
+    private prisma: PrismaService,
+  ) {
+    this.adapters = [adapter];
+  }
+
+  @Cron(CronExpression.EVERY_2_HOURS)
+  async handleCron() {
+    Logger.log(
+      `Iniciando sincronización para ${this.adapters.length} proveedores...`,
+    );
+
+    let allCanonicalGames: CanonicalGame[] = [];
+
+    for (const adapter of this.adapters) {
+      const games = await adapter.fetchAndTransformGames();
+      allCanonicalGames.push(...games);
+      Logger.log(`Obtenidos ${games.length} juegos de ${adapter.providerCode}`);
+    }
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        Logger.log(
+          `Procesando ${allCanonicalGames.length} juegos dentro de una transacción...`,
+        );
+
+        for (const game of allCanonicalGames) {
+          await tx.game.upsert({
+            where: {
+              providerId_externalId: {
+                providerId: game.providerId,
+                externalId: game.externalId,
+              },
+            },
+            // Datos a actualizar si el juego ya existe
+            update: {
+              title: game.title,
+              category: game.category,
+              theme: game.theme,
+              devices: game.devices,
+              live: game.live,
+              payout: game.payout,
+              volatilityRating: game.volatilityRating,
+              hitRate: game.hitRate,
+              hasFreespins: game.hasFreespins,
+              hasJackpot: game.hasJackpot,
+              lines: game.lines,
+              ways: game.ways,
+              releasedAt: game.releasedAt,
+              recalledAt: game.recalledAt,
+              active: !!game.active,
+            },
+            // Datos a crear si el juego es nuevo
+            create: {
+              externalId: game.externalId,
+              title: game.title,
+              category: game.category,
+              theme: game.theme,
+              devices: game.devices,
+              live: game.live,
+              payout: game.payout,
+              volatilityRating: game.volatilityRating,
+              hitRate: game.hitRate,
+              hasFreespins: game.hasFreespins,
+              hasJackpot: game.hasJackpot,
+              lines: game.lines,
+              ways: game.ways,
+              releasedAt: game.releasedAt,
+              recalledAt: game.recalledAt,
+              active: !!game.active,
+              providerId: game.providerId,
+              producerId: game.producerId,
+            },
+          });
+        }
+      });
+
+      Logger.log(
+        '✅ Proceso de sincronización de juegos completado exitosamente.',
+      );
+    } catch (error) {
+      Logger.error(
+        '❌ Error durante la transacción de sincronización. Se ha hecho rollback.',
+        error.stack,
+      );
+    }
+  }
+}

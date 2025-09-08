@@ -1,5 +1,5 @@
 model PromoTransaction {
-  id         String @id @default(cuid()) @db.Uuid()
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   tenantid   String @map("tenant_id") @db.Uuid()
   playerId   String @map("player_id") @db.Uuid()
   providerId String @map("provider_id") @db.Uuid()

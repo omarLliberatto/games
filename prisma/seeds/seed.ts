@@ -1,10 +1,14 @@
 import { PrismaClient } from '@prisma/client';
-import { seedPlayers } from './players.seed';
 
 const prisma = new PrismaClient();
 
 async function main() {
-  await seedPlayers(prisma);
+  const providers = await prisma.provider.create({
+    data: {
+      name: 'Softswiss',
+      code: 'softswiss',
+    },
+  });
 }
 
 main()

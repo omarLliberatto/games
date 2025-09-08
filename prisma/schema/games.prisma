@@ -1,5 +1,5 @@
 model Provider {
-  id                String             @id @default(cuid()) @db.Uuid()
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   name              String             @unique // ej: "Softswiss, Orbital Games"
   code              String             @unique
   games             Game[]
@@ -9,7 +9,7 @@ model Provider {
 }
 
 model Producer {
-  id    String @id @default(cuid()) @db.Uuid()
+  id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   name  String @unique // ej: "Pragmatic Play"
   games Game[]
 
@@ -17,7 +17,7 @@ model Producer {
 }
 
 model GameExclusion {
-  id       String @id @default(cuid()) @db.Uuid()
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   gameId   String @db.Uuid()
   tenantId String
 
@@ -29,7 +29,7 @@ model GameExclusion {
 }
 
 model Game {
-  id             String @id @default(cuid()) @db.Uuid()
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   providerGameId String @map("provider_game_id")
 
   providerId String   @map("provider_id") @db.Uuid()

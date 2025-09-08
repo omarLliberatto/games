@@ -10,16 +10,16 @@ import {
 import {
   PlayerBalanceRequest,
   PlayerBalanceResponse,
-} from '../types/hooks/player-balance';
+} from '../types/betwin/player-balance';
 
-import { BetWinRequest, BetWinResponse } from '../types/hooks/bet-win';
+import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
 import { SoftswissGuard } from '../guards/softswiss-guard/softswiss.guard';
 import { SessionsBetsService } from '../services/sessions-bets.service';
 import {
   RollbackBetRequest,
   RollbackBetResponse,
-} from '../types/hooks/rollback';
-import { FinishRoundRequest } from '../types/hooks/finish';
+} from '../types/betwin/rollback';
+import { FinishRoundRequest } from '../types/betwin/finish';
 
 @Controller('softswiss')
 @UseGuards(SoftswissGuard)

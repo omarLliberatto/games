@@ -1,13 +1,13 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from '../dtos/sessions-bets/create-session-for-user';
-import { BetWinRequest, RequestTransaction } from '../types/hooks/bet-win';
+import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
 import { BetType, PlayerSession, Prisma, PrismaClient } from '@prisma/client';
 import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
-} from '../types/hooks/rollback';
-import { FinishRoundRequest } from '../types/hooks/finish';
+} from '../types/betwin/rollback';
+import { FinishRoundRequest } from '../types/betwin/finish';
 
 @Injectable()
 export class SessionsBetsRepository {

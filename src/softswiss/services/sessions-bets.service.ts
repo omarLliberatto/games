@@ -5,10 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
-import { BetWinRequest } from '../types/hooks/bet-win';
+import { BetWinRequest } from '../types/betwin/bet-win';
 import { BetType, SessionBet } from '@prisma/client';
-import { RollbackBetRequest } from '../types/hooks/rollback';
-import { FinishRoundRequest } from '../types/hooks/finish';
+import { RollbackBetRequest } from '../types/betwin/rollback';
+import { FinishRoundRequest } from '../types/betwin/finish';
 
 @Injectable()
 export class SessionsBetsService {

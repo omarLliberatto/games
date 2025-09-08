@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req } from '@nestjs/common';
 import { SoftswissService } from './services/softswiss.service';
 import { Request } from 'express';
 import { ApiProperty } from '@nestjs/swagger';

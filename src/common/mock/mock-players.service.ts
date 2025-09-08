@@ -22,14 +22,14 @@ export class MockPlayersService {
 
   getBalance(playerId: string) {
     return {
-      balance: MockPlayer.balance,
+      balance: Number(MockPlayer.balance.toFixed(12)),
     };
   }
 
   addAmountToBalance(playerId: string, amount: number) {
     MockPlayer.balance = MockPlayer.balance + amount;
     return {
-      balance: MockPlayer.balance,
+      balance: Number(MockPlayer.balance.toFixed(12)),
     };
   }
 
@@ -38,7 +38,7 @@ export class MockPlayersService {
     if (MockPlayer.balance < 0) MockPlayer.balance = 0;
 
     return {
-      balance: MockPlayer.balance,
+      balance: Number(MockPlayer.balance.toFixed(12)),
     };
   }
 }

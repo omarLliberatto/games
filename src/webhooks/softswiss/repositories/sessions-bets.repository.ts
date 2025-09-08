@@ -28,7 +28,7 @@ export class SessionsBetsRepository {
 
   async getLastPlayerSessionForGame(gameId: string, playerId: string) {
     return this.prisma.playerGameSession.findFirst({
-      where: { gameId, playerId },
+      where: { game: { externalId: gameId }, playerId },
       orderBy: { createdAt: 'desc' },
     });
   }

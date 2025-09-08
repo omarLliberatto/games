@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
@@ -17,9 +17,11 @@ export class AppController {
   }
 
   @Get('logs')
-  async getLogs(query: { page?: number; count?: number; path?: string }) {
+  async getLogs(
+    @Query() query: { page?: number; count?: number; path?: string },
+  ) {
     const page = query.page && query.page > 0 ? query.page : 1;
-    const count = query.count && query.count > 0 ? query.count : 10;
+    const count = 10;
     const skip = (page - 1) * count;
 
     const where: Prisma.SoftswissLogWhereInput = {

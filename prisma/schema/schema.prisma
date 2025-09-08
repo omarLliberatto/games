@@ -1,0 +1,22 @@
+// https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model SoftswissLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  url            String
+  method         String
+  date           DateTime @default(now())
+  requestBody    Json     @map("request_body")
+  queryParams    Json     @map("query_params")
+  requestHeaders Json     @map("request_headers")
+
+  @@map("softswiss_logs")
+}

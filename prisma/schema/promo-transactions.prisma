@@ -1,0 +1,28 @@
+model PromoTransaction {
+  id         String @id @default(cuid()) @db.Uuid()
+  tenantid   String @map("tenant_id") @db.Uuid()
+  playerId   String @map("player_id") @db.Uuid()
+  providerId String @map("provider_id") @db.Uuid()
+  externalId String @unique @map("external_id")
+
+  type         PromoTransactionType
+  status       TransactionStatus
+  currency     String? // (e.g., "EUR"). Nullable for non-cash PRIZE.
+  amount       Decimal? // Amount for BET/WIN. Use Decimal for financial precision.
+  prizeDetails String?              @map("prize_details") // Description for PRIZE type (e.g., "10 Gems").
+  eventId      String?              @map("event_id") // Optional event/tournament identifier.
+  eventType    String               @map("eventType") // "Tip", "Tournament"
+
+  balanceAfter Decimal? @map("balance_after") @db.Decimal(18, 12)
+  processedAt  DateTime @default(now()) @map("processed_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  details      Json?
+
+  provider Provider @relation(fields: [providerId], references: [id])
+
+  @@map("promo_transactions")
+  @@index([tenantid])
+  @@index([playerId])
+  @@index([type])
+  @@index([externalId])
+}

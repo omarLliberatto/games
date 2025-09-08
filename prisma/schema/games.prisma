@@ -1,0 +1,67 @@
+model Provider {
+  id                String             @id @default(cuid()) @db.Uuid()
+  name              String             @unique // ej: "Softswiss, Orbital Games"
+  code              String             @unique
+  games             Game[]
+  promoTransactions PromoTransaction[]
+
+  @@map("providers")
+}
+
+model Producer {
+  id    String @id @default(cuid()) @db.Uuid()
+  name  String @unique // ej: "Pragmatic Play"
+  games Game[]
+
+  @@map("producers")
+}
+
+model GameExclusion {
+  id       String @id @default(cuid()) @db.Uuid()
+  gameId   String @db.Uuid()
+  tenantId String
+
+  game      Game     @relation(fields: [gameId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([gameId, tenantId])
+  @@map("game_exclusions")
+}
+
+model Game {
+  id             String @id @default(cuid()) @db.Uuid()
+  providerGameId String @map("provider_game_id")
+
+  providerId String   @map("provider_id") @db.Uuid()
+  producerId String   @map("producer_id") @db.Uuid()
+  provider   Provider @relation(fields: [providerId], references: [id])
+  producer   Producer @relation(fields: [producerId], references: [id])
+
+  title      String
+  category   GameCategory
+  theme      GameTheme
+  devices    String[]
+  live       Boolean
+  releasedAt DateTime?    @map("released_at")
+
+  payout           Decimal? @db.Decimal(5, 5) // RTP, ej: 96.50
+  volatilityRating String?  @map("volatility_rating")
+  hitRate          String?  @map("hit_rate")
+  hasFreespins     Boolean  @map("has_freespins")
+  hasJackpot       Boolean  @map("has_jackpot")
+  lines            Int?
+  ways             Int?
+
+  active     Boolean   @default(true)
+  recalledAt DateTime? @map("recalled_at")
+
+  exclusions     GameExclusion[]
+  playerSessions PlayerGameSession[]
+
+  @@unique([providerId, providerGameId]) // Garantiza que no se dupliquen juegos por proveedor
+  @@index([providerId])
+  @@index([producerId])
+  @@index([category])
+  @@index([active])
+  @@map("games")
+}

@@ -1,0 +1,81 @@
+// ===============================================
+// Session Transactions
+// ===============================================
+
+enum ClientType {
+  desktop
+  mobile
+}
+
+enum SessionTransactionType {
+  BET
+  WIN
+}
+
+enum TransactionStatus {
+  OK
+  ROLLED_BACK
+  TOMBSTONED
+}
+
+// ===============================================
+// Promo Transactions
+// ===============================================
+
+enum PromoTransactionType {
+  BET
+  WIN
+  PRIZE
+  ROLLBACK
+}
+
+// ===============================================
+// Games
+// ===============================================
+
+enum GameCategory {
+  slots
+  roulette
+  card
+  casual
+  lottery
+  poker
+  craps
+  video_poker
+  crash
+  fishing
+  mines
+  scratch
+  virtual_sports
+}
+
+enum GameTheme {
+  other
+  africa
+  ancient_civilizations
+  asia
+  book_off
+  branded
+  easter
+  egypt
+  fantasy
+  food
+  fruits
+  girls
+  halloween
+  horrors
+  joker
+  luxury_life
+  military
+  party
+  pirates
+  retro
+  space
+  sport
+  st_patrick_day
+  st_valentines_day
+  sweets
+  underwater_world
+  western
+  x_mas_and_new_year
+}

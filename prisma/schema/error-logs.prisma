@@ -1,0 +1,34 @@
+model Log {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  date         DateTime   @default(now())
+  errorLevel   LogLevel   @default(ERROR) @map("error_level")
+  errorMessage String?    @map("error_message")
+  stackTrace   String?    @map("stack_trace")
+  endpoint     String?
+  path         String
+  httpMethod   HttpMethod @map("http_method")
+  statusCode   Int        @map("status_code")
+  requestData  Json?      @map("request_data")
+  userId       String?    @map("user_id")
+  metadata     Json?
+
+  @@index([date])
+  @@index([errorLevel])
+  @@index([endpoint])
+  @@map("logs")
+}
+
+enum LogLevel {
+  ERROR
+  FATAL
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  DELETE
+  PATCH
+  OPTIONS
+  HEAD
+}

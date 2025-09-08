@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { BetType } from '@prisma/client';
+import { SessionTransactionType } from '@prisma/client';
 
 export class Jackpotdetails {
   @ApiProperty() total_contribution: string;
@@ -10,7 +10,7 @@ export class RequestTransaction {
   @ApiProperty() id: string;
   @ApiProperty() type: string;
   @ApiProperty() amount: string;
-  @ApiProperty() bet_type: BetType;
+  @ApiProperty() bet_type: SessionTransactionType;
   @ApiProperty() jackpot_details: Jackpotdetails;
 }
 

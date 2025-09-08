@@ -8,8 +8,8 @@ const MockPlayer = {
   country: 'EE',
   balance: 1000,
   currency: 'ARS',
-  createdAt: '2025-09-04T07:33:49.920Z',
-  updatedAt: '2025-09-05T23:24:27.777Z',
+  createdAt: new Date('2025-09-04T07:33:49.920Z'),
+  updatedAt: new Date('2025-09-05T23:24:27.777Z'),
   date_of_birth: '2025-09-04T07:33:49.920Z',
   registered_at: '2025-09-04T07:33:49.920Z',
 };
@@ -22,17 +22,23 @@ export class MockPlayersService {
 
   getBalance(playerId: string) {
     return {
-      balance: MockPlayer.balance.toString(),
+      balance: MockPlayer.balance,
     };
   }
 
   addAmountToBalance(playerId: string, amount: number) {
     MockPlayer.balance = MockPlayer.balance + amount;
-    return MockPlayer;
+    return {
+      balance: MockPlayer.balance,
+    };
   }
 
   substractAmountToBalance(playerId: string, amount: number) {
     MockPlayer.balance = MockPlayer.balance - amount;
-    return MockPlayer;
+    if (MockPlayer.balance < 0) MockPlayer.balance = 0;
+
+    return {
+      balance: MockPlayer.balance,
+    };
   }
 }

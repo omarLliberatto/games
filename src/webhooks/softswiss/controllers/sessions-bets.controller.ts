@@ -1,11 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  HttpCode,
-  Post,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
 
 import {
   PlayerBalanceRequest,
@@ -13,21 +6,24 @@ import {
 } from '../types/betwin/player-balance';
 
 import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
-import { SoftswissGuard } from '../guards/softswiss-guard/softswiss.guard';
+import { SoftswissGuard } from '../softswiss.guard';
 import { SessionsBetsService } from '../services/sessions-bets.service';
+
 import {
   RollbackBetRequest,
   RollbackBetResponse,
 } from '../types/betwin/rollback';
 import { FinishRoundRequest } from '../types/betwin/finish';
+import { ApiTags } from '@nestjs/swagger';
 
 @Controller('softswiss')
+@ApiTags('Softswiss Hooks')
 @UseGuards(SoftswissGuard)
 export class SessionsBetsController {
   constructor(private sessionsBetsService: SessionsBetsService) {}
 
-  @HttpCode(200)
   @Post('/v2/a8r_casino.Player/Balance')
+  @HttpCode(200)
   playerBalance(
     @Body() body: PlayerBalanceRequest,
   ): Promise<PlayerBalanceResponse> {

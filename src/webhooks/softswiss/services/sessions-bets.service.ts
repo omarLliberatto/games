@@ -5,10 +5,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
-import { BetWinRequest } from '../types/betwin/bet-win';
-import { BetType, SessionBet } from '@prisma/client';
-import { RollbackBetRequest } from '../types/betwin/rollback';
+
 import { FinishRoundRequest } from '../types/betwin/finish';
+import { RollbackBetRequest } from '../types/betwin/rollback';
+
+import { BetWinRequest } from '../types/betwin/bet-win';
+import { SessionTransactionType, GameSessionTransaction } from '@prisma/client';
 
 @Injectable()
 export class SessionsBetsService {
@@ -18,20 +20,21 @@ export class SessionsBetsService {
     const player = await this.sessionsBetsRepository.getPlayer(playerId);
 
     if (!player) throw new NotFoundException('Player not found');
-
-    return {
-      balance: player.balance.toString(),
-    };
+    return { balance: player.balance.toString() };
   }
 
   async handleBetWin(data: BetWinRequest) {
-    const currentPlayerBalance = await this.getPlayerBalance(data.player_id);
+    const beforePlayer = await this.sessionsBetsRepository.getPlayer(
+      data.player_id,
+    );
+
     const totalBetAmount = data.transactions.reduce((acc, transaction) => {
-      if (transaction.type.toUpperCase() === BetType.WIN) return acc;
+      if (transaction.type.trim().toUpperCase() === SessionTransactionType.WIN)
+        return acc;
       return acc + Number(transaction.amount);
     }, 0);
 
-    if (Number(currentPlayerBalance.balance) < totalBetAmount)
+    if (beforePlayer.balance < totalBetAmount)
       throw new BadRequestException({
         isRaw: true,
         body: {
@@ -39,7 +42,7 @@ export class SessionsBetsService {
           msg: 'Player has not enough funds to process an action',
           meta: {
             api_code: '100',
-            balance: currentPlayerBalance.balance,
+            balance: beforePlayer.balance.toString(),
           },
         },
       });
@@ -57,15 +60,15 @@ export class SessionsBetsService {
     if (!data.session_payload)
       throw new NotFoundException(`Not found session for game ${data.game_id}`);
 
-    const handledTransactions: SessionBet[] = [];
+    const handledTransactions: GameSessionTransaction[] = [];
 
     for (const transaction of data.transactions) {
-      if (transaction.type.toUpperCase() === BetType.BET) {
+      if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
         handledTransactions.push(
           await this.sessionsBetsRepository.handleBet(data, transaction),
         );
       }
-      if (transaction.type.toUpperCase() === BetType.WIN) {
+      if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
         handledTransactions.push(
           await this.sessionsBetsRepository.handleWin(data, transaction),
         );
@@ -80,16 +83,19 @@ export class SessionsBetsService {
       transactions: handledTransactions.map((bet) => {
         return {
           id: bet.externalId,
-          bonus_amount: bet.amount.toString(),
           id_casino: bet.id,
           processed_at: bet.createdAt.toISOString(),
+          bonus_amount:
+            bet.type === 'BET'
+              ? bet.betAmount.toString()
+              : bet.winAmount.toString(),
         };
       }),
     };
   }
 
   async handleRollback(data: RollbackBetRequest) {
-    const handledTransactions: SessionBet[] = [];
+    const handledTransactions: GameSessionTransaction[] = [];
 
     for (const transaction of data.transactions) {
       handledTransactions.push(
@@ -103,7 +109,7 @@ export class SessionsBetsService {
       round_id_casino: data.round_id,
       transactions: handledTransactions.map((bet) => {
         return {
-          id: bet.reason,
+          id: bet.rollbackId,
           id_casino: bet.id,
           processed_at: bet.updatedAt.toISOString(),
         };

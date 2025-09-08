@@ -1,21 +1,25 @@
-import { PrismaService } from '@db/prisma/prisma.service';
+import { Injectable, Logger } from '@nestjs/common';
+import { Prisma, Provider } from '@prisma/client';
+
 import {
   IGameProviderAdapter,
   CanonicalGame,
 } from '../interfaces/adapter.interface';
 
+import { PrismaService } from '@db/prisma/prisma.service';
 import { SoftswissService } from '../services/softswiss.service';
-import { Prisma, Producer } from '@prisma/client';
-import { lastValueFrom } from 'rxjs';
-import { Logger } from '@nestjs/common';
 
+@Injectable()
 export class SoftswissAdapter implements IGameProviderAdapter {
+  private provider: Provider;
   private readonly providerCode = 'softswiss';
 
   constructor(
     private prisma: PrismaService,
     private softswissApi: SoftswissService,
-  ) {}
+  ) {
+    this.getProvider().then((data) => (this.provider = data));
+  }
 
   getProvider() {
     return this.prisma.provider.findUnique({
@@ -25,34 +29,34 @@ export class SoftswissAdapter implements IGameProviderAdapter {
 
   async getProducer(name: string) {
     name = name.trim().toUpperCase();
-
     const producer = await this.prisma.producer.findUnique({
       where: { name },
     });
 
     if (producer) return producer;
-
     return this.prisma.producer.create({
       data: { name },
     });
   }
 
   async fetchAndTransformGames(): Promise<CanonicalGame[]> {
-    const rawGamesData = await this.softswissApi.getAllGames();
     const provider = await this.getProvider();
+    const rawGamesData = await this.softswissApi.getAllGames();
 
     if (!provider) {
       Logger.error('SYNC SOFTSWISS ERROR: Provider not found');
       return [];
     }
 
-    const transformedGames = await Promise.all(
-      rawGamesData.map(async (raw) => {
-        const producer = await this.getProducer(raw.producer);
+    const canonicalGames: CanonicalGame[] = [];
 
+    for (const provider of rawGamesData) {
+      const producer = await this.getProducer(provider.name);
+
+      const formattedGames = provider.games.map((raw) => {
         const canonicalGame: CanonicalGame = {
-          externalId: raw.id,
-          providerId: provider.id,
+          externalId: `${provider.name}:${raw.id}`,
+          providerId: this.provider.id,
           producerId: producer.id,
           title: raw.title,
           category: raw.category,
@@ -72,9 +76,11 @@ export class SoftswissAdapter implements IGameProviderAdapter {
         };
 
         return canonicalGame;
-      }),
-    );
+      });
 
-    return transformedGames;
+      canonicalGames.push(...formattedGames);
+    }
+
+    return canonicalGames;
   }
 }

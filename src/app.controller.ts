@@ -2,18 +2,18 @@ import { Controller, Get } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
-import { SoftswissService } from './sync/services/softswiss.service';
+import { SoftswissAdapter } from './sync/adapters/softswiss.adapter';
 
 @Controller()
 export class AppController {
   constructor(
-    private softswissService: SoftswissService,
+    private adapter: SoftswissAdapter,
     private prisma: PrismaService,
   ) {}
 
   @Get('soft-sync')
   async softSync() {
-    return 'Hello World';
+    return this.adapter.fetchAndTransformGames();
   }
 
   @Get('logs')

@@ -5,7 +5,7 @@ import { config } from 'src/config';
 import { ALL_LICENCES } from '../data/softswiss-licences';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 import { lastValueFrom, map, Observable } from 'rxjs';
-import { SoftswissGame } from '../types/softswiss-game';
+import { GameListResponse } from '../types/softswiss-game';
 
 @Injectable()
 export class SoftswissService {
@@ -32,7 +32,7 @@ export class SoftswissService {
 
     return lastValueFrom(
       this.http
-        .post<SoftswissGame[]>('/v2/casino_a8r.Game/List', {
+        .post<GameListResponse>('/v2/casino_a8r.Game/List', {
           casino_id: this.env.softswiss.CASINO_ID,
           filter: {
             include_recalled: true,
@@ -40,7 +40,10 @@ export class SoftswissService {
             providers: providers,
           },
         })
-        .pipe(map((response) => response.data)),
+        .pipe(
+          map((response) => response.data),
+          map((response) => response.providers),
+        ),
     );
   }
 }

@@ -6,9 +6,5 @@ export interface PromoWinRequest {
   id: string;
   event_id: string;
   event_type: string;
-  details: Details;
-}
-
-interface Details {
-  wager: string;
+  details?: any;
 }

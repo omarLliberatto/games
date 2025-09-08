@@ -1,9 +1,10 @@
 model PromoTransaction {
   id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  tenantid   String @map("tenant_id") @db.Uuid()
+  tenantId   String @map("tenant_id") @db.Uuid()
   playerId   String @map("player_id") @db.Uuid()
   providerId String @map("provider_id") @db.Uuid()
   externalId String @unique @map("external_id")
+  rollbackId String? @map("rollback_id")
 
   type         PromoTransactionType
   status       TransactionStatus
@@ -13,6 +14,7 @@ model PromoTransaction {
   eventId      String?              @map("event_id") // Optional event/tournament identifier.
   eventType    String               @map("eventType") // "Tip", "Tournament"
 
+  balanceBefore Decimal? @map("balance_before") @db.Decimal(18, 12)
   balanceAfter Decimal? @map("balance_after") @db.Decimal(18, 12)
   processedAt  DateTime @default(now()) @map("processed_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -21,7 +23,7 @@ model PromoTransaction {
   provider Provider @relation(fields: [providerId], references: [id])
 
   @@map("promo_transactions")
-  @@index([tenantid])
+  @@index([tenantId])
   @@index([playerId])
   @@index([type])
   @@index([externalId])

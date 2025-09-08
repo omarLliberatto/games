@@ -3,8 +3,17 @@ import { SessionsBetsController } from './controllers/sessions-bets.controller';
 import { SessionsBetsService } from './services/sessions-bets.service';
 import { SessionsBetsRepository } from './repositories/sessions-bets.repository';
 
+import { PromoController } from './controllers/promos.controller';
+import { PromoService } from './services/promo.service';
+import { PromoRepository } from './repositories/promo.repository';
+
 @Module({
-  controllers: [SessionsBetsController],
-  providers: [SessionsBetsService, SessionsBetsRepository],
+  controllers: [SessionsBetsController, PromoController],
+  providers: [
+    SessionsBetsService,
+    SessionsBetsRepository,
+    PromoService,
+    PromoRepository,
+  ],
 })
 export class SoftswissModule {}

@@ -1,6 +1,6 @@
 export interface PromoRollbackRequest {
-  player_id: string;
   id: string;
+  player_id: string;
   original_id: string;
   currency: string;
 }

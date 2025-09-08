@@ -10,11 +10,19 @@ import { FinishRoundRequest } from '../types/betwin/finish';
 import { RollbackBetRequest } from '../types/betwin/rollback';
 
 import { BetWinRequest } from '../types/betwin/bet-win';
-import { SessionTransactionType, GameSessionTransaction } from '@prisma/client';
+import {
+  SessionTransactionType,
+  GameSessionTransaction,
+  ClientType,
+} from '@prisma/client';
+import { GamesRepository } from 'src/games/games.repository';
 
 @Injectable()
 export class SessionsBetsService {
-  constructor(private sessionsBetsRepository: SessionsBetsRepository) {}
+  constructor(
+    private gamesRepository: GamesRepository,
+    private sessionsBetsRepository: SessionsBetsRepository,
+  ) {}
 
   async getPlayerBalance(playerId: string) {
     const player = await this.sessionsBetsRepository.getPlayer(playerId);
@@ -23,7 +31,11 @@ export class SessionsBetsService {
     return { balance: player.balance.toString() };
   }
 
-  async handleBetWin(data: BetWinRequest) {
+  async handleBetWin(
+    data: BetWinRequest,
+    playerIp: string,
+    clientType: ClientType,
+  ) {
     const beforePlayer = await this.sessionsBetsRepository.getPlayer(
       data.player_id,
     );
@@ -54,7 +66,18 @@ export class SessionsBetsService {
           data.player_id,
         );
 
-      data.session_payload = lastSession.id;
+      if (!lastSession) {
+        const game = await this.gamesRepository.findByExternalId(data.game_id);
+        if (!game) throw new NotFoundException('Game not found');
+
+        const session = await this.gamesRepository.createSessionForPlayer({
+          gameId: game.id,
+          playerId: data.player_id,
+          playerIp: playerIp,
+          clientType: clientType,
+        });
+        data.session_payload = session.id;
+      } else data.session_payload = lastSession.id;
     }
 
     if (!data.session_payload)

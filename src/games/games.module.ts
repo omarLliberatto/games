@@ -6,5 +6,6 @@ import { GamesController } from './games.controller';
 @Module({
   controllers: [GamesController],
   providers: [GamesService, GamesRepository],
+  exports: [GamesRepository],
 })
 export class GamesModule {}

@@ -31,6 +31,12 @@ export class GamesRepository {
     });
   }
 
+  findByExternalId(externalId: string) {
+    return this.prisma.game.findFirst({
+      where: { externalId },
+    });
+  }
+
   createSessionForPlayer(data: CreateSessionForUserParams) {
     return this.prisma.playerGameSession.create({
       data: {

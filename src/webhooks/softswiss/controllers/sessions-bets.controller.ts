@@ -1,4 +1,11 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import {
   PlayerBalanceRequest,
@@ -15,6 +22,8 @@ import {
 } from '../types/betwin/rollback';
 import { FinishRoundRequest } from '../types/betwin/finish';
 import { ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
+import { UAParser } from 'ua-parser-js';
 
 @Controller('softswiss')
 @ApiTags('Softswiss Hooks')
@@ -32,8 +41,16 @@ export class SessionsBetsController {
 
   @Post('v2/a8r_casino.Round/BetWin')
   @HttpCode(200)
-  betWin(@Body() body: BetWinRequest): Promise<BetWinResponse> {
-    return this.sessionsBetsService.handleBetWin(body);
+  betWin(
+    @Body() body: BetWinRequest,
+    @Req() request: Request,
+  ): Promise<BetWinResponse> {
+    const IP = request.ip;
+    const userAgent = request.headers['user-agent'];
+    const parser = new UAParser(userAgent);
+    const result = parser.getResult();
+    const clientType = result.device.type ? 'mobile' : 'desktop';
+    return this.sessionsBetsService.handleBetWin(body, IP, clientType);
   }
 
   @Post('v2/a8r_casino.Round/Rollback')

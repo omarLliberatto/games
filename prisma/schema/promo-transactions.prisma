@@ -1,7 +1,7 @@
 model PromoTransaction {
   id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  tenantId   String @map("tenant_id") @db.Uuid()
-  playerId   String @map("player_id") @db.Uuid()
+  tenantId   String @map("tenant_id") 
+  playerId   String @map("player_id") 
   providerId String @map("provider_id") @db.Uuid()
   externalId String @unique @map("external_id")
   rollbackId String? @map("rollback_id")

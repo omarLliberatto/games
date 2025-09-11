@@ -18,6 +18,7 @@ export class GamesRepository {
         id: true,
         title: true,
         category: true,
+        externalId: true,
         theme: true,
         live: true,
         active: true,

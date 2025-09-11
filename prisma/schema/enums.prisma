@@ -47,35 +47,5 @@ enum GameCategory {
   mines
   scratch
   virtual_sports
-}
-
-enum GameTheme {
-  other
-  africa
-  ancient_civilizations
-  asia
-  book_off
-  branded
-  easter
-  egypt
-  fantasy
-  food
-  fruits
-  girls
-  halloween
-  horrors
-  joker
-  luxury_life
-  military
-  party
-  pirates
-  retro
-  space
-  sport
-  st_patrick_day
-  st_valentines_day
-  sweets
-  underwater_world
-  western
-  x_mas_and_new_year
+  game_show
 }

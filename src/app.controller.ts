@@ -26,7 +26,7 @@ export class AppController {
 
     const where: Prisma.SoftswissLogWhereInput = {
       NOT: {
-        url: '/api/v1/softswiss/logs',
+        url: '/api/v1/logs',
       },
     };
 

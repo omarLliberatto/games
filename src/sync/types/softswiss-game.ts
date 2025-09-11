@@ -1,4 +1,4 @@
-import { GameCategory, GameTheme } from '@prisma/client';
+import { GameCategory } from '@prisma/client';
 
 export interface RestrictionDetails {
   black_list: string[];
@@ -22,7 +22,7 @@ export interface SoftswissGame {
   has_freespins: boolean;
   has_jackpot: boolean;
   restrictions: Restrictions;
-  theme: GameTheme;
+  theme: string;
   accounting_group?: string;
   accumulating?: boolean;
   bonus_buy?: boolean;

@@ -9,6 +9,7 @@ import { DatabaseModule } from './database/database.module';
 import { CommonModule } from './common/common.module';
 import { GamesModule } from './games/games.module';
 import { SyncModule } from './sync/sync.module';
+import { AuthModule } from './auth/auth.module';
 
 import { AppController } from './app.controller';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -23,6 +24,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
       load: [config],
       validationSchema: EnvSchema,
     }),
+    AuthModule,
     DatabaseModule,
     CommonModule,
     GamesModule,

@@ -49,7 +49,7 @@ async function bootstrap() {
   });
 
   const config = new DocumentBuilder()
-    .setTitle('Casino API')
+    .setTitle('Casino Games API')
     .setVersion('1.0')
     .addBearerAuth(
       {
@@ -58,14 +58,6 @@ async function bootstrap() {
         bearerFormat: 'JWT',
       },
       'access-token',
-    )
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-      },
-      'refresh-token',
     )
     .build();
   const document = SwaggerModule.createDocument(app, config);

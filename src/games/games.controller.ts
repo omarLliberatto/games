@@ -1,12 +1,14 @@
-import { Body, Controller, Get, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { GamesService } from './games.service';
-import { ApiTags } from '@nestjs/swagger';
-import { MockPlayersService } from '@common/mock/mock-players.service';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { UAParser } from 'ua-parser-js';
+import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
 
 @Controller()
 @ApiTags('Games')
+@UseGuards(JwtGuard)
+@ApiBearerAuth('access-token')
 export class GamesController {
   constructor(private gamesService: GamesService) {}
 

@@ -1,21 +1,15 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
-import { SoftswissAdapter } from './sync/adapters/softswiss.adapter';
+import { JwtGuard } from './auth/guards/jwt-auth.guard';
+import { ApiBearerAuth } from '@nestjs/swagger';
 
 @Controller()
+@UseGuards(JwtGuard)
+@ApiBearerAuth('access-token')
 export class AppController {
-  constructor(
-    private adapter: SoftswissAdapter,
-    private prisma: PrismaService,
-  ) {}
-
-  @Get('soft-sync')
-  async softSync() {
-    return this.adapter.fetchAndTransformGames();
-  }
-
+  constructor(private prisma: PrismaService) {}
   @Get('logs')
   async getLogs(
     @Query() query: { page?: number; count?: number; path?: string },

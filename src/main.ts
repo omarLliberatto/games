@@ -24,9 +24,9 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(app, config);
 
-  // Ahora configuramos la UI de Swagger para que USE el endpoint anterior.
-  // La ruta de la UI es /api/docs.
-  SwaggerModule.setup('api/docs', app, document);
+  SwaggerModule.setup('api/docs', app, document, {
+    swaggerOptions: { defaultModelsExpandDepth: -1 },
+  });
 
   const configService = new ConfigService();
   const port = configService.get('HTTP_PORT') || 3000;

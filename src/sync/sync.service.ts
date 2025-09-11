@@ -18,7 +18,7 @@ export class SyncService {
     private prisma: PrismaService,
   ) {
     this.adapters = [adapter];
-    this.handleCron();
+    // this.handleCron();
   }
 
   @Cron(CronExpression.EVERY_2_HOURS)

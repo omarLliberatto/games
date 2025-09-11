@@ -8,6 +8,7 @@ import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 
 import { GamesRepository } from './games.repository';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
+import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 
 @Injectable()
 export class GamesService {
@@ -18,8 +19,8 @@ export class GamesService {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  findAll() {
-    return this.gamesRepository.findAll();
+  findAll(params: PaginatedGamesDto) {
+    return this.gamesRepository.findAll(params);
   }
 
   getDemoLauncher(
@@ -34,7 +35,7 @@ export class GamesService {
       ip: playerIP,
       client_type: clientType,
       urls: {
-        return_url: 'https://games-staging.orbitalsolutions.dev/',
+        return_url: process.env.GAMES_LIST_URL,
       },
       jurisdiction: 'EE',
     };
@@ -64,8 +65,8 @@ export class GamesService {
       player,
       locale: 'es',
       urls: {
-        return_url: 'https://games-staging.orbitalsolutions.dev/',
-        deposit_url: 'https://games-staging.orbitalsolutions.dev/',
+        return_url: process.env.GAMES_LIST_URL,
+        deposit_url: process.env.GAMES_LIST_URL,
       },
       casino_id: this.env.softswiss.CASINO_ID,
     };

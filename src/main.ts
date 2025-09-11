@@ -3,14 +3,21 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
-import { Request, Response } from 'express';
+import { ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  app.getHttpAdapter().getInstance().set('trust proxy', true);
 
   app.setGlobalPrefix('api/v1');
 
   app.useGlobalFilters(new GlobalErrorHandler(app.get(HttpAdapterHost)));
+  app.useGlobalPipes(
+    new ValidationPipe({
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
   app.enableCors({ origin: '*' });
 
   const config = new DocumentBuilder()

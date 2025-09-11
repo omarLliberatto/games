@@ -4,6 +4,11 @@ import { config } from 'src/config';
 
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
+import { paginate } from '@common/utils/pagination';
+import { GameListDto } from './dtos/game.response';
+import { PaginatedGamesDto } from './dtos/paginated-games.dto';
+import { PaginateResult } from '@common/types/pagination.types';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class GamesRepository {
@@ -12,23 +17,37 @@ export class GamesRepository {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  async findAll() {
-    return this.prisma.game.findMany({
-      omit: {
-        providerId: true,
-        producerId: true,
-        devices: true,
-        releasedAt: true,
-        payout: true,
-        volatilityRating: true,
-        hitRate: true,
-        hasFreespins: true,
-        hasJackpot: true,
-        lines: true,
-        ways: true,
-        recalledAt: true,
+  async findAll(
+    params: PaginatedGamesDto,
+  ): Promise<PaginateResult<GameListDto>> {
+    const where: Prisma.GameWhereInput = {};
+
+    if (params.search)
+      where.title = { contains: params.search, mode: 'insensitive' };
+
+    return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
+      args: {
+        omit: {
+          providerId: true,
+          producerId: true,
+          devices: true,
+          releasedAt: true,
+          payout: true,
+          volatilityRating: true,
+          hitRate: true,
+          hasFreespins: true,
+          hasJackpot: true,
+          lines: true,
+          ways: true,
+          recalledAt: true,
+        },
+        include: { producer: true },
+        where,
       },
-      include: { producer: true },
+      pagination: {
+        limit: params.limit,
+        cursor: params.cursor,
+      },
     });
   }
 

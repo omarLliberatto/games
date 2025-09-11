@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
 const MockPlayer = {
-  id: 'aede5976-085b-48b6-bbe6-2fcdcba26141',
-  username: 'orbital@gamer.dev',
+  id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
+  username: 'stg@orbitalsolutions.dev',
   fullName: 'Orbital Gamer',
   nickname: 'Orbital-Gamer',
   country: 'EE',
   balance: 1000,
-  currency: 'ARS',
+  currency: 'USD',
   createdAt: new Date('2025-09-04T07:33:49.920Z'),
   updatedAt: new Date('2025-09-05T23:24:27.777Z'),
   date_of_birth: '2025-09-04T07:33:49.920Z',

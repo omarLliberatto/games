@@ -9,13 +9,14 @@ import {
 import { PromoRollbackRequest } from '../types/promo/promo-rollback';
 import { PromoBet_Win_RollbackResponse } from '../types/promo/bet-win-rollback-response';
 
-import { ApiTags } from '@nestjs/swagger';
+import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import { SoftswissGuard } from '../softswiss.guard';
 import { PromoService } from '../services/promo.service';
 
 @Controller('softswiss')
-@ApiTags('Softswiss Hooks')
 @UseGuards(SoftswissGuard)
+@ApiTags('Softswiss Hooks')
+@ApiExcludeController()
 export class PromoController {
   constructor(private promoService: PromoService) {}
 

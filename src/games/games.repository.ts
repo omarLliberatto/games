@@ -1,9 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 
 import { PrismaService } from '@db/prisma/prisma.service';
-import { CreateSessionForUserParams } from './dtos/create-session-for-user';
+import { CreateSessionForUserParams } from './types/create-session-for-user';
 
 @Injectable()
 export class GamesRepository {
@@ -13,7 +13,7 @@ export class GamesRepository {
   ) {}
 
   async findAll() {
-    const games = await this.prisma.game.findMany({
+    return this.prisma.game.findMany({
       omit: {
         providerId: true,
         producerId: true,
@@ -30,26 +30,14 @@ export class GamesRepository {
       },
       include: { producer: true },
     });
-
-    return games.map((game) => {
-      // TODO: This will work only for softswiss
-      const [producerName, gameIdentifier] = game.externalId.split(':');
-
-      return {
-        ...game,
-        thumbnails: {
-          square: `https://usercontent.cc/i/s3/${producerName}/${gameIdentifier}.webp`,
-          background: `https://usercontent.cc/b/${producerName}/${gameIdentifier}.jpg`,
-          horizontal: `https://usercontent.cc/i/s2/${producerName}/${gameIdentifier}.webp`,
-        },
-      };
-    });
   }
 
   async findById(id: string) {
-    return this.prisma.game.findUnique({
+    const game = await this.prisma.game.findUnique({
       where: { id },
     });
+
+    if (!game) throw new NotFoundException('Game not found');
   }
 
   findByExternalId(externalId: string) {
@@ -58,7 +46,9 @@ export class GamesRepository {
     });
   }
 
-  createSessionForPlayer(data: CreateSessionForUserParams) {
+  async createSessionForPlayer(data: CreateSessionForUserParams) {
+    await this.findById(data.gameId);
+
     return this.prisma.playerGameSession.create({
       data: {
         gameId: data.gameId,

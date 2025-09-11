@@ -58,6 +58,8 @@ export class SoftswissAdapter implements IGameProviderAdapter {
           externalId: `${provider.name}:${raw.id}`,
           providerId: this.provider.id,
           producerId: producer.id,
+          codeName: raw.id,
+          producerName: provider.name,
           title: raw.title,
           category: raw.category,
           theme: raw.theme,
@@ -73,6 +75,12 @@ export class SoftswissAdapter implements IGameProviderAdapter {
           ways: raw.ways ? Number(raw.ways) : undefined,
           active: !raw.recalled_at,
           recalledAt: raw.recalled_at,
+          thumbnails: {
+            vertical: null,
+            square: `https://usercontent.cc/i/s3/${provider.name}/${raw.id}.webp`,
+            background: `https://usercontent.cc/b/${provider.name}/${raw.id}.jpg`,
+            horizontal: `https://usercontent.cc/i/s2/${provider.name}/${raw.id}.webp`,
+          },
         };
 
         return canonicalGame;

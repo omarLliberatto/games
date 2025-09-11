@@ -6,28 +6,29 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
 
 import {
   PlayerBalanceRequest,
   PlayerBalanceResponse,
 } from '../types/betwin/player-balance';
 
-import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
 import { SoftswissGuard } from '../softswiss.guard';
 import { SessionsBetsService } from '../services/sessions-bets.service';
+import { getClientDeviceType } from '@common/utils/client-device-type';
 
 import {
   RollbackBetRequest,
   RollbackBetResponse,
 } from '../types/betwin/rollback';
 import { FinishRoundRequest } from '../types/betwin/finish';
-import { ApiTags } from '@nestjs/swagger';
-import { Request } from 'express';
-import { UAParser } from 'ua-parser-js';
+import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
 
 @Controller('softswiss')
 @ApiTags('Softswiss Hooks')
 @UseGuards(SoftswissGuard)
+@ApiExcludeController()
 export class SessionsBetsController {
   constructor(private sessionsBetsService: SessionsBetsService) {}
 
@@ -46,10 +47,7 @@ export class SessionsBetsController {
     @Req() request: Request,
   ): Promise<BetWinResponse> {
     const IP = request.ip;
-    const userAgent = request.headers['user-agent'];
-    const parser = new UAParser(userAgent);
-    const result = parser.getResult();
-    const clientType = result.device.type ? 'mobile' : 'desktop';
+    const clientType = getClientDeviceType(request);
     return this.sessionsBetsService.handleBetWin(body, IP, clientType);
   }
 

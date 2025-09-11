@@ -29,8 +29,10 @@ model GameExclusion {
 }
 
 model Game {
-  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  externalId String @map("external_id")
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  externalId   String @map("external_id")
+  codeName     String @map("code_name")
+  producerName String @map("producer_name")
 
   providerId String   @map("provider_id") @db.Uuid()
   producerId String   @map("producer_id") @db.Uuid()
@@ -54,6 +56,7 @@ model Game {
 
   active     Boolean   @default(true)
   recalledAt DateTime? @map("recalled_at")
+  thumbnails Json
 
   exclusions     GameExclusion[]
   playerSessions PlayerGameSession[]

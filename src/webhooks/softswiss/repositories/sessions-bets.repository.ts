@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
-import { CreateSessionForUserParams } from '../../../games/dtos/create-session-for-user';
+import { CreateSessionForUserParams } from '../../../games/types/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
 import {
   SessionTransactionType,

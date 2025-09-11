@@ -3,11 +3,12 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
 import { JwtGuard } from './auth/guards/jwt-auth.guard';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExcludeController } from '@nestjs/swagger';
 
 @Controller()
 @UseGuards(JwtGuard)
 @ApiBearerAuth('access-token')
+@ApiExcludeController()
 export class AppController {
   constructor(private prisma: PrismaService) {}
   @Get('logs')

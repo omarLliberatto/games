@@ -2,70 +2,36 @@ import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
-
-import {
-  FastifyAdapter,
-  NestFastifyApplication,
-} from '@nestjs/platform-fastify';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
-import { PrismaService } from '@db/prisma/prisma.service';
+import { Request, Response } from 'express';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule,
-    new FastifyAdapter({
-      // ! Security breach - Remove this for production
-      trustProxy: true,
-    }),
-  );
+  const app = await NestFactory.create(AppModule);
+
   app.setGlobalPrefix('api/v1');
 
-  // Development Logs
-  const prisma = app.get(PrismaService);
-  const fastifyInstance = app.getHttpAdapter().getInstance();
-  fastifyInstance.addHook('preHandler', async (req: any, reply: any) => {
-    try {
-      const urlWithoutQuery = req.url.split('?')[0];
-
-      await prisma.softswissLog.create({
-        data: {
-          url: urlWithoutQuery,
-          method: req.method,
-          requestBody: req.body ? req.body : {},
-          queryParams: req.query ? req.query : {},
-          requestHeaders: req.headers ? req.headers : {},
-        },
-      });
-    } catch (error) {
-      console.error('Error saving request log in hook:', error);
-    }
-  });
-
-  const httpAdapterHost = app.get(HttpAdapterHost);
-  app.useGlobalFilters(new GlobalErrorHandler(httpAdapterHost));
-
-  app.enableCors({
-    origin: '*',
-  });
+  app.useGlobalFilters(new GlobalErrorHandler(app.get(HttpAdapterHost)));
+  app.enableCors({ origin: '*' });
 
   const config = new DocumentBuilder()
     .setTitle('Casino Games API')
-    .setVersion('1.0')
+    .setVersion('0.1')
     .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-      },
+      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
       'access-token',
     )
     .build();
+
   const document = SwaggerModule.createDocument(app, config);
+
+  // Ahora configuramos la UI de Swagger para que USE el endpoint anterior.
+  // La ruta de la UI es /api/docs.
   SwaggerModule.setup('api/docs', app, document);
 
-  await app.listen(new ConfigService().get('HTTP_PORT'));
-  console.log(
-    `Server is running on port http://localhost:${new ConfigService().get('HTTP_PORT')}/api/docs`,
-  );
+  const configService = new ConfigService();
+  const port = configService.get('HTTP_PORT') || 3000;
+  await app.listen(port);
+
+  console.log(`Server running on http://localhost:${port}/api/docs`);
 }
 bootstrap();

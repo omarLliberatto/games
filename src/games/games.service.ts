@@ -7,7 +7,7 @@ import { MockPlayersService } from '@common/mock/mock-players.service';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 
 import { GamesRepository } from './games.repository';
-import { CreateSessionForUserParams } from './dtos/create-session-for-user';
+import { CreateSessionForUserParams } from './types/create-session-for-user';
 
 @Injectable()
 export class GamesService {

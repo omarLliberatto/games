@@ -52,6 +52,8 @@ export class SyncService {
             // Datos a actualizar si el juego ya existe
             update: {
               title: game.title,
+              codeName: game.codeName,
+              producerName: game.producerName,
               category: game.category,
               theme: game.theme,
               devices: game.devices,
@@ -66,11 +68,14 @@ export class SyncService {
               releasedAt: game.releasedAt,
               recalledAt: game.recalledAt,
               active: !!game.active,
+              thumbnails: game.thumbnails,
             },
             // Datos a crear si el juego es nuevo
             create: {
               externalId: game.externalId,
               title: game.title,
+              codeName: game.codeName,
+              producerName: game.producerName,
               category: game.category,
               theme: game.theme,
               devices: game.devices,
@@ -87,6 +92,7 @@ export class SyncService {
               active: !!game.active,
               providerId: game.providerId,
               producerId: game.producerId,
+              thumbnails: game.thumbnails,
             },
           });
         }

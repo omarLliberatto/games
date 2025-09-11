@@ -13,16 +13,36 @@ export class GamesRepository {
   ) {}
 
   async findAll() {
-    return this.prisma.game.findMany({
-      select: {
-        id: true,
-        title: true,
-        category: true,
-        externalId: true,
-        theme: true,
-        live: true,
-        active: true,
+    const games = await this.prisma.game.findMany({
+      omit: {
+        providerId: true,
+        producerId: true,
+        devices: true,
+        releasedAt: true,
+        payout: true,
+        volatilityRating: true,
+        hitRate: true,
+        hasFreespins: true,
+        hasJackpot: true,
+        lines: true,
+        ways: true,
+        recalledAt: true,
       },
+      include: { producer: true },
+    });
+
+    return games.map((game) => {
+      // TODO: This will work only for softswiss
+      const [producerName, gameIdentifier] = game.externalId.split(':');
+
+      return {
+        ...game,
+        thumbnails: {
+          square: `https://usercontent.cc/i/s3/${producerName}/${gameIdentifier}.webp`,
+          background: `https://usercontent.cc/b/${producerName}/${gameIdentifier}.jpg`,
+          horizontal: `https://usercontent.cc/i/s2/${producerName}/${gameIdentifier}.webp`,
+        },
+      };
     });
   }
 

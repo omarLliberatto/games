@@ -17,7 +17,10 @@ const MockPlayer = {
 @Injectable()
 export class MockPlayersService {
   getById(playerId: string) {
-    return MockPlayer;
+    return {
+      ...MockPlayer,
+      balance: Number(MockPlayer.balance.toFixed(12)),
+    };
   }
 
   getBalance(playerId: string) {

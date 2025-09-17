@@ -14,6 +14,7 @@ import { AuthModule } from './auth/auth.module';
 import { AppController } from './app.controller';
 import { ScheduleModule } from '@nestjs/schedule';
 import { WebhooksModule } from './webhooks/webhooks.module';
+import { ProducersModule } from './producers/producers.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
     GamesModule,
     SyncModule,
     WebhooksModule,
+    ProducersModule,
   ],
   controllers: [AppController],
 })

@@ -1,7 +1,7 @@
 import { $Enums, Game as DbType } from '@prisma/client';
 import { Decimal, JsonValue } from '@prisma/client/runtime/library';
 import { ApiProperty } from '@nestjs/swagger';
-import { Producer } from './producer.model';
+import { Producer } from '../../producers/model/producer.model';
 import { Provider } from './provider.model';
 
 export class GameThumbnail {

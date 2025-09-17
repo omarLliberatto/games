@@ -23,7 +23,14 @@ export class GamesRepository {
     const where: Prisma.GameWhereInput = {};
 
     if (params.search)
-      where.title = { contains: params.search, mode: 'insensitive' };
+      where.OR = [
+        { title: { contains: params.search, mode: 'insensitive' } },
+        { theme: { contains: params.search, mode: 'insensitive' } },
+      ];
+
+    if (params.producer) where.producerId = params.producer;
+    if (params.category) where.category = params.category;
+    if (typeof params.live === 'boolean') where.live = params.live;
 
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
       args: {

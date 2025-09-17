@@ -22,6 +22,7 @@ export class ProducersRepository {
           },
         },
       },
+      orderBy: { name: 'asc' },
     });
   }
 }

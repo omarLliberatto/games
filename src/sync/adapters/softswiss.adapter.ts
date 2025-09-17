@@ -34,8 +34,24 @@ export class SoftswissAdapter implements IGameProviderAdapter {
     });
 
     if (producer) return producer;
+
+    const thumbName = name.toLowerCase();
     return this.prisma.producer.create({
-      data: { name },
+      data: {
+        name,
+        thumbnails: {
+          small: {
+            white: `https://usercontent.cc/logos/providers_small/white/${thumbName}.svg`,
+            black: `https://usercontent.cc/logos/providers_small/black/${thumbName}.svg`,
+            color: `https://usercontent.cc/logos/providers_small/color/${thumbName}.svg`,
+          },
+          default: {
+            white: `https://usercontent.cc/logos/providers/white/${thumbName}.svg`,
+            black: `https://usercontent.cc/logos/providers/black/${thumbName}.svg`,
+            color: `https://usercontent.cc/logos/providers/color/${thumbName}.svg`,
+          },
+        },
+      },
     });
   }
 

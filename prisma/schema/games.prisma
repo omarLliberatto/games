@@ -11,6 +11,7 @@ model Provider {
 model Producer {
   id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   name  String @unique // ej: "Pragmatic Play"
+  thumbnails Json
   games Game[]
 
   @@map("producers")

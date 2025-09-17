@@ -9,6 +9,7 @@ import { GameListDto } from './dtos/game.response';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
 import { Prisma } from '@prisma/client';
+import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 
 @Injectable()
 export class GamesRepository {
@@ -70,6 +71,24 @@ export class GamesRepository {
     return this.prisma.game.findFirst({
       where: { externalId },
     });
+  }
+
+  async getCategories(params: GetCategoriesListDto) {
+    const categories = await this.prisma.game.groupBy({
+      by: ['category'],
+      _count: { category: true },
+      orderBy: { _count: { category: 'desc' } },
+    });
+
+    return categories
+      .map((c) => ({
+        category: c.category,
+        count: c._count.category,
+      }))
+      .filter((c) => {
+        if (!params.search) return true;
+        return c.category.toLowerCase().includes(params.search?.toLowerCase());
+      });
   }
 
   async createSessionForPlayer(data: CreateSessionForUserParams) {

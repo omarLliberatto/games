@@ -9,6 +9,7 @@ import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 import { GamesRepository } from './games.repository';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
+import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 
 @Injectable()
 export class GamesService {
@@ -21,6 +22,10 @@ export class GamesService {
 
   findAll(params: PaginatedGamesDto) {
     return this.gamesRepository.findAll(params);
+  }
+
+  getCategories(params: GetCategoriesListDto) {
+    return this.gamesRepository.getCategories(params);
   }
 
   getDemoLauncher(

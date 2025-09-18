@@ -7,7 +7,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 
 import { GamesService } from './games.service';
@@ -25,6 +25,7 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
 @Controller('games')
 @ApiTags('Games')
+@ApiSecurity('x-api-key')
 export class GamesController {
   constructor(private gamesService: GamesService) {}
 

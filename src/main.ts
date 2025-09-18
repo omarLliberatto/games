@@ -25,9 +25,13 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('Casino Games API')
     .setVersion('0.1')
-    .addBearerAuth(
-      { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-      'access-token',
+    .addApiKey(
+      {
+        type: 'apiKey',
+        name: 'x-api-key',
+        in: 'header',
+      },
+      'x-api-key',
     )
     .build();
 

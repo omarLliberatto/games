@@ -1,5 +1,5 @@
 import { Controller, Post, UseGuards, Body } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '@nestjs/passport';
 
 import { AuthService } from 'src/auth/services/auth.service';
@@ -10,6 +10,7 @@ import { SignInResponseDto } from '../dtos/sign-in-response.dto';
 
 @ApiTags('Auth')
 @Controller('auth')
+@ApiSecurity('x-api-key')
 export class AuthController {
   constructor(private authService: AuthService) {}
 

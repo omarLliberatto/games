@@ -7,11 +7,10 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 
 import { GamesService } from './games.service';
-import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
 import { getClientDeviceType } from '@common/utils/client-device-type';
 
 import { GameListDto } from './dtos/game.response';
@@ -20,12 +19,12 @@ import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { createPaginatedResponseDto } from '@common/types/pagination.types';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CategoriesListResponse } from './dtos/categories-list.response';
+import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
 @Controller('games')
 @ApiTags('Games')
-@ApiBearerAuth('access-token')
 export class GamesController {
   constructor(private gamesService: GamesService) {}
 
@@ -42,7 +41,7 @@ export class GamesController {
   }
 
   @Post('launch')
-  @UseGuards(JwtGuard)
+  @UseGuards(ApiKeyGuard)
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     const IP = request.ip;

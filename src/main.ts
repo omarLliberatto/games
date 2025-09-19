@@ -4,7 +4,6 @@ import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
 import { ValidationPipe } from '@nestjs/common';
-import { ApiKeyGuard } from './auth/guards/api-key.guard';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -13,7 +12,6 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
 
   app.useGlobalFilters(new GlobalErrorHandler(app.get(HttpAdapterHost)));
-  app.useGlobalGuards(new ApiKeyGuard(new Reflector()));
   app.useGlobalPipes(
     new ValidationPipe({
       forbidNonWhitelisted: true,

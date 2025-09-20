@@ -74,8 +74,13 @@ export class GamesRepository {
   }
 
   async getCategories(params: GetCategoriesListDto) {
+    const where: Prisma.GameWhereInput = {};
+
+    if (typeof params.live === 'boolean') where.live = params.live;
+
     const categories = await this.prisma.game.groupBy({
       by: ['category'],
+      where,
       _count: { category: true },
       orderBy: { _count: { category: 'desc' } },
     });
@@ -87,6 +92,7 @@ export class GamesRepository {
       }))
       .filter((c) => {
         if (!params.search) return true;
+
         return c.category.toLowerCase().includes(params.search?.toLowerCase());
       });
   }

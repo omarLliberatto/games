@@ -9,16 +9,24 @@ export class ProducersRepository {
 
   async getAll(params: GetProducersListDto) {
     const where: Prisma.ProducerWhereInput = {};
+    const countWhere: Prisma.GameWhereInput = {};
 
     if (params.search)
       where.name = { contains: params.search, mode: 'insensitive' };
+
+    if (typeof params.live === 'boolean') {
+      where.games = { some: { live: params.live } };
+      countWhere.live = params.live;
+    }
 
     return this.prisma.producer.findMany({
       where,
       include: {
         _count: {
           select: {
-            games: true,
+            games: {
+              where: countWhere,
+            },
           },
         },
       },

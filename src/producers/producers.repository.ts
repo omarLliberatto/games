@@ -33,4 +33,18 @@ export class ProducersRepository {
       orderBy: { name: 'asc' },
     });
   }
+
+  async getById(id: string) {
+    return this.prisma.producer.findUnique({
+      where: { id },
+    });
+  }
+
+  async getByIds(ids: string[]) {
+    return this.prisma.producer.findMany({
+      where: {
+        id: { in: ids },
+      },
+    });
+  }
 }

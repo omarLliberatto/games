@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ProducersRepository } from './producers.repository';
 
 import { GetProducersListDto } from './dtos/get-producers-list.dto';
@@ -9,5 +9,20 @@ export class ProducersService {
 
   async getAll(params: GetProducersListDto) {
     return this.producersRepository.getAll(params);
+  }
+
+  async getById(id: string) {
+    const producer = await this.producersRepository.getById(id);
+    if (!producer) {
+      throw new NotFoundException(`Producer with ID ${id} not found`);
+    }
+    return producer;
+  }
+
+  async getByIds(ids: string[]) {
+    if (!ids || ids.length === 0) {
+      return [];
+    }
+    return this.producersRepository.getByIds(ids);
   }
 }

@@ -1,5 +1,6 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
 import { SignInDto } from '../dtos/sign-in.dto';
 import { PlayerPayload } from '../dtos/user-payload';
 
@@ -9,7 +10,10 @@ export const PASSWORD = 'stg-games-p4ssw0rd';
 
 @Injectable()
 export class AuthService {
-  constructor(private jwtService: JwtService) {}
+  constructor(
+    private jwtService: JwtService,
+    private configService: ConfigService,
+  ) {}
 
   async validateUser(
     username: string,
@@ -40,9 +44,11 @@ export class AuthService {
   }
 
   private generatePayload(user: PlayerPayload) {
+    const expiresInString = this.configService.get<string>('JWT_EXPIRES_IN');
+
     const accessToken = this.jwtService.sign(
       { id: user.id },
-      { expiresIn: process.env.JWT_EXPIRES_IN },
+      { expiresIn: parseInt(expiresInString, 10) },
     );
 
     return {

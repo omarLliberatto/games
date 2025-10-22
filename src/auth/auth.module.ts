@@ -19,7 +19,12 @@ import { JwtStrategy } from './strategy/jwt.strategy';
       inject: [ConfigService],
       useFactory: async (configService: ConfigService) => ({
         secret: configService.get<string>('JWT_SECRET'),
-        signOptions: { expiresIn: configService.get<string>('JWT_EXPIRES_IN') },
+        signOptions: {
+          expiresIn: parseInt(
+            configService.get<string>('JWT_EXPIRES_IN'),
+            10,
+          ),
+        },
       }),
     }),
   ],

@@ -1,21 +1,18 @@
-// [Contenido para games-ms/prisma/games.prisma]
-
 model Provider {
   id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   name              String             @unique // ej: "Softswiss, Orbital Games"
   code              String             @unique
   games             Game[]
   promoTransactions PromoTransaction[]
-  restrictions      GameRestriction[] // Relación añadida
 
   @@map("providers")
 }
 
 model Producer {
-  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  name       String @unique // ej: "Pragmatic Play"
+  id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  name  String @unique // ej: "Pragmatic Play"
   thumbnails Json
-  games      Game[]
+  games Game[]
 
   @@map("producers")
 }
@@ -43,26 +40,27 @@ model Game {
   provider   Provider @relation(fields: [providerId], references: [id])
   producer   Producer @relation(fields: [producerId], references: [id])
 
-  title            String
-  category         GameCategory
-  theme            String
-  devices          String[]
-  live             Boolean
-  releasedAt       DateTime?    @map("released_at")
-  payout           Decimal?     @db.Decimal(9, 5) // RTP, ej: 96.50
-  volatilityRating String?      @map("volatility_rating")
-  hitRate          String?      @map("hit_rate")
-  hasFreespins     Boolean      @map("has_freespins")
-  hasJackpot       Boolean      @map("has_jackpot")
+  title      String
+  category   GameCategory
+  theme      String
+  devices    String[]
+  live       Boolean
+  releasedAt DateTime?    @map("released_at")
+
+  payout           Decimal? @db.Decimal(9, 5) // RTP, ej: 96.50
+  volatilityRating String?  @map("volatility_rating")
+  hitRate          String?  @map("hit_rate")
+  hasFreespins     Boolean  @map("has_freespins")
+  hasJackpot       Boolean  @map("has_jackpot")
   lines            Int?
   ways             Int?
-  active           Boolean      @default(true)
-  recalledAt       DateTime?    @map("recalled_at")
-  thumbnails       Json
+
+  active     Boolean   @default(true)
+  recalledAt DateTime? @map("recalled_at")
+  thumbnails Json
 
   exclusions     GameExclusion[]
   playerSessions PlayerGameSession[]
-  restrictions   GameRestriction[] // Relación añadida
 
   @@unique([providerId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
   @@index([providerId])
@@ -70,37 +68,4 @@ model Game {
   @@index([category])
   @@index([active])
   @@map("games")
-}
-
-// --- NUEVO MODELO PARA RESTRICCIONES DE JUEGOS ---
-
-model GameRestriction {
-  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id          String   @db.Uuid
-
-  // --- Sujeto (Qué se bloquea) ---
-  game_id            String?  @db.Uuid
-  provider_id        String?  @db.Uuid
-
-  // --- Alcance (Para quién se bloquea) ---
-  player_id          String?  @db.Uuid @map("player_id")
-  player_category_id String?  @db.Uuid @map("player_category_id")
-
-  // --- Metadatos ---
-  is_active          Boolean  @default(true) @map("is_active")
-  reason             String?
-  created_at         DateTime @default(now()) @db.Timestamp(3)
-  updated_at         DateTime @updatedAt @db.Timestamp(3)
-
-  // --- Relaciones (Sujeto) ---
-  game               Game?    @relation(fields: [game_id], references: [id], onDelete: Cascade)
-  provider           Provider? @relation(fields: [provider_id], references: [id], onDelete: Cascade)
-
-  @@index([tenant_id])
-  @@index([game_id])
-  @@index([provider_id])
-  @@index([player_id])
-  @@index([player_category_id])
-  @@index([is_active])
-  @@map("game_restrictions")
 }

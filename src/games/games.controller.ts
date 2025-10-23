@@ -1,3 +1,5 @@
+// [Contenido para games-ms/src/games/games.controller.ts]
+
 import {
   Body,
   Controller,
@@ -6,6 +8,7 @@ import {
   Query,
   Req,
   UseGuards,
+  Logger, // <-- AÑADIDO
 } from '@nestjs/common';
 import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -28,7 +31,18 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 @UseGuards(ApiKeyGuard)
 @ApiSecurity('x-api-key')
 export class GamesController {
+  private readonly logger = new Logger(GamesController.name); // <-- AÑADIDO
+
   constructor(private gamesService: GamesService) {}
+
+  // --- ENDPOINT INTERNO AÑADIDO ---
+  @Get('internal/search')
+  @ApiResponse({ status: 200 })
+  internalSearch(@Query('term') term: string) {
+    this.logger.log(`[Internal Search] Buscando juegos con término: ${term}`); // <-- AÑADIDO
+    return this.gamesService.searchInternal(term);
+  }
+  // ---------------------------------
 
   @Get()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })

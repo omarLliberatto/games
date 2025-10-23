@@ -1,3 +1,5 @@
+// [Contenido para games-ms/src/games/games.repository.ts]
+
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
@@ -111,6 +113,25 @@ export class GamesRepository {
       include: {
         game: true,
       },
+    });
+  }
+
+  // --- MÉTODO DE BÚSQUEDA INTERNA AÑADIDO ---
+  async searchInternal(term: string) {
+    if (!term || term.length < 3) {
+      return [];
+    }
+
+    return this.prisma.game.findMany({
+      where: {
+        title: { contains: term, mode: 'insensitive' },
+        active: true, // Solo buscar juegos activos
+      },
+      select: {
+        id: true,
+        title: true, // Solo devolvemos lo necesario para el dropdown
+      },
+      take: 20, // Limitamos a 20 resultados
     });
   }
 }

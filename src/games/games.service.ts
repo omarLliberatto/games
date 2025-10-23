@@ -1,3 +1,5 @@
+// [Contenido para games-ms/src/games/games.service.ts]
+
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
@@ -23,6 +25,12 @@ export class GamesService {
   findAll(params: PaginatedGamesDto) {
     return this.gamesRepository.findAll(params);
   }
+
+  // --- MÉTODO AÑADIDO ---
+  searchInternal(term: string) {
+    return this.gamesRepository.searchInternal(term);
+  }
+  // ---------------------
 
   getCategories(params: GetCategoriesListDto) {
     return this.gamesRepository.getCategories(params);

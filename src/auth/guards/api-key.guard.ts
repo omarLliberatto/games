@@ -1,27 +1,50 @@
+// [Contenido para games-ms/src/auth/guards/api-key.guard.ts]
+
 import {
-  Injectable,
-  ExecutionContext,
-  UnauthorizedException,
+	Injectable,
+	ExecutionContext,
+	UnauthorizedException,
+	Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
-
+import { Request } from 'express';
 import { IS_PUBLIC_KEY } from 'src/auth/decorators/public-api.decorator';
-
-const API_KEY = '0a0H2YnIb1B4HK4JjObLp0EKI9fXXh7Y';
 
 @Injectable()
 export class ApiKeyGuard {
-  constructor(private reflector: Reflector) {}
+	private readonly logger = new Logger(ApiKeyGuard.name);
+	private readonly internalApiSecret: string;
 
-  canActivate(context: ExecutionContext) {
-    const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
-    if (isPublic) return true;
+	constructor(
+		private reflector: Reflector,
+		private readonly configService: ConfigService,
+	) {
+		this.internalApiSecret = this.configService.get<string>(
+			'INTERNAL_API_SECRET',
+		);
+		if (!this.internalApiSecret) {
+			this.logger.error(
+				'INTERNAL_API_SECRET no está definida en las variables de entorno.',
+			);
+			throw new Error('Error de configuración del servidor.');
+		}
+	}
 
-    const request = context.switchToHttp().getRequest();
-    const apiKey = request.headers['x-api-key'];
+	canActivate(context: ExecutionContext): boolean {
+		const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
+		if (isPublic) return true;
 
-    if (apiKey === API_KEY) return true;
+		const request = context.switchToHttp().getRequest<Request>();
+		const providedKey = request.headers['x-internal-api-key'];
+		if (!providedKey) {
+			throw new UnauthorizedException('Falta la clave API interna.');
+		}
 
-    throw new UnauthorizedException('Invalid Credentials');
-  }
+		if (providedKey !== this.internalApiSecret) {
+			throw new UnauthorizedException('Clave API interna no válida.');
+		}
+
+		return true;
+	}
 }

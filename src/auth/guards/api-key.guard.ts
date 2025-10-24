@@ -1,10 +1,8 @@
-// [Contenido para games-ms/src/auth/guards/api-key.guard.ts]
-
 import {
-	Injectable,
-	ExecutionContext,
-	UnauthorizedException,
-	Logger,
+  Injectable,
+  ExecutionContext,
+  UnauthorizedException,
+  Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
@@ -13,38 +11,43 @@ import { IS_PUBLIC_KEY } from 'src/auth/decorators/public-api.decorator';
 
 @Injectable()
 export class ApiKeyGuard {
-	private readonly logger = new Logger(ApiKeyGuard.name);
-	private readonly internalApiSecret: string;
+  private readonly logger = new Logger(ApiKeyGuard.name);
+  private readonly internalApiSecret: string;
 
-	constructor(
-		private reflector: Reflector,
-		private readonly configService: ConfigService,
-	) {
-		this.internalApiSecret = this.configService.get<string>(
-			'INTERNAL_API_SECRET',
-		);
-		if (!this.internalApiSecret) {
-			this.logger.error(
-				'INTERNAL_API_SECRET no está definida en las variables de entorno.',
-			);
-			throw new Error('Error de configuración del servidor.');
-		}
-	}
+  constructor(
+    private reflector: Reflector,
+    private readonly configService: ConfigService,
+  ) {
+    this.internalApiSecret = this.configService.get<string>(
+      'INTERNAL_API_SECRET',
+    );
+    if (!this.internalApiSecret) {
+      this.logger.error(
+        'INTERNAL_API_SECRET no está definida en las variables de entorno.',
+      );
+      throw new Error('Error de configuración del servidor.');
+    }
+  }
 
-	canActivate(context: ExecutionContext): boolean {
-		const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
-		if (isPublic) return true;
+  canActivate(context: ExecutionContext): boolean {
+    const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
+    if (isPublic) return true;
 
-		const request = context.switchToHttp().getRequest<Request>();
-		const providedKey = request.headers['x-internal-api-key'];
-		if (!providedKey) {
-			throw new UnauthorizedException('Falta la clave API interna.');
-		}
+    const request = context.switchToHttp().getRequest<Request>();
+    let providedKey = request.headers['x-internal-api-key'];
 
-		if (providedKey !== this.internalApiSecret) {
-			throw new UnauthorizedException('Clave API interna no válida.');
-		}
 
-		return true;
-	}
+    if (!providedKey) {
+      providedKey = request.headers['x-api-key'];
+
+      if (!providedKey)
+        throw new UnauthorizedException('Falta la clave API interna.');
+    }
+
+    if (providedKey !== this.internalApiSecret) {
+      throw new UnauthorizedException('Clave API interna no válida.');
+    }
+
+    return true;
+  }
 }

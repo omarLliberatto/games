@@ -199,4 +199,17 @@ export class GamesRepository {
       where: { id: restrictionId },
     });
   }
+
+  // --- AÑADIDO: Método para buscar productores (CORREGIDO) ---
+  getProducers() {
+    return this.prisma.producer.findMany({
+      select: {
+        id: true,
+        name: true,
+      },
+      orderBy: {
+        name: 'asc',
+      },
+    });
+  }
 }

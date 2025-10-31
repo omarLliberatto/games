@@ -50,6 +50,15 @@ export class GamesController {
     return this.gamesService.searchInternal(term);
   }
 
+  // --- AÑADIDO: Endpoint para buscar productores ---
+  @Get('internal/producers')
+  @ApiResponse({ status: 200 })
+  internalGetProducers() {
+    this.logger.log(`[Internal Search] Buscando lista de productores`);
+    return this.gamesService.getProducers();
+  }
+  // --- FIN AÑADIDO ---
+
   @Get()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
   findAll(@Query() params: PaginatedGamesDto) {
@@ -92,11 +101,9 @@ export class GamesController {
   addPlayerGameRestriction(
     @Body(new ValidationPipe()) dto: CreatePlayerGameRestrictionDto,
   ) {
-    // --- LOG DE DIAGNÓSTICO ---
     this.logger.log(
       `[addPlayerGameRestriction] Recibido DTO: ${JSON.stringify(dto)}`,
     );
-    // --- FIN LOG ---
     return this.gamesService.addPlayerGameRestriction(dto);
   }
 

@@ -122,4 +122,9 @@ export class GamesService {
   removePlayerProducerRestriction(restrictionId: string) {
     return this.gamesRepository.removePlayerProducerRestriction(restrictionId);
   }
+
+  // --- AÑADIDO: Método para buscar productores ---
+  getProducers() {
+    return this.gamesRepository.getProducers();
+  }
 }

@@ -12,6 +12,8 @@ import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
 import { Prisma } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
+import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
+import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 
 @Injectable()
 export class GamesRepository {
@@ -116,7 +118,6 @@ export class GamesRepository {
     });
   }
 
-  // --- MÉTODO DE BÚSQUEDA INTERNA AÑADIDO ---
   async searchInternal(term: string) {
     if (!term || term.length < 3) {
       return [];
@@ -125,13 +126,77 @@ export class GamesRepository {
     return this.prisma.game.findMany({
       where: {
         title: { contains: term, mode: 'insensitive' },
-        active: true, // Solo buscar juegos activos
+        active: true,
       },
       select: {
         id: true,
-        title: true, // Solo devolvemos lo necesario para el dropdown
+        title: true,
       },
-      take: 20, // Limitamos a 20 resultados
+      take: 20,
+    });
+  }
+
+  // --- MÉTODOS AÑADIDOS PARA RESTRICCIONES DE JUGADOR ---
+
+  // Game Restrictions
+  getPlayerGameRestrictions(playerId: string, tenantId: string) {
+    return this.prisma.playerGameRestriction.findMany({
+      where: { playerId, tenantId, isActive: true },
+      include: {
+        game: {
+          select: {
+            id: true,
+            title: true,
+            producer: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  addPlayerGameRestriction(dto: CreatePlayerGameRestrictionDto) {
+    return this.prisma.playerGameRestriction.create({
+      data: dto,
+    });
+  }
+
+  removePlayerGameRestriction(restrictionId: string) {
+    return this.prisma.playerGameRestriction.delete({
+      where: { id: restrictionId },
+    });
+  }
+
+  // Producer Restrictions
+  getPlayerProducerRestrictions(playerId: string, tenantId: string) {
+    return this.prisma.playerProducerRestriction.findMany({
+      where: { playerId, tenantId, isActive: true },
+      include: {
+        producer: {
+          select: { id: true, name: true },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  addPlayerProducerRestriction(dto: CreatePlayerProducerRestrictionDto) {
+    return this.prisma.playerProducerRestriction.create({
+      data: dto,
+    });
+  }
+
+  removePlayerProducerRestriction(restrictionId: string) {
+    return this.prisma.playerProducerRestriction.delete({
+      where: { id: restrictionId },
     });
   }
 }

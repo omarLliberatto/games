@@ -12,6 +12,8 @@ import { GamesRepository } from './games.repository';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
+import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
+import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 
 @Injectable()
 export class GamesService {
@@ -26,11 +28,9 @@ export class GamesService {
     return this.gamesRepository.findAll(params);
   }
 
-  // --- MÉTODO AÑADIDO ---
   searchInternal(term: string) {
     return this.gamesRepository.searchInternal(term);
   }
-  // ---------------------
 
   getCategories(params: GetCategoriesListDto) {
     return this.gamesRepository.getCategories(params);
@@ -93,5 +93,33 @@ export class GamesService {
         map((response) => response.data),
       ),
     );
+  }
+
+  // --- MÉTODOS AÑADIDOS PARA RESTRICCIONES DE JUGADOR ---
+
+  // Game Restrictions
+  getPlayerGameRestrictions(playerId: string, tenantId: string) {
+    return this.gamesRepository.getPlayerGameRestrictions(playerId, tenantId);
+  }
+
+  addPlayerGameRestriction(dto: CreatePlayerGameRestrictionDto) {
+    return this.gamesRepository.addPlayerGameRestriction(dto);
+  }
+
+  removePlayerGameRestriction(restrictionId: string) {
+    return this.gamesRepository.removePlayerGameRestriction(restrictionId);
+  }
+
+  // Producer Restrictions
+  getPlayerProducerRestrictions(playerId: string, tenantId: string) {
+    return this.gamesRepository.getPlayerProducerRestrictions(playerId, tenantId);
+  }
+
+  addPlayerProducerRestriction(dto: CreatePlayerProducerRestrictionDto) {
+    return this.gamesRepository.addPlayerProducerRestriction(dto);
+  }
+
+  removePlayerProducerRestriction(restrictionId: string) {
+    return this.gamesRepository.removePlayerProducerRestriction(restrictionId);
   }
 }

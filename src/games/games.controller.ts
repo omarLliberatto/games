@@ -8,7 +8,13 @@ import {
   Query,
   Req,
   UseGuards,
-  Logger, // <-- AÑADIDO
+  Logger,
+  Param,
+  Delete,
+  ParseUUIDPipe,
+  HttpCode,
+  HttpStatus,
+  ValidationPipe,
 } from '@nestjs/common';
 import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -23,6 +29,8 @@ import { createPaginatedResponseDto } from '@common/types/pagination.types';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CategoriesListResponse } from './dtos/categories-list.response';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
+import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
+import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -31,18 +39,16 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 @UseGuards(ApiKeyGuard)
 @ApiSecurity('x-api-key')
 export class GamesController {
-  private readonly logger = new Logger(GamesController.name); // <-- AÑADIDO
+  private readonly logger = new Logger(GamesController.name);
 
   constructor(private gamesService: GamesService) {}
 
-  // --- ENDPOINT INTERNO AÑADIDO ---
   @Get('internal/search')
   @ApiResponse({ status: 200 })
   internalSearch(@Query('term') term: string) {
-    this.logger.log(`[Internal Search] Buscando juegos con término: ${term}`); // <-- AÑADIDO
+    this.logger.log(`[Internal Search] Buscando juegos con término: ${term}`);
     return this.gamesService.searchInternal(term);
   }
-  // ---------------------------------
 
   @Get()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
@@ -69,5 +75,60 @@ export class GamesController {
       gameId: body.gameId,
       playerId: (request as any).user?.id || '',
     });
+  }
+
+  // --- AÑADIDO: Endpoints CRUD para Restricciones de Jugador (Internos) ---
+
+  @Get('internal/players/:playerId/restrictions/games')
+  getPlayerGameRestrictions(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
+  ) {
+    return this.gamesService.getPlayerGameRestrictions(playerId, tenantId);
+  }
+
+  @Post('internal/players/restrictions/games')
+  @HttpCode(HttpStatus.CREATED)
+  addPlayerGameRestriction(
+    @Body(new ValidationPipe()) dto: CreatePlayerGameRestrictionDto,
+  ) {
+    // --- LOG DE DIAGNÓSTICO ---
+    this.logger.log(
+      `[addPlayerGameRestriction] Recibido DTO: ${JSON.stringify(dto)}`,
+    );
+    // --- FIN LOG ---
+    return this.gamesService.addPlayerGameRestriction(dto);
+  }
+
+  @Delete('internal/players/restrictions/games/:restrictionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removePlayerGameRestriction(
+    @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
+  ) {
+    return this.gamesService.removePlayerGameRestriction(restrictionId);
+  }
+
+  @Get('internal/players/:playerId/restrictions/producers')
+  getPlayerProducerRestrictions(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
+  ) {
+    return this.gamesService.getPlayerProducerRestrictions(playerId, tenantId);
+  }
+
+  @Post('internal/players/restrictions/producers')
+  @HttpCode(HttpStatus.CREATED)
+  addPlayerProducerRestriction(
+    @Body(new ValidationPipe()) dto: CreatePlayerProducerRestrictionDto,
+  ) {
+    return this.gamesService.addPlayerProducerRestriction(dto);
+  }
+
+  @Delete('internal/players/restrictions/producers/:restrictionId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removePlayerProducerRestriction(
+    @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
+  ) {
+    return this.gamesService.removePlayerProducerRestriction(restrictionId);
   }
 }

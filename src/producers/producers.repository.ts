@@ -8,7 +8,7 @@ export class ProducersRepository {
   constructor(private prisma: PrismaService) {}
 
   async getAll(params: GetProducersListDto) {
-    const where: Prisma.ProducerWhereInput = {};
+    const where: Prisma.GameProducerWhereInput = {};
     const countWhere: Prisma.GameWhereInput = {};
 
     if (params.search)
@@ -19,7 +19,7 @@ export class ProducersRepository {
       countWhere.live = params.live;
     }
 
-    return this.prisma.producer.findMany({
+    return this.prisma.gameProducer.findMany({
       where,
       include: {
         _count: {
@@ -35,13 +35,13 @@ export class ProducersRepository {
   }
 
   async getById(id: string) {
-    return this.prisma.producer.findUnique({
+    return this.prisma.gameProducer.findUnique({
       where: { id },
     });
   }
 
   async getByIds(ids: string[]) {
-    return this.prisma.producer.findMany({
+    return this.prisma.gameProducer.findMany({
       where: {
         id: { in: ids },
       },

@@ -3,7 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 
 import {
   CanonicalGame,
-  IGameProviderAdapter,
+  IGameAggregatorAdapter,
 } from './interfaces/adapter.interface';
 
 import { PrismaService } from '@db/prisma/prisma.service';
@@ -11,7 +11,7 @@ import { SoftswissAdapter } from './adapters/softswiss.adapter';
 
 @Injectable()
 export class SyncService {
-  private adapters: IGameProviderAdapter[];
+  private adapters: IGameAggregatorAdapter[];
 
   constructor(
     private adapter: SoftswissAdapter,
@@ -32,7 +32,7 @@ export class SyncService {
     for (const adapter of this.adapters) {
       const games = await adapter.fetchAndTransformGames();
       allCanonicalGames.push(...games);
-      Logger.log(`Obtenidos ${games.length} juegos de ${adapter.providerCode}`);
+      Logger.log(`Obtenidos ${games.length} juegos de ${adapter.aggregatorCode}`);
     }
 
     try {
@@ -44,8 +44,8 @@ export class SyncService {
         for (const game of allCanonicalGames) {
           await tx.game.upsert({
             where: {
-              providerId_externalId: {
-                providerId: game.providerId,
+              aggregatorId_externalId: {
+                aggregatorId: game.aggregatorId,
                 externalId: game.externalId,
               },
             },
@@ -90,7 +90,7 @@ export class SyncService {
               releasedAt: game.releasedAt,
               recalledAt: game.recalledAt,
               active: !!game.active,
-              providerId: game.providerId,
+              aggregatorId: game.aggregatorId,
               producerId: game.producerId,
               thumbnails: game.thumbnails,
             },

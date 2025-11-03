@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { PromoBetRequest } from '../types/promo/promo-bet';
 import { PromoTransactionType } from '@prisma/client';
@@ -22,7 +22,7 @@ export class PromoRepository {
     balanceAfter: number,
     type: PromoTransactionType,
   ) {
-    const provider = await this.prisma.provider.findUnique({
+    const aggregator = await this.prisma.gameAggregator.findUnique({
       where: { code: 'softswiss' },
     });
 
@@ -31,7 +31,7 @@ export class PromoRepository {
         // TODO: TenantId AND playerId from REQUEST
         playerId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
         tenantId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
-        providerId: provider.id,
+        aggregatorId: aggregator.id,
         externalId: data.id,
 
         type,
@@ -48,7 +48,7 @@ export class PromoRepository {
   }
 
   async createPrizeTransaction(data: PromoPrizeRequest) {
-    const provider = await this.prisma.provider.findUnique({
+    const aggregator = await this.prisma.gameAggregator.findUnique({
       where: { code: 'softswiss' },
     });
 
@@ -57,7 +57,7 @@ export class PromoRepository {
         // TODO: TenantId AND playerId from REQUEST
         playerId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
         tenantId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
-        providerId: provider.id,
+        aggregatorId: aggregator.id,
         externalId: data.id,
 
         type: 'PRIZE',

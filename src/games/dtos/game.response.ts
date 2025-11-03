@@ -2,7 +2,7 @@ import { OmitType } from '@nestjs/swagger';
 import { Game } from '../model/game.model';
 
 export class GameListDto extends OmitType(Game, [
-  'providerId',
+  'aggregatorId',
   'producerId',
   'devices',
   'releasedAt',

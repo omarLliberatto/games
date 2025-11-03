@@ -1,9 +1,9 @@
 model PromoTransaction {
-  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  tenantId   String @map("tenant_id") 
-  playerId   String @map("player_id") 
-  providerId String @map("provider_id") @db.Uuid()
-  externalId String @unique @map("external_id")
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId   String  @map("tenant_id")
+  playerId   String  @map("player_id")
+  aggregatorId String  @map("aggregator_id") @db.Uuid()
+  externalId String  @unique @map("external_id")
   rollbackId String? @map("rollback_id")
 
   type         PromoTransactionType
@@ -15,16 +15,16 @@ model PromoTransaction {
   eventType    String               @map("eventType") // "Tip", "Tournament"
 
   balanceBefore Decimal? @map("balance_before") @db.Decimal(18, 12)
-  balanceAfter Decimal? @map("balance_after") @db.Decimal(18, 12)
-  processedAt  DateTime @default(now()) @map("processed_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-  details      Json?
+  balanceAfter  Decimal? @map("balance_after") @db.Decimal(18, 12)
+  processedAt   DateTime @default(now()) @map("processed_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  details       Json?
 
-  provider Provider @relation(fields: [providerId], references: [id])
+  provider GameAggregator @relation(fields: [aggregatorId], references: [id])
 
-  @@map("promo_transactions")
   @@index([tenantId])
   @@index([playerId])
   @@index([type])
   @@index([externalId])
+  @@map("promo_transactions")
 }

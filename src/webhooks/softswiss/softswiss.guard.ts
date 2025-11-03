@@ -19,7 +19,7 @@ export class SoftswissGuard implements CanActivate {
     context: ExecutionContext,
   ): boolean | Promise<boolean> | Observable<boolean> {
     const request = context.switchToHttp().getRequest();
-    const body = request.body;
+    const body = request.rawBody;
     const forbiddenResponse = {
       code: 'invalid_argument',
       msg: 'Forbidden',
@@ -52,7 +52,7 @@ export class SoftswissGuard implements CanActivate {
   createSignature(body: any) {
     body = body || 'null';
     body = typeof body === 'string' ? body : JSON.stringify(body);
-
+    
     const keyFirst = createHmac('sha256', this.env.softswiss.AUTH_TOKEN)
       .update(body)
       .digest('hex');

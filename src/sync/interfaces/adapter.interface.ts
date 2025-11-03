@@ -1,12 +1,12 @@
-import { Game, Producer, Provider } from '@prisma/client';
+import { Game, GameAggregator, } from '@prisma/client';
 
 export type CanonicalGame = Omit<
   Game,
-  'id' | 'exclusions' | 'playerSessions' | 'provider' | 'producer'
+  'id' | 'exclusions' | 'playerSessions' | 'aggregator' | 'producer'
 >;
 
-export interface IGameProviderAdapter {
-  providerCode: string;
-  getProvider(): Promise<Provider>;
+export interface IGameAggregatorAdapter {
+  aggregatorCode: string;
+  getAggregator(): Promise<GameAggregator>;
   fetchAndTransformGames(): Promise<CanonicalGame[]>;
 }

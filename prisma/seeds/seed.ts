@@ -15,7 +15,7 @@ const MOCK_SESSION_ID = "11111111-1111-1111-1111-111111111111";
 async function main() {
   console.log(`--- Empezando seeder de providers ---`);
 
-  const softswiss = await prisma.provider.upsert({
+  const softswiss = await prisma.gameAggregator.upsert({
     where: {
       code: "softswiss",
     },
@@ -29,20 +29,23 @@ async function main() {
   });
   console.log(`Provider 'Softswiss' (ID: ${softswiss.id}) procesado.`);
 
-  const pragmatic = await prisma.producer.upsert({
+  const pragmatic = await prisma.gameProducer.upsert({
     where: { name: "Pragmatic Play" },
     update: { thumbnails: {} },
     create: {
       name: "Pragmatic Play",
       thumbnails: {},
+      active: true,
+      aggregatorId: softswiss.id,
+      costCommission: 10,
     },
   });
   console.log(`Producer 'Pragmatic' (ID: ${pragmatic.id}) procesado.`);
 
   const sweetBonanza = await prisma.game.upsert({
     where: {
-      providerId_externalId: {
-        providerId: softswiss.id,
+      aggregatorId_externalId: {
+        aggregatorId: softswiss.id,
         externalId: "vs20fruitsw",
       },
     },
@@ -51,7 +54,7 @@ async function main() {
       externalId: "vs20fruitsw",
       codeName: "vs20fruitsw",
       producerName: pragmatic.name,
-      providerId: softswiss.id,
+      aggregatorId: softswiss.id,
       producerId: pragmatic.id,
       title: "Sweet Bonanza",
       category: GameCategory.slots,

@@ -1,4 +1,4 @@
-import { Producer as DbType } from '@prisma/client';
+import { GameProducer as DbType } from '@prisma/client';
 import { ApiProperty } from '@nestjs/swagger';
 import { JsonValue } from '@prisma/client/runtime/library';
 
@@ -13,8 +13,11 @@ export class ProducerThumbnails {
   @ApiProperty({ type: ProducerThumbnail }) default: ProducerThumbnail;
 }
 
-export class Producer implements DbType {
+export class GameProducer implements DbType {
   @ApiProperty() id: string;
   @ApiProperty() name: string;
+  @ApiProperty() aggregatorId: string;
+  @ApiProperty() costCommission: number;
+  @ApiProperty() active: boolean; 
   @ApiProperty({ type: ProducerThumbnails }) thumbnails: JsonValue;
 }

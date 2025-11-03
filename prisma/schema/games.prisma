@@ -1,21 +1,31 @@
-model Provider {
+model GameAggregator {
   id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   name              String             @unique // ej: "Softswiss, Orbital Games"
   code              String             @unique
   games             Game[]
   promoTransactions PromoTransaction[]
 
-  @@map("providers")
+  producers GameProducer[]
+
+  @@map("game_aggregators")
 }
 
-model Producer {
-  id    String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  name  String @unique // ej: "Pragmatic Play"
-  thumbnails Json
-  games Game[]
+model GameProducer {
+  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  aggregatorId String @db.Uuid()
+  name           String  @unique // ej: "Pragmatic Play"
+  costCommission Float   @map("cost_commission")
+  active         Boolean
+
   producerRestrictions PlayerProducerRestriction[]
 
-  @@map("producers")
+  thumbnails              Json
+  games                   Game[]
+  aggregator              GameAggregator            @relation(fields: [aggregatorId], references: [id])
+  ProducerExclusion       ProducerExclusion[]
+  TenantProducerComission TenantProducerComission[]
+
+  @@map("game_producers")
 }
 
 model GameExclusion {
@@ -30,16 +40,46 @@ model GameExclusion {
   @@map("game_exclusions")
 }
 
+model ProducerExclusion {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  producerId String @db.Uuid()
+  tenantId   String
+
+  producer  GameProducer @relation(fields: [producerId], references: [id])
+  createdAt DateTime     @default(now())
+
+  @@unique([producerId, tenantId])
+  @@map("producer_exclusions")
+}
+
+model TenantProducerComission {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId   String @db.Uuid()
+  producerId String @db.Uuid()
+
+  commission Float        @map("commission") // Save value / 100 for percentage
+  producer   GameProducer @relation(fields: [producerId], references: [id])
+}
+
+model TenantProducerCommissionChange {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId   String @db.Uuid()
+  producerId String @db.Uuid()
+
+  fromCommission Float @map("from_commission") // Save value / 100 for percentage
+  toCommission   Float @map("to_commission") // Save value / 100 for percentage
+}
+
 model Game {
   id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   externalId   String @map("external_id")
   codeName     String @map("code_name")
   producerName String @map("producer_name")
 
-  providerId String   @map("provider_id") @db.Uuid()
-  producerId String   @map("producer_id") @db.Uuid()
-  provider   Provider @relation(fields: [providerId], references: [id])
-  producer   Producer @relation(fields: [producerId], references: [id])
+  aggregatorId String         @map("aggregator_id") @db.Uuid()
+  producerId String         @map("producer_id") @db.Uuid()
+  aggregator GameAggregator @relation(fields: [aggregatorId], references: [id])
+  producer   GameProducer   @relation(fields: [producerId], references: [id])
 
   title      String
   category   GameCategory
@@ -61,12 +101,13 @@ model Game {
   thumbnails Json
 
   exclusions     GameExclusion[]
+  freespins      FreespinGame[]
   playerSessions PlayerGameSession[]
   playerRestrictions   PlayerGameRestriction[]
   
 
-  @@unique([providerId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
-  @@index([providerId])
+  @@unique([aggregatorId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
+  @@index([aggregatorId])
   @@index([producerId])
   @@index([category])
   @@index([active])
@@ -101,7 +142,7 @@ model PlayerProducerRestriction {
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
-  producer Producer @relation(fields: [producerId], references: [id])
+  producer GameProducer @relation(fields: [producerId], references: [id])
 
   @@unique([playerId, producerId])
   @@index([tenantId])

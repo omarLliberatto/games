@@ -13,6 +13,18 @@ import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 
+export type LaunchGamePlayer = {
+  id: string;
+  email?: string;
+  firstname: string;
+  lastname: string;
+  nickname: string;
+  date_of_birth: Date;
+  registered_at: Date;
+  country: string;
+  currency: string;
+}
+
 @Injectable()
 export class GamesService {
   constructor(
@@ -66,6 +78,17 @@ export class GamesService {
       ...params,
       playerId: player.id,
     });
+
+    const requestPlayer: LaunchGamePlayer = {
+      id: player.id,
+      firstname: player.firstname,
+      lastname: player.lastname,
+      nickname: player.nickname,
+      date_of_birth: player.date_of_birth,
+      registered_at: player.createdAt,
+      country: player.country,
+      currency: player.currency,
+    }
 
     const payload = {
       ip: params.playerIp,

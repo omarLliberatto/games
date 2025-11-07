@@ -8,6 +8,8 @@ import { config } from 'src/config';
 import { Player } from '@common/types/player';
 import { lastValueFrom } from 'rxjs';
 
+
+
 @Injectable()
 export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
   constructor(

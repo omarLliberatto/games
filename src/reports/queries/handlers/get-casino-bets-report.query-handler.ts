@@ -1,5 +1,5 @@
 import { IQueryHandler, QueryHandler } from "@nestjs/cqrs";
-import { TransactionStatus } from "@prisma/client";
+import { TransactionStatus, Prisma } from "@prisma/client";
 import { PrismaService } from "src/prisma/prisma.service";
 import { GetCasinoBetsReportQuery } from "../impl/get-casino-bets-report.query";
 
@@ -20,14 +20,7 @@ export class GetCasinoBetsReportQueryHandler
       dateTo,
     } = query.filters;
 
-    const where: any = {
-      createdAt: {
-        gte: dateFrom,
-        lte: dateTo,
-      },
-    };
-
-    const sessionWhere: any = {};
+    const sessionWhere: Prisma.PlayerGameSessionWhereInput = {};
 
     if (tenantId) {
       sessionWhere.tenantId = tenantId;
@@ -36,6 +29,13 @@ export class GetCasinoBetsReportQueryHandler
     if (playerId) {
       sessionWhere.playerId = playerId;
     }
+
+    const where: Prisma.GameSessionTransactionWhereInput = {
+      createdAt: {
+        gte: dateFrom,
+        lte: dateTo,
+      },
+    };
 
     if (Object.keys(sessionWhere).length > 0) {
       where.session = sessionWhere;

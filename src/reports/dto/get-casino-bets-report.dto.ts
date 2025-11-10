@@ -9,10 +9,10 @@ import {
 } from "class-validator";
 
 export class GetCasinoBetsReportDto {
-  @IsOptional()
-  @IsUUID()
+@IsOptional()
+  @IsString()
   tenantId?: string;
-
+  
   @IsOptional()
   @IsString()
   playerId?: string;

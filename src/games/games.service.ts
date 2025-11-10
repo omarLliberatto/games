@@ -79,16 +79,21 @@ export class GamesService {
       playerId: player.id,
     });
 
+    // --- FIX: Mapear 'player' (del mock) a 'LaunchGamePlayer' ---
+    const [firstname, ...lastnameParts] = player.fullName.split(' ');
+    const lastname = lastnameParts.join(' ');
+
     const requestPlayer: LaunchGamePlayer = {
       id: player.id,
-      firstname: player.firstname,
-      lastname: player.lastname,
+      firstname: firstname || '',
+      lastname: lastname || '',
       nickname: player.nickname,
-      date_of_birth: player.date_of_birth,
-      registered_at: player.createdAt,
+      date_of_birth: new Date(player.date_of_birth), // Convertir string a Date
+      registered_at: player.createdAt, // createdAt ya es Date
       country: player.country,
       currency: player.currency,
     }
+    // --- Fin del Fix ---
 
     const payload = {
       ip: params.playerIp,
@@ -97,7 +102,7 @@ export class GamesService {
       jurisdiction: player.country,
       session_payload: session.id,
 
-      player,
+      player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
       locale: 'es',
       urls: {
         return_url: process.env.GAMES_LIST_URL,

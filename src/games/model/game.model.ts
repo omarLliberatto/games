@@ -1,8 +1,8 @@
 import { $Enums, Game as DbType } from '@prisma/client';
 import { Decimal, JsonValue } from '@prisma/client/runtime/library';
 import { ApiProperty } from '@nestjs/swagger';
-import { Producer } from '../../producers/model/producer.model';
-import { Provider } from './provider.model';
+import { GameProducer } from '../../producers/model/producer.model';
+import { GameAggregator } from './provider.model';
 
 export class GameThumbnail {
   @ApiProperty() square: string;
@@ -21,7 +21,7 @@ export class Game implements DbType {
 
   @ApiProperty() theme: string;
   @ApiProperty() devices: string[];
-  @ApiProperty() providerId: string;
+  @ApiProperty() aggregatorId: string;
   @ApiProperty() producerId: string;
 
   @ApiProperty() live: boolean;
@@ -37,7 +37,7 @@ export class Game implements DbType {
   @ApiProperty({ required: false }) releasedAt: Date;
   @ApiProperty({ required: false }) recalledAt: Date;
 
-  @ApiProperty({ type: Provider }) provider: Provider;
-  @ApiProperty({ type: Producer }) producer: Producer;
+  @ApiProperty({ type: GameAggregator }) provider: GameAggregator;
+  @ApiProperty({ type: GameProducer }) producer: GameProducer;
   @ApiProperty({ type: GameThumbnail }) thumbnails: JsonValue;
 }

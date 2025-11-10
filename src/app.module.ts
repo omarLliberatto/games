@@ -15,6 +15,8 @@ import { AppController } from './app.controller';
 import { ScheduleModule } from '@nestjs/schedule';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { ProducersModule } from './producers/producers.module';
+import { CasinoBetsReportModule } from "./reports/casino-bets-report.module";
+import { FreespinsModule } from './freespins/freespins.module';
 
 @Module({
   imports: [
@@ -32,7 +34,9 @@ import { ProducersModule } from './producers/producers.module';
     SyncModule,
     WebhooksModule,
     ProducersModule,
+    CasinoBetsReportModule,
+    FreespinsModule,
   ],
   controllers: [AppController],
 })
-export class AppModule {}
+export class AppModule { }

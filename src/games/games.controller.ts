@@ -1,4 +1,3 @@
-// [Contenido para games-ms/src/games/games.controller.ts]
 
 import {
   Body,
@@ -28,6 +27,8 @@ import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { createPaginatedResponseDto } from '@common/types/pagination.types';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CategoriesListResponse } from './dtos/categories-list.response';
+
+import { JwtGuard } from 'src/auth/guards/jwt-auth.guard'
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
@@ -36,11 +37,8 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
 @Controller('games')
 @ApiTags('Games')
-@UseGuards(ApiKeyGuard)
-@ApiSecurity('x-api-key')
 export class GamesController {
-  private readonly logger = new Logger(GamesController.name);
-
+  private readonly logger = new Logger(GamesController.name); 
   constructor(private gamesService: GamesService) {}
 
   @Get('internal/search')
@@ -50,14 +48,12 @@ export class GamesController {
     return this.gamesService.searchInternal(term);
   }
 
-  // --- AÑADIDO: Endpoint para buscar productores ---
   @Get('internal/producers')
   @ApiResponse({ status: 200 })
   internalGetProducers() {
     this.logger.log(`[Internal Search] Buscando lista de productores`);
     return this.gamesService.getProducers();
   }
-  // --- FIN AÑADIDO ---
 
   @Get()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
@@ -72,11 +68,14 @@ export class GamesController {
   }
 
   @Post('launch')
-  @UseGuards(ApiKeyGuard)
+  @UseGuards(JwtGuard)
+  @ApiSecurity('access-token')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
+
+    console.log('LAUNCH USER', (request as any).user)
 
     return this.gamesService.getRealLauncher({
       clientType,

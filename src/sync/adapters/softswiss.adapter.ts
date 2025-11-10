@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Prisma, Provider } from '@prisma/client';
+import { Prisma, GameAggregator } from '@prisma/client';
 
 import {
-  IGameProviderAdapter,
+  IGameAggregatorAdapter,
   CanonicalGame,
 } from '../interfaces/adapter.interface';
 
@@ -10,35 +10,39 @@ import { PrismaService } from '@db/prisma/prisma.service';
 import { SoftswissService } from '../services/softswiss.service';
 
 @Injectable()
-export class SoftswissAdapter implements IGameProviderAdapter {
-  private provider: Provider;
-  public readonly providerCode = 'softswiss';
+export class SoftswissAdapter implements IGameAggregatorAdapter {
+  private aggregator: GameAggregator;
+  public readonly aggregatorCode = 'softswiss';
 
   constructor(
     private prisma: PrismaService,
     private softswissApi: SoftswissService,
   ) {
-    this.getProvider().then((data) => (this.provider = data));
+    this.getAggregator().then((data) => (this.aggregator = data));
   }
 
-  getProvider() {
-    return this.prisma.provider.findUnique({
-      where: { code: this.providerCode },
+  getAggregator() {
+    return this.prisma.gameAggregator.findUnique({
+      where: { code: this.aggregatorCode },
     });
   }
 
   async getProducer(name: string) {
     name = name.trim().toUpperCase();
-    const producer = await this.prisma.producer.findUnique({
+    const producer = await this.prisma.gameProducer.findUnique({
       where: { name },
     });
 
     if (producer) return producer;
 
     const thumbName = name.toLowerCase();
-    return this.prisma.producer.create({
+    return this.prisma.gameProducer.create({
       data: {
         name,
+        active: true,
+        aggregatorId: this.aggregator.id,
+        costCommission: 12,
+
         thumbnails: {
           small: {
             white: `https://usercontent.cc/logos/providers_small/white/${thumbName}.svg`,
@@ -56,11 +60,11 @@ export class SoftswissAdapter implements IGameProviderAdapter {
   }
 
   async fetchAndTransformGames(): Promise<CanonicalGame[]> {
-    const provider = await this.getProvider();
+    const aggregator = await this.getAggregator();
     const rawGamesData = await this.softswissApi.getAllGames();
 
-    if (!provider) {
-      Logger.error('SYNC SOFTSWISS ERROR: Provider not found');
+    if (!aggregator) {
+      Logger.error('SYNC SOFTSWISS ERROR: GameAggregator not found');
       return [];
     }
 
@@ -72,7 +76,7 @@ export class SoftswissAdapter implements IGameProviderAdapter {
       const formattedGames = provider.games.map((raw) => {
         const canonicalGame: CanonicalGame = {
           externalId: `${provider.name}:${raw.id}`,
-          providerId: this.provider.id,
+          aggregatorId: this.aggregator.id,
           producerId: producer.id,
           codeName: raw.id,
           producerName: provider.name,

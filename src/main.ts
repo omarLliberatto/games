@@ -5,9 +5,26 @@ import { ConfigService } from '@nestjs/config';
 import { GlobalErrorHandler } from './submodules/error-handler/filters/global-error-handler';
 import { ValidationPipe } from '@nestjs/common';
 
+import { Request, Response, json } from 'express';
+
+declare global {
+  namespace Express {
+    interface Request {
+      rawBody?: string
+    }
+  }
+}
+
+const getRawBody = (req: Request, res: Response, buf: Buffer, encoding: string) => {
+  if (buf && buf.length) {
+    req.rawBody = buf.toString((encoding as BufferEncoding) || 'utf8')
+  }
+}
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.getHttpAdapter().getInstance().set('trust proxy', true);
+  app.use(json({ verify: getRawBody }))
 
   app.setGlobalPrefix('api/v1');
 
@@ -31,6 +48,12 @@ async function bootstrap() {
       },
       'x-api-key',
     )
+    .addBearerAuth({
+      type: 'http',
+      scheme: 'bearer',
+      name: 'Authoriation',
+      in: 'header',
+    }, 'access-token')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

@@ -4,7 +4,7 @@ import { config } from 'src/config';
 
 import { ALL_LICENCES } from '../data/softswiss-licences';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
-import { lastValueFrom, map, Observable } from 'rxjs';
+import { lastValueFrom, map } from 'rxjs';
 import { GameListResponse } from '../types/softswiss-game';
 
 @Injectable()

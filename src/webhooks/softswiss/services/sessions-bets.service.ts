@@ -61,7 +61,7 @@ export class SessionsBetsService {
 
     if (!data.session_payload) {
       const lastSession =
-        await this.sessionsBetsRepository.getLastPlayerSessionForGame(
+        await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
           data.game_id,
           data.player_id,
         );

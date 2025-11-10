@@ -1,5 +1,3 @@
-// [Contenido para games-ms/src/games/games.repository.ts]
-
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
@@ -25,7 +23,7 @@ export class GamesRepository {
   async findAll(
     params: PaginatedGamesDto,
   ): Promise<PaginateResult<GameListDto>> {
-    const where: Prisma.GameWhereInput = {};
+    const where: Prisma.GameWhereInput = { active: true };
 
     if (params.search)
       where.OR = [
@@ -40,7 +38,7 @@ export class GamesRepository {
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
       args: {
         omit: {
-          providerId: true,
+          aggregatorId: true,
           producerId: true,
           devices: true,
           releasedAt: true,
@@ -202,7 +200,7 @@ export class GamesRepository {
 
   // --- AÑADIDO: Método para buscar productores (CORREGIDO) ---
   getProducers() {
-    return this.prisma.producer.findMany({
+    return this.prisma.gameProducer.findMany({
       select: {
         id: true,
         name: true,

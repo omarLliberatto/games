@@ -1,0 +1,32 @@
+enum FreespinStatus {
+  ISSUED
+  FINISHED
+  CANCELED
+  FAILED
+}
+
+model Freespin {
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  playerId String @map("player_id")
+
+  spins      Int
+  betLevel   Int            @map("bet_level")
+  validUntil DateTime       @map("valid_until")
+  payload    String?
+  status     FreespinStatus @default(ISSUED)
+
+  createdAt DateTime @default(now())
+
+  games FreespinGame[]
+
+  @@map("freespins")
+}
+
+model FreespinGame {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  gameId     String @map("game_id") @db.Uuid()
+  freespinId String @map("freespin_id") @db.Uuid()
+
+  game     Game     @relation(fields: [gameId], references: [id])
+  freespin Freespin @relation(fields: [freespinId], references: [id])
+}

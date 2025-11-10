@@ -1,10 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Producer } from '../model/producer.model';
+import { GameProducer } from '../model/producer.model';
 
 class GameCount {
   @ApiProperty() games: number;
 }
 
-export class ProducersListResponse extends Producer {
+export class ProducersListResponse extends GameProducer {
   @ApiProperty({ type: GameCount }) _count: GameCount;
 }

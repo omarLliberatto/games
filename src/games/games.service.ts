@@ -72,6 +72,7 @@ export class GamesService {
   }
 
   async getRealLauncher(params: CreateSessionForUserParams) {
+    console.log('received params for real launcher', params)
     const player = await this.playersService.getById(params.playerId);
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,

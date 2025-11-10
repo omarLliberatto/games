@@ -1,5 +1,5 @@
 {
-  "name": "Vextar Nest Blueprint",
+  "name": "orbital-play-ms-games",
   "version": "0.0.1",
   "description": "",
   "author": "",
@@ -22,15 +22,20 @@
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
-    "gen:permissions-enum": "ts-node generate-permissions-enum.ts"
+    "proto:gen": "buf generate src/proto"
   },
   "dependencies": {
+    "@connectrpc/connect": "^1.4.0",
+    "@connectrpc/connect-node": "^1.4.0",
+    "@bufbuild/protobuf": "^1.9.0",
     "@fastify/static": "^8.2.0",
     "@nestjs/axios": "^4.0.0",
     "@nestjs/common": "^11.1.3",
     "@nestjs/config": "^4.0.2",
     "@nestjs/core": "^11.1.3",
+    "@nestjs/cqrs": "^11.0.3",
     "@nestjs/jwt": "^11.0.0",
+    "@nestjs/microservices": "^11.1.6",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.1.3",
     "@nestjs/platform-fastify": "^11.1.3",
@@ -41,7 +46,9 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
     "csvtojson": "^2.0.10",
+    "date-fns": "^4.1.0",
     "joi": "^17.13.3",
+    "jsonwebtoken": "^9.0.2",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "passport-local": "^1.0.0",
@@ -51,11 +58,14 @@
     "xml2js": "^0.6.2"
   },
   "devDependencies": {
+    "@bufbuild/protoc-gen-es": "^1.9.0",
+    "@connectrpc/protoc-gen-connect-es": "^1.4.0",
     "@nestjs/cli": "^11.0.7",
     "@nestjs/schematics": "^11.0.5",
     "@nestjs/testing": "^11.1.3",
     "@types/express": "^5.0.3",
     "@types/jest": "^29.5.14",
+    "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^24.0.0",
     "@types/supertest": "^6.0.3",
     "@types/xml2js": "^0.4.14",

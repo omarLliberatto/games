@@ -14,6 +14,7 @@ import {
 import { FinishRoundRequest } from '../types/betwin/finish';
 
 import { MockPlayersService } from '@common/mock/mock-players.service';
+import { endOfDay, startOfDay } from 'date-fns';
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -26,9 +27,18 @@ export class SessionsBetsRepository {
     return this.playersService.getBalance(playerId);
   }
 
-  async getLastPlayerSessionForGame(gameId: string, playerId: string) {
+  async getLastTodayPlayerSessionForGame(gameId: string, playerId: string) {
+    const now = new Date();
+
     return this.prisma.playerGameSession.findFirst({
-      where: { game: { externalId: gameId }, playerId },
+      where: {
+        playerId,
+        game: { externalId: gameId },
+        createdAt: {
+          lte: endOfDay(now),
+          gte: startOfDay(now),
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -131,7 +141,7 @@ export class SessionsBetsRepository {
         let lastSession: PlayerGameSession | undefined;
 
         if (!payload.session_payload) {
-          lastSession = await this.getLastPlayerSessionForGame(
+          lastSession = await this.getLastTodayPlayerSessionForGame(
             payload.game_id,
             payload.player_id,
           );

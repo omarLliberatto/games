@@ -1,0 +1,62 @@
+syntax = "proto3";
+
+package livegames;
+
+option go_package = "xdevteam.com/a8r/livegames/pkg/livegames";
+
+// The Live provides methods for retrieving live game details.
+service LiveGamesService {
+  // Details retrieves live games details.
+  rpc Details(DetailsRequest) returns (stream DetailsResponse) {}
+}
+
+// DetailsRequest is the request object for getting live games' details.
+message DetailsRequest {
+  // List of game providers.
+  repeated string providers = 1;
+  // If set to true, the raw data from the provider will be included.
+  bool include_raw = 2;
+}
+
+// DetailsResponse is the response from the Live Details.
+message DetailsResponse {
+  repeated Table tables = 1;
+}
+
+// Data updates from provider in a unified format.
+message Table {
+  // The identifier of the table.
+  string table_id = 1;
+  // Game identifier in common Aggregator format ("<provider>:<game_identifier>").
+  string game = 2;
+  // Type of the game.
+  string game_type = 3;
+  // Details of the table.
+  TableDetails details = 4;
+  // Raw details data from provider. Passed only if include_raw is set to true.
+  bytes raw_details = 5;
+  // Bet limits. Send only on first message.
+  // Subsequent messages will not include this, except if the limits change.
+  map<string, Limit> limits = 6;
+}
+
+message TableDetails {
+  // The language of the table.
+  string lang = 1;
+  // The thumbnails of the table. Sorted by size from smallest to largest.
+  // Some providers may have only one thumbnail.
+  repeated string thumbnails = 2;
+  // The status of the table.
+  bool open = 3;
+  // The name of the dealer.
+  string dealer_name = 4;
+  // The identifier of the dealer.
+  string dealer_id = 5;
+  // The number of players seated at the table.
+  uint32 players = 6;
+}
+
+message Limit {
+  string min = 1;
+  string max = 2;
+}

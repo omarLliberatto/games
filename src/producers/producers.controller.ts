@@ -20,7 +20,7 @@ import { GetProducersListDto } from './dtos/get-producers-list.dto';
 import { ProducersListResponse } from './dtos/producers-list.response';
 
 import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
-import { Producer } from '@prisma/client';
+import { GameProducer } from '@prisma/client';
 
 @Controller('producers')
 @ApiTags('Producers')
@@ -40,14 +40,14 @@ export class ProducersController {
   @ApiNotFoundResponse({ description: 'Producer not found' })
   async getById(
     @Param('id', new ParseUUIDPipe()) id: string,
-  ): Promise<Producer> {
+  ): Promise<GameProducer> {
     return this.producersService.getById(id);
   }
 
   @Post('by-ids')
   @HttpCode(200)
   @ApiOkResponse({ description: 'Returns producers for the given IDs' })
-  async getByIds(@Body('ids') ids: string[]): Promise<Producer[]> {
+  async getByIds(@Body('ids') ids: string[]): Promise<GameProducer[]> {
     return this.producersService.getByIds(ids);
   }
 }

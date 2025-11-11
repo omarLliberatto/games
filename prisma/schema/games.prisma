@@ -29,29 +29,29 @@ model GameProducer {
 }
 
 model GameExclusion {
-  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  gameId   String @db.Uuid()
-  tenantId String
-
-  game      Game     @relation(fields: [gameId], references: [id])
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  gameId    String   @db.Uuid()
+  tenantId  String
+  reason    String?  // <-- AÑADIDO
   createdAt DateTime @default(now())
+
+  game Game @relation(fields: [gameId], references: [id])
 
   @@unique([gameId, tenantId])
   @@map("game_exclusions")
 }
-
 model ProducerExclusion {
-  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  producerId String @db.Uuid()
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  producerId String   @db.Uuid()
   tenantId   String
+  reason     String?  // <-- AÑADIDO
+  createdAt  DateTime @default(now())
 
-  producer  GameProducer @relation(fields: [producerId], references: [id])
-  createdAt DateTime     @default(now())
+  producer GameProducer @relation(fields: [producerId], references: [id])
 
   @@unique([producerId, tenantId])
   @@map("producer_exclusions")
 }
-
 model TenantProducerComission {
   id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   tenantId   String @db.Uuid()

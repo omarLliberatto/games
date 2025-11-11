@@ -17,6 +17,7 @@ import { WebhooksModule } from './webhooks/webhooks.module';
 import { ProducersModule } from './producers/producers.module';
 import { CasinoBetsReportModule } from "./reports/casino-bets-report.module";
 import { FreespinsModule } from './freespins/freespins.module';
+import { TenantRestrictionsModule } from './tenant-restrictions/tenant-restrictions.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { FreespinsModule } from './freespins/freespins.module';
     ProducersModule,
     CasinoBetsReportModule,
     FreespinsModule,
+    TenantRestrictionsModule,
   ],
   controllers: [AppController],
 })

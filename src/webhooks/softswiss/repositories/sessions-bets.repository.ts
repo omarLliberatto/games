@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
-import { CreateSessionForUserParams } from '../../../games/types/create-session-for-user';
 import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
 import {
   SessionTransactionType,
@@ -47,6 +46,7 @@ export class SessionsBetsRepository {
     payload: BetWinRequest,
     transaction: RequestTransaction,
     type: SessionTransactionType,
+    session: PlayerGameSession,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const existingBet = await tx.gameSessionTransaction.findFirst({
@@ -93,6 +93,8 @@ export class SessionsBetsRepository {
         data: {
           roundId: payload.round_id,
           externalId: transaction.id,
+          playerIp: session.playerIp,
+          playerCountry: session.playerCountry,
           session: {
             connect: { id: payload.session_payload },
           },
@@ -110,19 +112,21 @@ export class SessionsBetsRepository {
     });
   }
 
-  async handleBet(payload: BetWinRequest, transaction: RequestTransaction) {
+  async handleBet(payload: BetWinRequest, transaction: RequestTransaction, session: PlayerGameSession) {
     return this.handleTransaction(
       payload,
       transaction,
       SessionTransactionType.BET,
+      session,
     );
   }
 
-  async handleWin(payload: BetWinRequest, transaction: RequestTransaction) {
+  async handleWin(payload: BetWinRequest, transaction: RequestTransaction, session: PlayerGameSession) {
     return this.handleTransaction(
       payload,
       transaction,
       SessionTransactionType.WIN,
+      session,
     );
   }
 
@@ -157,6 +161,8 @@ export class SessionsBetsRepository {
 
         return this.prisma.gameSessionTransaction.create({
           data: {
+            playerIp: lastSession.playerIp,
+            playerCountry: lastSession.playerCountry,
             roundId: payload.round_id,
             sessionId: payload.session_payload || lastSession.id,
             betAmount: 0,

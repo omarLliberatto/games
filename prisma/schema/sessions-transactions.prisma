@@ -1,7 +1,8 @@
 model PlayerGameSession {
-  id         String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  playerIp   String     @map("player_ip")
-  clientType ClientType @map("client_type")
+  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playerIp      String     @map("player_ip")
+  playerCountry String     @map("player_country")
+  clientType    ClientType @map("client_type")
 
   gameId    String   @map("game_id") @db.Uuid
   tenantId  String   @map("tenant_id")
@@ -15,9 +16,11 @@ model PlayerGameSession {
 }
 
 model GameSessionTransaction {
-  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  roundId    String @map("round_id")
-  externalId String @unique @map("external_id")
+  id            String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  roundId       String @map("round_id")
+  externalId    String @unique @map("external_id")
+  playerIp      String @map("player_ip")
+  playerCountry String @map("player_country")
 
   currency  String
   betAmount Decimal @default(0) @map("bet_amount") @db.Decimal(18, 12)

@@ -14,6 +14,7 @@ import {
   SessionTransactionType,
   GameSessionTransaction,
   ClientType,
+  PlayerGameSession,
 } from '@prisma/client';
 import { GamesRepository } from 'src/games/games.repository';
 
@@ -59,6 +60,8 @@ export class SessionsBetsService {
         },
       });
 
+    let linkedSession!: PlayerGameSession;
+
     if (!data.session_payload) {
       const lastSession =
         await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
@@ -77,7 +80,11 @@ export class SessionsBetsService {
           clientType: clientType,
         });
         data.session_payload = session.id;
-      } else data.session_payload = lastSession.id;
+        linkedSession = session 
+      } else {
+        linkedSession = lastSession
+        data.session_payload = lastSession.id;
+      } 
     }
 
     if (!data.session_payload)
@@ -88,12 +95,12 @@ export class SessionsBetsService {
     for (const transaction of data.transactions) {
       if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
         handledTransactions.push(
-          await this.sessionsBetsRepository.handleBet(data, transaction),
+          await this.sessionsBetsRepository.handleBet(data, transaction, linkedSession),
         );
       }
       if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
         handledTransactions.push(
-          await this.sessionsBetsRepository.handleWin(data, transaction),
+          await this.sessionsBetsRepository.handleWin(data, transaction, linkedSession),
         );
       }
     }

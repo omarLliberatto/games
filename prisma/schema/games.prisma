@@ -11,8 +11,8 @@ model GameAggregator {
 }
 
 model GameProducer {
-  id           String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  aggregatorId String @db.Uuid()
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  aggregatorId   String  @db.Uuid()
   name           String  @unique // ej: "Pragmatic Play"
   costCommission Float   @map("cost_commission")
   active         Boolean
@@ -77,9 +77,9 @@ model Game {
   producerName String @map("producer_name")
 
   aggregatorId String         @map("aggregator_id") @db.Uuid()
-  producerId String         @map("producer_id") @db.Uuid()
-  aggregator GameAggregator @relation(fields: [aggregatorId], references: [id])
-  producer   GameProducer   @relation(fields: [producerId], references: [id])
+  producerId   String         @map("producer_id") @db.Uuid()
+  aggregator   GameAggregator @relation(fields: [aggregatorId], references: [id])
+  producer     GameProducer   @relation(fields: [producerId], references: [id])
 
   title      String
   category   GameCategory
@@ -100,11 +100,10 @@ model Game {
   recalledAt DateTime? @map("recalled_at")
   thumbnails Json
 
-  exclusions     GameExclusion[]
-  freespins      FreespinGame[]
-  playerSessions PlayerGameSession[]
-  playerRestrictions   PlayerGameRestriction[]
-  
+  exclusions         GameExclusion[]
+  freespins          FreespinGame[]
+  playerSessions     PlayerGameSession[]
+  playerRestrictions PlayerGameRestriction[]
 
   @@unique([aggregatorId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
   @@index([aggregatorId])

@@ -80,6 +80,7 @@ async function main() {
     create: {
       id: MOCK_SESSION_ID,
       playerIp: "127.0.0.1",
+      playerCountry: 'PY',
       clientType: ClientType.desktop,
       gameId: sweetBonanza.id,
       tenantId: MOCK_TENANT_ID,
@@ -109,6 +110,8 @@ async function main() {
 
     const betTx = await prisma.gameSessionTransaction.create({
       data: {
+        playerIp: '127.0.0.1',
+        playerCountry: 'PY',
         roundId: roundId,
         externalId: `seed-bet-${i}`,
         currency: "ARS",
@@ -129,6 +132,8 @@ async function main() {
     const winTx = await prisma.gameSessionTransaction.create({
       data: {
         roundId: roundId,
+        playerIp: '127.0.0.1',
+        playerCountry: 'PYG',
         externalId: `seed-win-${i}`,
         currency: "ARS",
         betAmount: 0,

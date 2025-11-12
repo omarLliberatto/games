@@ -32,6 +32,8 @@ import { JwtGuard } from 'src/auth/guards/jwt-auth.guard'
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
+import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
+import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -137,4 +139,67 @@ export class GamesController {
   ) {
     return this.gamesService.removePlayerProducerRestriction(restrictionId);
   }
+
+  // --- AÑADIDO: Endpoints CRUD para Juegos favoritos de Jugador ---
+  @Get('players/:playerId/favorite/games')
+  getPlayerFavoriteGames(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+  ) {
+    return this.gamesService.getPlayerFavoriteGames(playerId);
+  }
+
+  @Get('players/favorite/games/:favoriteGameId')
+  getPlayerFavoriteGame(
+    @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
+  ) {
+    return this.gamesService.getPlayerFavoriteGame(favoriteGameId);
+  }
+
+  @Post('players/favorite/games')
+  @HttpCode(HttpStatus.CREATED)
+  addPlayerFavoriteGame(
+    @Body(new ValidationPipe()) dto: CreatePlayerFavoriteGameDto,
+  ) {
+    return this.gamesService.addPlayerFavoriteGame(dto);
+  }
+
+  @Delete('players/favorite/games/:favoriteGameId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removePlayerFavoriteGame(
+    @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
+  ) {
+    return this.gamesService.removePlayerFavoriteGame(favoriteGameId);
+  }
+  
+  // --- AÑADIDO: Endpoints CRUD para Juegos destacados de casino ---
+  @Get('tenants/:tenantId/featured/games')
+  getFeaturedGames(
+    @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
+  ) {
+    return this.gamesService.getFeaturedGames(tenantId);
+  }
+
+  @Get('tenants/featured/games/:featuredGameId')
+  getFeaturedGame(
+    @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+  ) {
+    return this.gamesService.getFeaturedGame(featuredGameId);
+  }
+
+  @Post('tenants/featured/games')
+  @HttpCode(HttpStatus.CREATED)
+  addFeatureGame(
+    @Body(new ValidationPipe()) dto: CreateFeaturedGameDto,
+  ) {
+    return this.gamesService.addFeaturedGame(dto);
+  }
+
+  @Delete('tenants/featured/games/:featuredGameId')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  removeFeaturedGame(
+    @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+  ) {
+    return this.gamesService.removeFeaturedGame(featuredGameId);
+  }
+  
 }

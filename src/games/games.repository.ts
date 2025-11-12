@@ -12,6 +12,8 @@ import { Prisma } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
+import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
+import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 
 @Injectable()
 export class GamesRepository {
@@ -210,4 +212,113 @@ export class GamesRepository {
       },
     });
   }
+
+  // --- Player Favorite Games ---
+  getPlayerFavoritegames(playerId: string) {
+    return this.prisma.playerFavoriteGames.findMany({
+      where: { playerId },
+      include: {
+        game: {
+          select: {
+            id: true,
+            title: true,
+            producer: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  getPlayerFavoritegame(favoriteGameId: string) {
+    return this.prisma.playerFavoriteGames.findUnique({
+      where: { id: favoriteGameId },
+      include: {
+        game: {
+          select: {
+            id: true,
+            title: true,
+            producer: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
+    return this.prisma.playerFavoriteGames.create({
+      data: dto,
+    });
+  }
+
+  removePlayerFavoriteGame(favoriteGameId: string) {
+    return this.prisma.playerFavoriteGames.delete({
+      where: { id: favoriteGameId },
+    });
+  }
+
+  // --- Tenant Featured Games ---
+  getFeaturedGames(tenantId: string) {
+    return this.prisma.featuredGame.findMany({
+      where: { tenantId },
+      include: {
+        game: {
+          select: {
+            id: true,
+            title: true,
+            producer: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  getFeaturedGame(featuredGameId: string) {
+    return this.prisma.featuredGame.findUnique({
+      where: { id: featuredGameId },
+      include: {
+        game: {
+          select: {
+            id: true,
+            title: true,
+            producer: {
+              select: {
+                name: true,
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
+  addFeatureGame(dto: CreateFeaturedGameDto) {
+    return this.prisma.featuredGame.create({
+      data: dto,
+    });
+  }
+
+  removeFeatureGame(featuredGameId: string) {
+    return this.prisma.featuredGame.delete({
+      where: { id: featuredGameId },
+    });
+  }
+  
 }

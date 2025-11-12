@@ -12,6 +12,8 @@ import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
+import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
+import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -153,5 +155,37 @@ export class GamesService {
   // --- AÑADIDO: Método para buscar productores ---
   getProducers() {
     return this.gamesRepository.getProducers();
+  }
+  
+  getPlayerFavoriteGames(playerId:string) {
+    return this.gamesRepository.getPlayerFavoritegames(playerId)
+  }
+  
+  getPlayerFavoriteGame(favoriteGameId:string) {
+    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId)
+  }
+
+  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
+    return this.gamesRepository.addPlayerFavoriteGame(dto);
+  }
+
+  removePlayerFavoriteGame(favoritGameId: string) {
+    return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
+  }
+  
+  getFeaturedGames(tenantId:string) {
+    return this.gamesRepository.getFeaturedGames(tenantId)
+  }
+  
+  getFeaturedGame(featuredGameId:string) {
+    return this.gamesRepository.getFeaturedGame(featuredGameId)
+  }
+
+  addFeaturedGame(dto: CreateFeaturedGameDto) {
+    return this.gamesRepository.addFeatureGame(dto);
+  }
+
+  removeFeaturedGame(featuredGameId: string) {
+    return this.gamesRepository.removeFeatureGame(featuredGameId);
   }
 }

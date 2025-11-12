@@ -12,12 +12,14 @@ import { Prisma } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
+import { GeolocationService } from 'src/geolocation/geolocation.service';
 
 @Injectable()
 export class GamesRepository {
   constructor(
     private prisma: PrismaService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
+    private geolocation: GeolocationService,
   ) {}
 
   async findAll(
@@ -102,6 +104,8 @@ export class GamesRepository {
   async createSessionForPlayer(data: CreateSessionForUserParams) {
     await this.findById(data.gameId);
 
+    const ipCountry = this.geolocation.getCountryFromIp(data.playerIp)
+
     return this.prisma.playerGameSession.create({
       data: {
         gameId: data.gameId,
@@ -109,6 +113,7 @@ export class GamesRepository {
         clientType: data.clientType,
         playerId: data.playerId,
         tenantId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
+        playerCountry: ipCountry,
       },
       include: {
         game: true,

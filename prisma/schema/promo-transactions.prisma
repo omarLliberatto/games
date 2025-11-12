@@ -1,10 +1,10 @@
 model PromoTransaction {
-  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  tenantId   String  @map("tenant_id")
-  playerId   String  @map("player_id")
+  id           String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId     String  @map("tenant_id")
+  playerId     String  @map("player_id")
   aggregatorId String  @map("aggregator_id") @db.Uuid()
-  externalId String  @unique @map("external_id")
-  rollbackId String? @map("rollback_id")
+  externalId   String  @unique @map("external_id")
+  rollbackId   String? @map("rollback_id")
 
   type         PromoTransactionType
   status       TransactionStatus

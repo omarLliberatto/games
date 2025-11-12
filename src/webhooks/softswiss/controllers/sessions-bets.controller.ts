@@ -47,6 +47,11 @@ export class SessionsBetsController {
     @Req() request: Request,
   ): Promise<BetWinResponse> {
     const IP = request.ip;
+
+    console.log('BETWIN BODY', body)
+    console.log('BETWIN HEADERS', request.headers)
+    console.log('BETWIN RECEIVED IP', IP)
+
     const clientType = getClientDeviceType(request);
     return this.sessionsBetsService.handleBetWin(body, IP, clientType);
   }

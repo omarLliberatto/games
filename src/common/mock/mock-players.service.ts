@@ -12,8 +12,8 @@ const MockPlayer = {
   currency: 'USD',
   createdAt: new Date('2025-09-04T07:33:49.920Z'),
   updatedAt: new Date('2025-09-05T23:24:27.777Z'),
-  date_of_birth: '2003-09-04T07:33:49.920Z', // <-- CORREGIDO: de new Date() a string
-  registered_at: '2025-09-04T07:33:49.920Z',
+  date_of_birth: new Date('2003-09-04T07:33:49.920Z'),
+  registered_at: new Date( '2025-09-04T07:33:49.920Z' ),
 };
 
 @Injectable()

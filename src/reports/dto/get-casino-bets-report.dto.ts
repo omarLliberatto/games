@@ -1,18 +1,20 @@
-import { Type } from "class-transformer";
+import { Type, Transform } from "class-transformer";
 import {
   IsDate,
   IsInt,
   IsOptional,
   IsString,
-  IsUUID,
   Min,
 } from "class-validator";
 
 export class GetCasinoBetsReportDto {
-@IsOptional()
-  @IsString()
-  tenantId?: string;
-  
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === "string" ? [value] : (value as string[]),
+  )
+  @IsString({ each: true })
+  tenantId?: string[];
+
   @IsOptional()
   @IsString()
   playerId?: string;

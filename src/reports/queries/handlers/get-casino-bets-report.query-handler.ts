@@ -22,8 +22,8 @@ export class GetCasinoBetsReportQueryHandler
 
     const sessionWhere: Prisma.PlayerGameSessionWhereInput = {};
 
-    if (tenantId) {
-      sessionWhere.tenantId = tenantId;
+    if (tenantId && tenantId.length > 0) {
+      sessionWhere.tenantId = { in: tenantId };
     }
 
     if (playerId) {

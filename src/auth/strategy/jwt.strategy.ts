@@ -5,8 +5,6 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 
-import { USER_ID } from '../services/auth.service';
-
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
@@ -19,9 +17,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { id: string }) {
-    if (payload.id !== USER_ID)
-      throw new UnauthorizedException('Invalid Credentials');
+  async validate(payload: any) {
+    if (!payload) {
+      throw new UnauthorizedException('Token inválido o corrupto');
+    }
     return payload;
   }
 }

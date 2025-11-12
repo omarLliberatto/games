@@ -100,11 +100,13 @@ model Game {
   recalledAt DateTime? @map("recalled_at")
   thumbnails Json
 
-  exclusions         GameExclusion[]
-  freespins          FreespinGame[]
-  playerSessions     PlayerGameSession[]
-  playerRestrictions PlayerGameRestriction[]
-
+  exclusions     GameExclusion[]
+  freespins      FreespinGame[]
+  playerSessions PlayerGameSession[]
+  playerRestrictions   PlayerGameRestriction[]
+  PlayerFavoriteGames  PlayerFavoriteGames[]
+  featuredGames        FeaturedGame[]
+  
   @@unique([aggregatorId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
   @@index([aggregatorId])
   @@index([producerId])
@@ -147,4 +149,31 @@ model PlayerProducerRestriction {
   @@index([tenantId])
   @@index([playerId])
   @@map("player_producer_restrictions")
+}
+
+model PlayerFavoriteGames {
+  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playerId   String   @map("player_id")
+  gameId    String   @map("game_id") @db.Uuid
+  
+  createdAt  DateTime @default(now()) @map("created_at")
+  game Game @relation(fields: [gameId], references: [id])
+
+  @@unique([playerId, gameId])
+  @@index([playerId])
+  @@index([gameId])
+  @@map("player_favorite_games")
+}
+
+model FeaturedGame {
+  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId   String   @map("tenant_id")
+  gameId    String   @map("game_id") @db.Uuid
+  
+  createdAt  DateTime @default(now()) @map("created_at")
+  game Game @relation(fields: [gameId], references: [id])
+  
+  @@unique([tenantId, gameId])
+  @@index([tenantId])
+  @@map("featured_games")
 }

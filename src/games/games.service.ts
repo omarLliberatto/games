@@ -25,7 +25,7 @@ export type LaunchGamePlayer = {
   registered_at: Date;
   country: string;
   currency: string;
-}
+};
 
 @Injectable()
 export class GamesService {
@@ -38,6 +38,10 @@ export class GamesService {
 
   findAll(params: PaginatedGamesDto) {
     return this.gamesRepository.findAll(params);
+  }
+
+  findById(gameId: string) {
+    return this.gamesRepository.findByIdBBlocked(gameId);
   }
 
   searchInternal(term: string) {
@@ -74,7 +78,7 @@ export class GamesService {
   }
 
   async getRealLauncher(params: CreateSessionForUserParams) {
-    console.log('received params for real launcher', params)
+    console.log('received params for real launcher', params);
     const player = await this.playersService.getById(params.playerId);
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
@@ -94,7 +98,7 @@ export class GamesService {
       registered_at: player.createdAt, // createdAt ya es Date
       country: player.country,
       currency: player.currency,
-    }
+    };
     // --- Fin del Fix ---
 
     const payload = {
@@ -141,7 +145,10 @@ export class GamesService {
 
   // Producer Restrictions
   getPlayerProducerRestrictions(playerId: string, tenantId: string) {
-    return this.gamesRepository.getPlayerProducerRestrictions(playerId, tenantId);
+    return this.gamesRepository.getPlayerProducerRestrictions(
+      playerId,
+      tenantId,
+    );
   }
 
   addPlayerProducerRestriction(dto: CreatePlayerProducerRestrictionDto) {
@@ -156,13 +163,13 @@ export class GamesService {
   getProducers() {
     return this.gamesRepository.getProducers();
   }
-  
-  getPlayerFavoriteGames(playerId:string) {
-    return this.gamesRepository.getPlayerFavoritegames(playerId)
+
+  getPlayerFavoriteGames(playerId: string) {
+    return this.gamesRepository.getPlayerFavoritegames(playerId);
   }
-  
-  getPlayerFavoriteGame(favoriteGameId:string) {
-    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId)
+
+  getPlayerFavoriteGame(favoriteGameId: string) {
+    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId);
   }
 
   addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
@@ -172,13 +179,13 @@ export class GamesService {
   removePlayerFavoriteGame(favoritGameId: string) {
     return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
   }
-  
-  getFeaturedGames(tenantId:string) {
-    return this.gamesRepository.getFeaturedGames(tenantId)
+
+  getFeaturedGames(tenantId: string) {
+    return this.gamesRepository.getFeaturedGames(tenantId);
   }
-  
-  getFeaturedGame(featuredGameId:string) {
-    return this.gamesRepository.getFeaturedGame(featuredGameId)
+
+  getFeaturedGame(featuredGameId: string) {
+    return this.gamesRepository.getFeaturedGame(featuredGameId);
   }
 
   addFeaturedGame(dto: CreateFeaturedGameDto) {

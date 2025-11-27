@@ -17,6 +17,10 @@ const config = registerAs('config', () => {
       SCRIPT_URL: process.env.SOFTSWISS_SCRIPT_URL,
       HOST: process.env.SOFTSWISS_HOST,
     },
+    core: {
+      SERVICE_URL: process.env.CORE_SERVICE_URL,
+      API_KEY: process.env.INTERNAL_API_SECRET,
+    },
   };
 });
 

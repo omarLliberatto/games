@@ -83,12 +83,18 @@ export class GamesController {
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
 
-    return this.gamesService.getRealLauncher({
-      clientType,
-      playerIp: IP,
-      gameId: body.gameId,
-      playerId: (request as any).user?.id || '',
-    });
+    const authHeader = request.headers.authorization;
+    const token = authHeader?.replace('Bearer ', '');
+
+    return this.gamesService.getRealLauncher(
+      {
+        clientType,
+        playerIp: IP,
+        gameId: body.gameId,
+        playerId: (request as any).user?.id || '',
+      },
+      token,
+    );
   }
 
   // --- AÑADIDO: Endpoints CRUD para Restricciones de Jugador (Internos) ---

@@ -3,11 +3,23 @@ import { HttpModule } from '@nestjs/axios';
 
 import { MockPlayersService } from './mock/mock-players.service';
 import { SoftSwissHttpService } from './services/softswiss-http.service';
+import { CoreHttpService } from './services/core-http.service';
+import { GameRestrictionsService } from './services/game-restrictions.service';
 
 @Global()
 @Module({
   imports: [HttpModule],
-  exports: [MockPlayersService, SoftSwissHttpService],
-  providers: [MockPlayersService, SoftSwissHttpService],
+  exports: [
+    MockPlayersService,
+    SoftSwissHttpService,
+    CoreHttpService,
+    GameRestrictionsService,
+  ],
+  providers: [
+    MockPlayersService,
+    SoftSwissHttpService,
+    CoreHttpService,
+    GameRestrictionsService,
+  ],
 })
 export class CommonModule {}

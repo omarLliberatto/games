@@ -73,6 +73,31 @@ export class GamesRepository {
     if (!game) throw new NotFoundException('Game not found');
   }
 
+  async findByIdBBlocked(id: string): Promise<GameListDto> {
+    const game = await this.prisma.game.findUnique({
+      where: { id, active: true },
+      omit: {
+        aggregatorId: true,
+        producerId: true,
+        devices: true,
+        releasedAt: true,
+        payout: true,
+        volatilityRating: true,
+        hitRate: true,
+        hasFreespins: true,
+        hasJackpot: true,
+        lines: true,
+        ways: true,
+        recalledAt: true,
+      },
+      include: { producer: true },
+    });
+
+    if (!game) throw new NotFoundException('Game not found');
+
+    return game as GameListDto;
+  }
+
   findByExternalId(externalId: string) {
     return this.prisma.game.findFirst({
       where: { externalId },
@@ -106,7 +131,7 @@ export class GamesRepository {
   async createSessionForPlayer(data: CreateSessionForUserParams) {
     await this.findById(data.gameId);
 
-    const ipCountry = this.geolocation.getCountryFromIp(data.playerIp)
+    const ipCountry = this.geolocation.getCountryFromIp(data.playerIp);
 
     return this.prisma.playerGameSession.create({
       data: {
@@ -325,5 +350,4 @@ export class GamesRepository {
       where: { id: featuredGameId },
     });
   }
-  
 }

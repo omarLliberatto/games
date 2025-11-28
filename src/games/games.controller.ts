@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -28,7 +27,7 @@ import { createPaginatedResponseDto } from '@common/types/pagination.types';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CategoriesListResponse } from './dtos/categories-list.response';
 
-import { JwtGuard } from 'src/auth/guards/jwt-auth.guard'
+import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
@@ -40,7 +39,7 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 @Controller('games')
 @ApiTags('Games')
 export class GamesController {
-  private readonly logger = new Logger(GamesController.name); 
+  private readonly logger = new Logger(GamesController.name);
   constructor(private gamesService: GamesService) {}
 
   @Get('internal/search')
@@ -69,6 +68,13 @@ export class GamesController {
     return this.gamesService.getCategories(params);
   }
 
+  @Get(':gameId')
+  @ApiResponse({ status: 200, type: GameListDto })
+  @ApiResponse({ status: 404, description: 'Game not found' })
+  getGameById(@Param('gameId', new ParseUUIDPipe()) gameId: string) {
+    return this.gamesService.findById(gameId);
+  }
+
   @Post('launch')
   @UseGuards(JwtGuard)
   @ApiSecurity('access-token')
@@ -77,14 +83,18 @@ export class GamesController {
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
 
-    console.log('LAUNCH USER', (request as any).user)
+    const authHeader = request.headers.authorization;
+    const token = authHeader?.replace('Bearer ', '');
 
-    return this.gamesService.getRealLauncher({
-      clientType,
-      playerIp: IP,
-      gameId: body.gameId,
-      playerId: (request as any).user?.id || '',
-    });
+    return this.gamesService.getRealLauncher(
+      {
+        clientType,
+        playerIp: IP,
+        gameId: body.gameId,
+        playerId: (request as any).user?.id || '',
+      },
+      token,
+    );
   }
 
   // --- AÑADIDO: Endpoints CRUD para Restricciones de Jugador (Internos) ---
@@ -170,12 +180,10 @@ export class GamesController {
   ) {
     return this.gamesService.removePlayerFavoriteGame(favoriteGameId);
   }
-  
+
   // --- AÑADIDO: Endpoints CRUD para Juegos destacados de casino ---
   @Get('tenants/:tenantId/featured/games')
-  getFeaturedGames(
-    @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
-  ) {
+  getFeaturedGames(@Param('tenantId', new ParseUUIDPipe()) tenantId: string) {
     return this.gamesService.getFeaturedGames(tenantId);
   }
 
@@ -188,9 +196,7 @@ export class GamesController {
 
   @Post('tenants/featured/games')
   @HttpCode(HttpStatus.CREATED)
-  addFeatureGame(
-    @Body(new ValidationPipe()) dto: CreateFeaturedGameDto,
-  ) {
+  addFeatureGame(@Body(new ValidationPipe()) dto: CreateFeaturedGameDto) {
     return this.gamesService.addFeaturedGame(dto);
   }
 
@@ -201,5 +207,4 @@ export class GamesController {
   ) {
     return this.gamesService.removeFeaturedGame(featuredGameId);
   }
-  
 }

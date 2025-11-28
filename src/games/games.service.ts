@@ -5,6 +5,7 @@ import { config } from 'src/config';
 
 import { MockPlayersService } from '@common/mock/mock-players.service';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
+import { GameRestrictionsService } from '@common/services/game-restrictions.service';
 
 import { GamesRepository } from './games.repository';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
@@ -25,7 +26,7 @@ export type LaunchGamePlayer = {
   registered_at: Date;
   country: string;
   currency: string;
-}
+};
 
 @Injectable()
 export class GamesService {
@@ -33,11 +34,16 @@ export class GamesService {
     private http: SoftSwissHttpService,
     private playersService: MockPlayersService,
     private gamesRepository: GamesRepository,
+    private gameRestrictionsService: GameRestrictionsService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
   findAll(params: PaginatedGamesDto) {
     return this.gamesRepository.findAll(params);
+  }
+
+  findById(gameId: string) {
+    return this.gamesRepository.findByIdBBlocked(gameId);
   }
 
   searchInternal(term: string) {
@@ -73,9 +79,31 @@ export class GamesService {
     );
   }
 
-  async getRealLauncher(params: CreateSessionForUserParams) {
-    console.log('received params for real launcher', params)
+  async getRealLauncher(
+    params: CreateSessionForUserParams,
+    authToken?: string,
+  ) {
     const player = await this.playersService.getById(params.playerId);
+
+    // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
+    const tenantId = '8d5881d4-c0ca-400a-ae0b-c250517deebe'; // Temporal hardcoded
+
+    // Validar acceso al juego usando el servicio de core
+    const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+      tenantId,
+      {
+        gameId: params.gameId,
+        playerId: player.id,
+        deviceType: params.clientType,
+      },
+      authToken, // Pasar el token de autenticación
+    );
+
+    if (!accessCheck.allowed) {
+      throw new Error(
+        `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
+      );
+    }
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
       playerId: player.id,
@@ -94,7 +122,7 @@ export class GamesService {
       registered_at: player.createdAt, // createdAt ya es Date
       country: player.country,
       currency: player.currency,
-    }
+    };
     // --- Fin del Fix ---
 
     const payload = {
@@ -141,7 +169,10 @@ export class GamesService {
 
   // Producer Restrictions
   getPlayerProducerRestrictions(playerId: string, tenantId: string) {
-    return this.gamesRepository.getPlayerProducerRestrictions(playerId, tenantId);
+    return this.gamesRepository.getPlayerProducerRestrictions(
+      playerId,
+      tenantId,
+    );
   }
 
   addPlayerProducerRestriction(dto: CreatePlayerProducerRestrictionDto) {
@@ -156,13 +187,13 @@ export class GamesService {
   getProducers() {
     return this.gamesRepository.getProducers();
   }
-  
-  getPlayerFavoriteGames(playerId:string) {
-    return this.gamesRepository.getPlayerFavoritegames(playerId)
+
+  getPlayerFavoriteGames(playerId: string) {
+    return this.gamesRepository.getPlayerFavoritegames(playerId);
   }
-  
-  getPlayerFavoriteGame(favoriteGameId:string) {
-    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId)
+
+  getPlayerFavoriteGame(favoriteGameId: string) {
+    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId);
   }
 
   addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
@@ -172,13 +203,13 @@ export class GamesService {
   removePlayerFavoriteGame(favoritGameId: string) {
     return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
   }
-  
-  getFeaturedGames(tenantId:string) {
-    return this.gamesRepository.getFeaturedGames(tenantId)
+
+  getFeaturedGames(tenantId: string) {
+    return this.gamesRepository.getFeaturedGames(tenantId);
   }
-  
-  getFeaturedGame(featuredGameId:string) {
-    return this.gamesRepository.getFeaturedGame(featuredGameId)
+
+  getFeaturedGame(featuredGameId: string) {
+    return this.gamesRepository.getFeaturedGame(featuredGameId);
   }
 
   addFeaturedGame(dto: CreateFeaturedGameDto) {

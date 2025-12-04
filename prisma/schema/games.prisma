@@ -106,6 +106,8 @@ model Game {
   playerRestrictions   PlayerGameRestriction[]
   PlayerFavoriteGames  PlayerFavoriteGames[]
   featuredGames        FeaturedGame[]
+  gliReports           GLIGameReport[]
+  promoTransactions    PromoTransaction[] // Compras no relacionadas con apuestas (GLI punto l)
   
   @@unique([aggregatorId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
   @@index([aggregatorId])

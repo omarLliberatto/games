@@ -34,6 +34,15 @@ model GameSessionTransaction {
   roundFinished Boolean                @map("round_finished")
   rollbackId    String?                @map("rollback_id")
 
+  betAmountCash  Decimal @default(0) @map("bet_amount_cash") @db.Decimal(18, 12)
+  betAmountPromo Decimal @default(0) @map("bet_amount_promo") @db.Decimal(18, 12)
+  
+  winAmountCash  Decimal @default(0) @map("win_amount_cash") @db.Decimal(18, 12)
+  winAmountPromo Decimal @default(0) @map("win_amount_promo") @db.Decimal(18, 12)
+  
+  isJackpot      Boolean @default(false) @map("is_jackpot") // Para GLI 2.8.3.h
+  jackpotAmount  Decimal @default(0) @map("jackpot_amount") // Monto específico del jackpot
+
   sessionId String            @map("session_id") @db.Uuid
   session   PlayerGameSession @relation(fields: [sessionId], references: [id])
 
@@ -42,4 +51,56 @@ model GameSessionTransaction {
 
   @@index([sessionId, createdAt])
   @@map("game_session_transactions")
+}
+
+model GLIGameReport {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  gameId    String   @map("game_id") @db.Uuid // Relación con Game
+  date      DateTime @db.Date // Reporte por día
+  currency  String   
+
+  // Relación con Game
+  game Game @relation(fields: [gameId], references: [id])
+
+  // --- SECCIÓN A: IDENTIFICACIÓN (Viene de modelo Game) ---
+  gameCode       String  // Copia de Game.codeName
+  paytableId     String  // Copia de Game.externalId (GLI Punto a)
+  rtpTheoretical Decimal // Copia de Game.payout (GLI Punto d)
+  status         String  // "Active" si Game.active es true (GLI Punto p)
+  
+  // GLI Punto (b) - CONFIGURACIÓN DEL JUEGO
+  gameConfig     Json?   // Configuración completa: denominaciones, categorías, lines, ways, etc.
+  
+  // GLI Punto (c) - FECHA DISPONIBLE PARA JUGAR
+  releasedAt     DateTime? @map("released_at") // Fecha en que el juego estuvo disponible
+  
+  // GLI Punto (q) - FECHA DE BAJA
+  recalledAt     DateTime? @map("recalled_at") // Fecha de baja o desactivación (null si aún activo)
+  
+  // --- SECCIÓN B: CONTADORES (Calculado de Transactions) ---
+  // GLI Punto (e)
+  gamesPlayed Int @default(0) 
+
+  // GLI Punto (f) y (g) - SOLO CASH
+  totalBetCash Decimal @default(0) @db.Decimal(18, 2) 
+  totalWinCash Decimal @default(0) @db.Decimal(18, 2) 
+
+  // GLI Punto (i) y (j) - SOLO BONOS
+  totalBetPromo Decimal? @default(0) @db.Decimal(18, 2) 
+  totalWinPromo Decimal? @default(0) @db.Decimal(18, 2)
+
+  // GLI Punto (h) y (m) - JACKPOTS (Requiere lógica nueva)
+  jackpotWinAmount Decimal? @default(0) 
+  jackpotHits      Int?     @default(0)
+
+  // GLI Punto (k) - CANCELACIONES
+  voidedAmount Decimal @default(0) // Suma de transactions con rollbackId
+  
+  // GLI Punto (l) - COMPRAS NO RELACIONADAS CON APUESTAS
+  nonBetPurchases Decimal? @default(0) @db.Decimal(18, 2) // Compra de features, bonus buy, etc.
+
+  updatedAt DateTime @updatedAt
+  
+  @@unique([gameId, date, currency])
+  @@map("gli_game_reports")
 }

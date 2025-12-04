@@ -3,6 +3,7 @@ model PromoTransaction {
   tenantId     String  @map("tenant_id")
   playerId     String  @map("player_id")
   aggregatorId String  @map("aggregator_id") @db.Uuid()
+  gameId       String? @map("game_id") @db.Uuid() // Para GLI punto (l) - compras relacionadas a juegos
   externalId   String  @unique @map("external_id")
   rollbackId   String? @map("rollback_id")
 
@@ -21,10 +22,12 @@ model PromoTransaction {
   details       Json?
 
   provider GameAggregator @relation(fields: [aggregatorId], references: [id])
+  game     Game?          @relation(fields: [gameId], references: [id])
 
   @@index([tenantId])
   @@index([playerId])
   @@index([type])
   @@index([externalId])
+  @@index([gameId])
   @@map("promo_transactions")
 }

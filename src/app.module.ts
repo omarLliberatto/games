@@ -15,10 +15,11 @@ import { AppController } from './app.controller';
 import { ScheduleModule } from '@nestjs/schedule';
 import { WebhooksModule } from './webhooks/webhooks.module';
 import { ProducersModule } from './producers/producers.module';
-import { CasinoBetsReportModule } from "./reports/casino-bets-report.module";
+import { CasinoBetsReportModule } from './reports/casino-bets-report.module';
 import { FreespinsModule } from './freespins/freespins.module';
 import { TenantRestrictionsModule } from './tenant-restrictions/tenant-restrictions.module';
 import { GeolocationModule } from './geolocation/geolocation.module';
+import { GLIReportsModule } from './gli-reports/gli-reports.module';
 
 @Module({
   imports: [
@@ -40,7 +41,8 @@ import { GeolocationModule } from './geolocation/geolocation.module';
     FreespinsModule,
     TenantRestrictionsModule,
     GeolocationModule,
+    GLIReportsModule,
   ],
   controllers: [AppController],
 })
-export class AppModule { }
+export class AppModule {}

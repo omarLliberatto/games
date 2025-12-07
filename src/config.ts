@@ -28,7 +28,7 @@ const config = registerAs('config', () => {
     tenant: {
       DEFAULT_ID:
         process.env.DEFAULT_TENANT_ID ||
-        '8d5881d4-c0ca-400a-ae0b-c250517deebe',
+        'bbf5a467-0db7-4e25-b893-4546f64efadb',
     },
   };
 });

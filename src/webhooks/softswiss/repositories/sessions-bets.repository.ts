@@ -1,10 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
 import {
   SessionTransactionType,
   PlayerGameSession,
-  Prisma,
 } from '@prisma/client';
 import {
   RollbackBetRequest,
@@ -12,18 +11,33 @@ import {
 } from '../types/betwin/rollback';
 import { FinishRoundRequest } from '../types/betwin/finish';
 
-import { MockPlayersService } from '@common/mock/mock-players.service';
 import { endOfDay, startOfDay } from 'date-fns';
+import { WalletsInternalService } from '@common/services/wallets-internal.service';
+import { ConfigType } from '@nestjs/config';
+import { config } from 'src/config';
 
 @Injectable()
 export class SessionsBetsRepository {
   constructor(
     private prisma: PrismaService,
-    private playersService: MockPlayersService,
+    private walletsService: WalletsInternalService,
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  async getPlayer(playerId: string) {
-    return this.playersService.getBalance(playerId);
+  private get tenantId() {
+    return this.env.tenant.DEFAULT_ID;
+  }
+
+  async getPlayerBalance(playerId: string, currency: string) {
+    const balanceResponse = await this.walletsService.getBalance(
+      playerId,
+      currency,
+    );
+    const balance = this.walletsService.extractBalance(balanceResponse);
+    if (balance === null)
+      throw new NotFoundException('Player wallet not found');
+
+    return balance;
   }
 
   async getLastTodayPlayerSessionForGame(gameId: string, playerId: string) {
@@ -71,23 +85,26 @@ export class SessionsBetsRepository {
           },
         });
       }
-      const player = await this.playersService.getById(payload.player_id);
-      if (!player) throw new NotFoundException('Player not found');
-
-      const beforeBalance = player.balance;
+      const beforeBalance = await this.getPlayerBalance(
+        payload.player_id,
+        payload.currency,
+      );
       const amount = Number(transaction.amount);
-      let afterBalance: number = 0;
+      let afterBalance: number = beforeBalance;
 
-      if (type === 'WIN')
-        afterBalance = this.playersService.addAmountToBalance(
-          player.id,
+      if (type === 'WIN' || type === 'BET') {
+        const walletTx = await this.walletsService.recordGameEvent({
+          playerId: payload.player_id,
           amount,
-        ).balance;
-      if (type === 'BET')
-        afterBalance = this.playersService.substractAmountToBalance(
-          player.id,
-          amount,
-        ).balance;
+          type,
+          referenceId: transaction.id,
+          tenantId: this.tenantId,
+          gameId: payload.game_id,
+          roundId: payload.round_id,
+        });
+        afterBalance =
+          this.walletsService.extractBalance(walletTx) ?? beforeBalance;
+      }
 
       const sessionBet = await tx.gameSessionTransaction.create({
         data: {
@@ -156,19 +173,29 @@ export class SessionsBetsRepository {
             );
         }
 
-        const player = await this.playersService.getById(payload.player_id);
-        if (!player) throw new NotFoundException('Player not found');
+        const sessionToUse =
+          lastSession ||
+          (await this.prisma.playerGameSession.findUnique({
+            where: { id: payload.session_payload },
+          }));
+        if (!sessionToUse)
+          throw new NotFoundException('Player has not active session for game');
+
+        const currentBalance = await this.getPlayerBalance(
+          payload.player_id,
+          payload.currency,
+        );
 
         return this.prisma.gameSessionTransaction.create({
           data: {
-            playerIp: lastSession.playerIp,
-            playerCountry: lastSession.playerCountry,
+            playerIp: sessionToUse.playerIp,
+            playerCountry: sessionToUse.playerCountry,
             roundId: payload.round_id,
-            sessionId: payload.session_payload || lastSession.id,
+            sessionId: sessionToUse.id,
             betAmount: 0,
             winAmount: 0,
-            balanceBefore: player.balance,
-            balanceAfter: player.balance,
+            balanceBefore: currentBalance,
+            balanceAfter: currentBalance,
             currency: payload.currency,
             roundFinished: !!payload.finished,
 
@@ -188,17 +215,24 @@ export class SessionsBetsRepository {
         },
       });
 
-      if (bet.type === 'WIN')
-        this.playersService.substractAmountToBalance(
-          payload.player_id,
-          Number(bet.winAmount),
-        );
+      if (bet.type === 'WIN' || bet.type === 'BET') {
+        const reversalType =
+          bet.type === 'WIN' ? 'WIN_REVERSAL' : 'BET_REVERSAL';
+        const amount =
+          bet.type === 'WIN'
+            ? Number(bet.winAmount)
+            : Number(bet.betAmount);
 
-      if (bet.type === 'BET')
-        this.playersService.addAmountToBalance(
-          payload.player_id,
-          Number(bet.betAmount),
-        );
+        await this.walletsService.recordGameEvent({
+          playerId: payload.player_id,
+          amount,
+          type: reversalType,
+          referenceId: transaction.id,
+          tenantId: this.tenantId,
+          gameId: payload.game_id,
+          roundId: payload.round_id,
+        });
+      }
 
       return updatedBet;
     });

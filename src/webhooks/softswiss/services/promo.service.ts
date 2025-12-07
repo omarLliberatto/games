@@ -1,27 +1,47 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PromoRepository } from '../repositories/promo.repository';
 import { PromoBetRequest } from '../types/promo/promo-bet';
-import { MockPlayersService } from '@common/mock/mock-players.service';
 import { PromoPrizeRequest } from '../types/promo/promo-prize';
 import { PromoWinRequest } from '../types/promo/promo-win';
 import { PromoRollbackRequest } from '../types/promo/promo-rollback';
+import { WalletsInternalService } from '@common/services/wallets-internal.service';
+import { ConfigType } from '@nestjs/config';
+import { config } from 'src/config';
 
 @Injectable()
 export class PromoService {
   constructor(
-    private playersService: MockPlayersService,
+    private walletsService: WalletsInternalService,
     private promoRepository: PromoRepository,
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  async handleBet(data: PromoBetRequest) {
-    const beforePlayer = this.playersService.getById(data.player_id);
-    if (!beforePlayer) throw new NotFoundException('Player not found');
+  private get tenantId() {
+    return this.env.tenant.DEFAULT_ID;
+  }
 
-    if (+data.amount > beforePlayer.balance)
+  private async getWalletBalance(playerId: string, currency: string) {
+    const balanceResponse = await this.walletsService.getBalance(
+      playerId,
+      currency,
+    );
+    const balance = this.walletsService.extractBalance(balanceResponse);
+    if (balance === null) throw new NotFoundException('Player not found');
+    return balance;
+  }
+
+  async handleBet(data: PromoBetRequest) {
+    const beforeBalance = await this.getWalletBalance(
+      data.player_id,
+      data.currency,
+    );
+
+    if (+data.amount > beforeBalance)
       throw new BadRequestException({
         isRaw: true,
         body: {
@@ -29,26 +49,31 @@ export class PromoService {
           msg: 'Player has not enough funds to process an action',
           meta: {
             api_code: '100',
-            balance: beforePlayer.balance.toString(),
+            balance: beforeBalance.toString(),
           },
         },
       });
 
-    const afterPlayer = await this.playersService.substractAmountToBalance(
-      data.player_id,
-      Number(data.amount),
-    );
+    const walletTx = await this.walletsService.recordGameEvent({
+      playerId: data.player_id,
+      amount: Number(data.amount),
+      type: 'BET',
+      referenceId: data.id,
+      tenantId: this.tenantId,
+    });
+    const afterBalance =
+      this.walletsService.extractBalance(walletTx) ?? beforeBalance;
 
     const promoBet = await this.promoRepository.createPromoTransaction(
       data,
-      beforePlayer.balance,
-      afterPlayer.balance,
+      beforeBalance,
+      afterBalance,
       'BET',
     );
 
     return {
       id: promoBet.externalId,
-      balance: afterPlayer.balance.toFixed(12),
+      balance: afterBalance.toFixed(12),
       id_casino: promoBet.id,
       processed_at: promoBet.processedAt.toISOString(),
       bonus_amount: promoBet.amount.toFixed(12),
@@ -56,24 +81,31 @@ export class PromoService {
   }
 
   async handleWin(data: PromoWinRequest) {
-    const beforePlayer = this.playersService.getById(data.player_id);
-    if (!beforePlayer) throw new NotFoundException('Player not found');
-
-    const afterPlayer = await this.playersService.addAmountToBalance(
+    const beforeBalance = await this.getWalletBalance(
       data.player_id,
-      Number(data.amount),
+      data.currency,
     );
+
+    const walletTx = await this.walletsService.recordGameEvent({
+      playerId: data.player_id,
+      amount: Number(data.amount),
+      type: 'WIN',
+      referenceId: data.id,
+      tenantId: this.tenantId,
+    });
+    const afterBalance =
+      this.walletsService.extractBalance(walletTx) ?? beforeBalance;
 
     const promoBet = await this.promoRepository.createPromoTransaction(
       data,
-      beforePlayer.balance,
-      afterPlayer.balance,
+      beforeBalance,
+      afterBalance,
       'WIN',
     );
 
     return {
       id: promoBet.externalId,
-      balance: afterPlayer.balance.toFixed(12),
+      balance: afterBalance.toFixed(12),
       id_casino: promoBet.id,
       processed_at: promoBet.processedAt.toISOString(),
       bonus_amount: promoBet.amount.toFixed(12),
@@ -90,8 +122,6 @@ export class PromoService {
   }
 
   async handleRollback(data: PromoRollbackRequest) {
-    const player = await this.playersService.getById(data.player_id);
-
     const transaction = await this.promoRepository.findByExternalId(
       data.original_id,
     );
@@ -100,7 +130,9 @@ export class PromoService {
     if (transaction.status === 'ROLLED_BACK')
       return {
         id: data.id,
-        balance: player.balance.toFixed(12),
+        balance: (
+          await this.getWalletBalance(data.player_id, data.currency)
+        ).toFixed(12),
         id_casino: transaction.id,
         processed_at: transaction.updatedAt.toISOString(),
         bonus_amount: transaction.amount.toFixed(12),
@@ -118,15 +150,21 @@ export class PromoService {
         },
       });
 
-    const newBalance = this.playersService.addAmountToBalance(
-      'player-id',
-      +transaction.amount,
-    );
+    const walletTx = await this.walletsService.recordGameEvent({
+      playerId: data.player_id,
+      amount: Number(transaction.amount),
+      type: 'BET_REVERSAL',
+      referenceId: data.id,
+      tenantId: this.tenantId,
+    });
+    const balance =
+      this.walletsService.extractBalance(walletTx) ??
+      (await this.getWalletBalance(data.player_id, data.currency));
     const rolledBack = await this.promoRepository.handleRollback(data);
 
     return {
       id: data.id,
-      balance: newBalance.balance.toFixed(12),
+      balance: balance.toFixed(12),
       id_casino: transaction.id,
       processed_at: rolledBack.updatedAt.toISOString(),
       bonus_amount: rolledBack.amount.toFixed(12),

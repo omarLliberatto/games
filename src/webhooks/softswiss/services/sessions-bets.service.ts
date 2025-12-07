@@ -25,11 +25,13 @@ export class SessionsBetsService {
     private sessionsBetsRepository: SessionsBetsRepository,
   ) {}
 
-  async getPlayerBalance(playerId: string) {
-    const player = await this.sessionsBetsRepository.getPlayer(playerId);
-
-    if (!player) throw new NotFoundException('Player not found');
-    return { balance: player.balance.toString() };
+  async getPlayerBalance(playerId: string, currency: string) {
+    const balance = await this.sessionsBetsRepository.getPlayerBalance(
+      playerId,
+      currency,
+    );
+    if (balance === null) throw new NotFoundException('Player not found');
+    return { balance: balance.toString() };
   }
 
   async handleBetWin(
@@ -37,8 +39,9 @@ export class SessionsBetsService {
     playerIp: string,
     clientType: ClientType,
   ) {
-    const beforePlayer = await this.sessionsBetsRepository.getPlayer(
+    const beforePlayerBalance = await this.sessionsBetsRepository.getPlayerBalance(
       data.player_id,
+      data.currency,
     );
 
     const totalBetAmount = data.transactions.reduce((acc, transaction) => {
@@ -47,7 +50,7 @@ export class SessionsBetsService {
       return acc + Number(transaction.amount);
     }, 0);
 
-    if (beforePlayer.balance < totalBetAmount)
+    if (beforePlayerBalance < totalBetAmount)
       throw new BadRequestException({
         isRaw: true,
         body: {
@@ -55,7 +58,7 @@ export class SessionsBetsService {
           msg: 'Player has not enough funds to process an action',
           meta: {
             api_code: '100',
-            balance: beforePlayer.balance.toString(),
+            balance: beforePlayerBalance.toString(),
           },
         },
       });
@@ -105,7 +108,7 @@ export class SessionsBetsService {
       }
     }
 
-    const player = await this.getPlayerBalance(data.player_id);
+    const player = await this.getPlayerBalance(data.player_id, data.currency);
 
     return {
       balance: player.balance.toString(),
@@ -133,7 +136,10 @@ export class SessionsBetsService {
       );
     }
 
-    const currentPlayerBalance = await this.getPlayerBalance(data.player_id);
+    const currentPlayerBalance = await this.getPlayerBalance(
+      data.player_id,
+      data.currency,
+    );
     return {
       balance: currentPlayerBalance.balance,
       round_id_casino: data.round_id,
@@ -153,6 +159,6 @@ export class SessionsBetsService {
     } catch {
       Logger.warn('Round to finish not found. Returning player`s balance');
     }
-    return await this.getPlayerBalance(data.player_id);
+    return await this.getPlayerBalance(data.player_id, data.currency);
   }
 }

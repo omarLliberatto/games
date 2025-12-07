@@ -21,6 +21,15 @@ const config = registerAs('config', () => {
       SERVICE_URL: process.env.CORE_SERVICE_URL,
       API_KEY: process.env.INTERNAL_API_SECRET,
     },
+    wallets: {
+      SERVICE_URL: process.env.WALLETS_SERVICE_URL,
+      INTERNAL_SECRET: process.env.INTERNAL_SECRET || process.env.INTERNAL_API_SECRET,
+    },
+    tenant: {
+      DEFAULT_ID:
+        process.env.DEFAULT_TENANT_ID ||
+        '8d5881d4-c0ca-400a-ae0b-c250517deebe',
+    },
   };
 });
 

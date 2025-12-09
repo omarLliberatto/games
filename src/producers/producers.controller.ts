@@ -2,7 +2,6 @@ import {
   Controller,
   Get,
   Query,
-  UseGuards,
   Param,
   ParseUUIDPipe,
   Post,
@@ -12,20 +11,16 @@ import {
 import { ProducersService } from './producers.service';
 import {
   ApiOkResponse,
-  ApiBearerAuth,
   ApiTags,
   ApiNotFoundResponse,
 } from '@nestjs/swagger';
 import { GetProducersListDto } from './dtos/get-producers-list.dto';
 import { ProducersListResponse } from './dtos/producers-list.response';
 
-import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
 import { GameProducer } from '@prisma/client';
 
 @Controller('producers')
 @ApiTags('Producers')
-@UseGuards(JwtGuard)
-@ApiBearerAuth()
 export class ProducersController {
   constructor(private readonly producersService: ProducersService) {}
 

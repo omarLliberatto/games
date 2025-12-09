@@ -76,8 +76,6 @@ export class GamesController {
   }
 
   @Post('launch')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('access-token')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     const IP = request.ip;

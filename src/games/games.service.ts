@@ -89,21 +89,21 @@ export class GamesService {
     const tenantId = '8d5881d4-c0ca-400a-ae0b-c250517deebe'; // Temporal hardcoded
 
     // Validar acceso al juego usando el servicio de core
-    const accessCheck = await this.gameRestrictionsService.checkGameAccess(
-      tenantId,
-      {
-        gameId: params.gameId,
-        playerId: player.id,
-        deviceType: params.clientType,
-      },
-      authToken, // Pasar el token de autenticación
-    );
-
-    if (!accessCheck.allowed) {
-      throw new Error(
-        `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
-      );
-    }
+    // const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+    //   tenantId,
+    //   {
+    //     gameId: params.gameId,
+    //     playerId: player.id,
+    //     deviceType: params.clientType,
+    //   },
+    //   authToken, // Pasar el token de autenticación
+    // );
+    //
+    // if (!accessCheck.allowed) {
+    //   throw new Error(
+    //     `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
+    //   );
+    // }
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
       playerId: player.id,

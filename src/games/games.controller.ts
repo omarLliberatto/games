@@ -89,7 +89,7 @@ export class GamesController {
         clientType,
         playerIp: IP,
         gameId: body.gameId,
-        playerId: (request as any).user?.id || '',
+        playerId: (request as any).user?.id || 'fa4c38c3-4398-4dda-9ae4-4116d5ea5a28',
       },
       token,
     );

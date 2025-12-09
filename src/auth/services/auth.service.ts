@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { SignInDto } from '../dtos/sign-in.dto';
 import { PlayerPayload } from '../dtos/user-payload';
 
-export const USER_ID = 'f47ac10b-58cc-4372-a567-0e02b2c3d479';
+export const USER_ID = 'fa4c38c3-4398-4dda-9ae4-4116d5ea5a28';
 export const USERNAME = 'stg@orbitalsolutions.dev';
 export const PASSWORD = 'stg-games-p4ssw0rd';
 

@@ -91,6 +91,8 @@ export class SessionsBetsService {
         }
       }
 
+      console.log('LINKED SESSION', linkedSession)
+
       if (!data.session_payload)
         throw new NotFoundException(`Not found session for game ${data.game_id}`);
 

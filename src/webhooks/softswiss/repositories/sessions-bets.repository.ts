@@ -33,7 +33,13 @@ export class SessionsBetsRepository {
       playerId,
       currency,
     );
+
+    console.log('GOT WALLET FROM WALLETS SERVICE', balanceResponse)
+
     const balance = this.walletsService.extractBalance(balanceResponse);
+
+    console.log('EXTRACTED BALANCE', balance)
+    console.log('---------------------------')
     if (balance === null)
       throw new NotFoundException('Player wallet not found');
 

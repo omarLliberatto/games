@@ -30,7 +30,7 @@ export class SessionsBetsService {
       playerId,
       currency,
     );
-    if (balance === null) throw new NotFoundException('Player not found');
+    if (balance === null) throw new NotFoundException('Received balance is null');
     return { balance: balance.toString() };
   }
 

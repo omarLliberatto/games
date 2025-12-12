@@ -45,7 +45,7 @@ export class SessionsBetsService {
     );
 
     try {
-        const totalBetAmount = data.transactions.reduce((acc, transaction) => {
+      const totalBetAmount = data.transactions.reduce((acc, transaction) => {
         if (transaction.type.trim().toUpperCase() === SessionTransactionType.WIN)
           return acc;
         return acc + Number(transaction.amount);
@@ -64,7 +64,8 @@ export class SessionsBetsService {
           },
         });
 
-      let linkedSession!: PlayerGameSession;
+      // 1. Cambiado a inicialización con null para mejor tipado y claridad
+      let linkedSession: PlayerGameSession | null = null;
 
       if (!data.session_payload) {
         const lastSession =
@@ -84,21 +85,35 @@ export class SessionsBetsService {
             clientType: clientType,
           });
           data.session_payload = session.id;
-          linkedSession = session
+          linkedSession = session; // ASIGNACIÓN EN ESTA RAMA
         } else {
-          linkedSession = lastSession
+          linkedSession = lastSession; // ASIGNACIÓN EN ESTA RAMA
           data.session_payload = lastSession.id;
         }
+      } else {
+        // 2. RAMA FALTANTE: Cargar la sesión si ya se proporcionó el payload/ID
+        // Asumo que tienes un método para cargar la sesión por su ID.
+        const sessionById = await this.sessionsBetsRepository.findSessionById(
+          data.session_payload,
+        );
+
+        // Si no se encuentra la sesión con el ID proporcionado, se lanza excepción.
+        if (!sessionById) {
+          throw new NotFoundException(`Session not found with ID ${data.session_payload}`);
+        }
+        linkedSession = sessionById; // ASIGNACIÓN EN ESTA RAMA
       }
 
-      console.log('LINKED SESSION', linkedSession)
+      console.log('LINKED SESSION', linkedSession);
 
-      if (!data.session_payload)
+      // 3. Modificamos la comprobación a '!' ya que linkedSession ya no es '!'
+      if (!linkedSession)
         throw new NotFoundException(`Not found session for game ${data.game_id}`);
 
       const handledTransactions: GameSessionTransaction[] = [];
 
       for (const transaction of data.transactions) {
+        // ... (el resto del código sigue igual, usando linkedSession)
         if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
           handledTransactions.push(
             await this.sessionsBetsRepository.handleBet(data, transaction, linkedSession),
@@ -113,6 +128,7 @@ export class SessionsBetsService {
 
       const player = await this.getPlayerBalance(data.player_id, data.currency);
 
+      // ... (el return)
       return {
         balance: player.balance.toString(),
         round_id_casino: data.round_id,
@@ -131,6 +147,7 @@ export class SessionsBetsService {
     } catch (error) {
       console.warn('CATCH ERROR BETWIN')
       console.error(error)
+      throw error; // Recomiendo re-lanzar el error para que sea manejado por NestJS
     }
 
   }

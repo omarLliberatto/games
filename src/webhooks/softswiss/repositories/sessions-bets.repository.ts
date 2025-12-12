@@ -46,6 +46,12 @@ export class SessionsBetsRepository {
     return balance;
   }
 
+  async findSessionById(id: string) {
+    return this.prisma.playerGameSession.findFirst({
+      where: { id: id }
+    })
+  }
+
   async getLastTodayPlayerSessionForGame(gameId: string, playerId: string) {
     const now = new Date();
 

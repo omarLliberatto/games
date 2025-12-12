@@ -75,6 +75,8 @@ export class WalletsInternalService extends HttpService {
         'x-tenant-id': tenantId,
       }},
     );
+
+    console.log('TRANSACTION RESPONSE', data)
     return data;
   }
 

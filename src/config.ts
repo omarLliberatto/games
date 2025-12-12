@@ -17,6 +17,9 @@ const config = registerAs('config', () => {
       SCRIPT_URL: process.env.SOFTSWISS_SCRIPT_URL,
       HOST: process.env.SOFTSWISS_HOST,
     },
+    players: {
+      SERVICE_URL: process.env.PLAYERS_SERVICE_URL,
+    },
     core: {
       SERVICE_URL: process.env.CORE_SERVICE_URL,
       API_KEY: process.env.INTERNAL_API_SECRET,
@@ -28,7 +31,7 @@ const config = registerAs('config', () => {
     tenant: {
       DEFAULT_ID:
         process.env.DEFAULT_TENANT_ID ||
-        'bbf5a467-0db7-4e25-b893-4546f64efadb',
+        'b2c3d4e5-f6a7-8901-2345-67890abcdef1',
     },
   };
 });

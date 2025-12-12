@@ -14,7 +14,7 @@ import {
   HttpStatus,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 
 import { GamesService } from './games.service';
@@ -27,6 +27,8 @@ import { createPaginatedResponseDto } from '@common/types/pagination.types';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CategoriesListResponse } from './dtos/categories-list.response';
 
+import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
+import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';

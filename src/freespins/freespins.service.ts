@@ -3,8 +3,7 @@ import { IFreespinsAdapter } from './interfaces/adapter.interface';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
 import { IssueFreespinsDto } from './dtos/issue-freespins';
-import { MockPlayersService } from '@common/mock/mock-players.service';
-import { on } from 'events';
+import { PlayersService } from '@common/services/players.service';
 
 @Injectable()
 export class FreespinsService {
@@ -13,7 +12,7 @@ export class FreespinsService {
   constructor(
     private softswissAdapter: SoftswissFreespinsAdapter,
     private prisma: PrismaService,
-    private playersService: MockPlayersService,
+    private playersService: PlayersService,
   ) {
     this.adapters = {
       'softswiss': softswissAdapter

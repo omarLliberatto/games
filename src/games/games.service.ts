@@ -1,9 +1,9 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
 import { config } from 'src/config';
 
-import { MockPlayersService } from '@common/mock/mock-players.service';
+import { PlayersService } from '@common/services/players.service';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 import { GameRestrictionsService } from '@common/services/game-restrictions.service';
 
@@ -32,7 +32,7 @@ export type LaunchGamePlayer = {
 export class GamesService {
   constructor(
     private http: SoftSwissHttpService,
-    private playersService: MockPlayersService,
+    private playersService: PlayersService,
     private gamesRepository: GamesRepository,
     private gameRestrictionsService: GameRestrictionsService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
@@ -83,10 +83,9 @@ export class GamesService {
     params: CreateSessionForUserParams,
     authToken?: string,
   ) {
-    const player = await this.playersService.getById(params.playerId);
-
+    const player = await this.playersService.getById(params.playerId,'USD', authToken);
     // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
-    const tenantId = '8d5881d4-c0ca-400a-ae0b-c250517deebe'; // Temporal hardcoded
+    const tenantId = this.env.tenant.DEFAULT_ID; // Temporal hardcoded
 
     // Validar acceso al juego usando el servicio de core
     // const accessCheck = await this.gameRestrictionsService.checkGameAccess(
@@ -143,11 +142,16 @@ export class GamesService {
 
     return lastValueFrom(
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
-        catchError((error) => {
-          console.error(error.response.data);
-          throw error;
-        }),
         map((response) => response.data),
+        catchError((error) => {
+          const status = error.response?.status ?? 500;
+          const message =
+            error.response?.data?.message ??
+            error.response?.data ??
+            'Error launching real game';
+    
+          throw new HttpException(message, status);
+        }),
       ),
     );
   }

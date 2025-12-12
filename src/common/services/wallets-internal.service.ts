@@ -1,3 +1,4 @@
+import { PrismaService } from '@db/prisma/prisma.service';
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
@@ -16,7 +17,10 @@ export type WalletTransactionType =
 
 @Injectable()
 export class WalletsInternalService extends HttpService {
-  constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {
+  constructor(
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
+    private prisma: PrismaService
+  ) {
     super(
       axios.create({
         baseURL: env.wallets.SERVICE_URL,
@@ -53,9 +57,19 @@ export class WalletsInternalService extends HttpService {
       roundId?: string;
     }
 ) {
+    const internalGameId = await this.prisma.game.findFirst({
+      where: { externalId: payload.gameId },
+      select: { id: true }
+    })
+
+    console.log('INTERNAL GAME', internalGameId.id, 'FOR GAME', payload.gameId)
+
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
       'wallets/transactions/simulate',
-      payload,
+      {
+        ...payload,
+        gameId: internalGameId.id,
+      },
       { headers: {
         ...this.getInternalHeaders(),
         'x-tenant-id': tenantId,

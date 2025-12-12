@@ -29,11 +29,14 @@ export class WalletsInternalService extends HttpService {
 
   private getInternalHeaders() {
     return {
-      Authorization: `Internal ${this.env.wallets.INTERNAL_SECRET}`,
+      "x-internal-secret": `${this.env.wallets.INTERNAL_SECRET}`,
     };
   }
 
   async getBalance(playerId: string, currency: string) {
+    const he = this.getInternalHeaders()
+    console.log('INTERNAL HEADERS', he)
+    
     const { data } = await this.axiosRef.get<WalletBalanceResponse>(
       `/internal/wallets/player/${playerId}/balance/${currency}`,
       { headers: this.getInternalHeaders() },

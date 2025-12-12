@@ -26,7 +26,7 @@ const config = registerAs('config', () => {
     },
     wallets: {
       SERVICE_URL: process.env.WALLETS_SERVICE_URL,
-      INTERNAL_SECRET: process.env.INTERNAL_SECRET || process.env.INTERNAL_API_SECRET,
+      INTERNAL_SECRET: process.env.INTERNAL_API_SECRET,
     },
     tenant: {
       DEFAULT_ID:

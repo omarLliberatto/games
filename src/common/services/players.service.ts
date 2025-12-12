@@ -29,11 +29,16 @@ export class PlayersService extends HttpService {
           authorization: `Bearer ${authToken}`
         },
       });
+
+      console.log('PLAYER DATA', data)
   
       const balanceResponse = await this.walletsService.getBalance(
         playerId,
         currency,
       );
+
+      console.log('BALANCE', balanceResponse)
+
       const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
   
       return {
@@ -54,6 +59,8 @@ export class PlayersService extends HttpService {
     } catch (error) {
       const status = error.response?.status;
   
+
+      console.log('ERROR RESPONSE', error.response.data)
       console.log(status)
       if (status === 404) {
         throw new NotFoundException('Player not found');

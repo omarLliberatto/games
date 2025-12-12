@@ -23,7 +23,7 @@ export class SessionsBetsService {
   constructor(
     private gamesRepository: GamesRepository,
     private sessionsBetsRepository: SessionsBetsRepository,
-  ) {}
+  ) { }
 
   async getPlayerBalance(playerId: string, currency: string) {
     const balance = await this.sessionsBetsRepository.getPlayerBalance(
@@ -44,87 +44,93 @@ export class SessionsBetsService {
       data.currency,
     );
 
-    const totalBetAmount = data.transactions.reduce((acc, transaction) => {
-      if (transaction.type.trim().toUpperCase() === SessionTransactionType.WIN)
-        return acc;
-      return acc + Number(transaction.amount);
-    }, 0);
+    try {
+        const totalBetAmount = data.transactions.reduce((acc, transaction) => {
+        if (transaction.type.trim().toUpperCase() === SessionTransactionType.WIN)
+          return acc;
+        return acc + Number(transaction.amount);
+      }, 0);
 
-    if (beforePlayerBalance < totalBetAmount)
-      throw new BadRequestException({
-        isRaw: true,
-        body: {
-          code: 'invalid_argument',
-          msg: 'Player has not enough funds to process an action',
-          meta: {
-            api_code: '100',
-            balance: beforePlayerBalance.toString(),
+      if (beforePlayerBalance < totalBetAmount)
+        throw new BadRequestException({
+          isRaw: true,
+          body: {
+            code: 'invalid_argument',
+            msg: 'Player has not enough funds to process an action',
+            meta: {
+              api_code: '100',
+              balance: beforePlayerBalance.toString(),
+            },
           },
-        },
-      });
-
-    let linkedSession!: PlayerGameSession;
-
-    if (!data.session_payload) {
-      const lastSession =
-        await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
-          data.game_id,
-          data.player_id,
-        );
-
-      if (!lastSession) {
-        const game = await this.gamesRepository.findByExternalId(data.game_id);
-        if (!game) throw new NotFoundException('Game not found');
-
-        const session = await this.gamesRepository.createSessionForPlayer({
-          gameId: game.id,
-          playerId: data.player_id,
-          playerIp: playerIp,
-          clientType: clientType,
         });
-        data.session_payload = session.id;
-        linkedSession = session 
-      } else {
-        linkedSession = lastSession
-        data.session_payload = lastSession.id;
-      } 
+
+      let linkedSession!: PlayerGameSession;
+
+      if (!data.session_payload) {
+        const lastSession =
+          await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
+            data.game_id,
+            data.player_id,
+          );
+
+        if (!lastSession) {
+          const game = await this.gamesRepository.findByExternalId(data.game_id);
+          if (!game) throw new NotFoundException('Game not found');
+
+          const session = await this.gamesRepository.createSessionForPlayer({
+            gameId: game.id,
+            playerId: data.player_id,
+            playerIp: playerIp,
+            clientType: clientType,
+          });
+          data.session_payload = session.id;
+          linkedSession = session
+        } else {
+          linkedSession = lastSession
+          data.session_payload = lastSession.id;
+        }
+      }
+
+      if (!data.session_payload)
+        throw new NotFoundException(`Not found session for game ${data.game_id}`);
+
+      const handledTransactions: GameSessionTransaction[] = [];
+
+      for (const transaction of data.transactions) {
+        if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
+          handledTransactions.push(
+            await this.sessionsBetsRepository.handleBet(data, transaction, linkedSession),
+          );
+        }
+        if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
+          handledTransactions.push(
+            await this.sessionsBetsRepository.handleWin(data, transaction, linkedSession),
+          );
+        }
+      }
+
+      const player = await this.getPlayerBalance(data.player_id, data.currency);
+
+      return {
+        balance: player.balance.toString(),
+        round_id_casino: data.round_id,
+        transactions: handledTransactions.map((bet) => {
+          return {
+            id: bet.externalId,
+            id_casino: bet.id,
+            processed_at: bet.createdAt.toISOString(),
+            bonus_amount:
+              bet.type === 'BET'
+                ? bet.betAmount.toString()
+                : bet.winAmount.toString(),
+          };
+        }),
+      };
+    } catch (error) {
+      console.warn('CATCH ERROR BETWIN')
+      console.error(error)
     }
 
-    if (!data.session_payload)
-      throw new NotFoundException(`Not found session for game ${data.game_id}`);
-
-    const handledTransactions: GameSessionTransaction[] = [];
-
-    for (const transaction of data.transactions) {
-      if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
-        handledTransactions.push(
-          await this.sessionsBetsRepository.handleBet(data, transaction, linkedSession),
-        );
-      }
-      if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
-        handledTransactions.push(
-          await this.sessionsBetsRepository.handleWin(data, transaction, linkedSession),
-        );
-      }
-    }
-
-    const player = await this.getPlayerBalance(data.player_id, data.currency);
-
-    return {
-      balance: player.balance.toString(),
-      round_id_casino: data.round_id,
-      transactions: handledTransactions.map((bet) => {
-        return {
-          id: bet.externalId,
-          id_casino: bet.id,
-          processed_at: bet.createdAt.toISOString(),
-          bonus_amount:
-            bet.type === 'BET'
-              ? bet.betAmount.toString()
-              : bet.winAmount.toString(),
-        };
-      }),
-    };
   }
 
   async handleRollback(data: RollbackBetRequest) {

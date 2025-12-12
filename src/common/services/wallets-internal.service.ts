@@ -7,7 +7,7 @@ import axios from 'axios';
 import { config } from 'src/config';
 
 type WalletBalanceResponse = { balance?: number };
-type WalletTransactionResponse = { wallet: { balance: number } };
+type WalletTransactionResponse = { balance: number };
 
 export type WalletTransactionType =
   | 'BET'

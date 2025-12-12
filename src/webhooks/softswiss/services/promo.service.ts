@@ -64,7 +64,7 @@ export class PromoService {
       }
   );
     const afterBalance =
-      this.walletsService.extractBalance(walletTx.wallet) ?? beforeBalance;
+      this.walletsService.extractBalance(walletTx) ?? beforeBalance;
 
     const promoBet = await this.promoRepository.createPromoTransaction(
       data,
@@ -96,7 +96,7 @@ export class PromoService {
       referenceId: data.id,
     });
     const afterBalance =
-      this.walletsService.extractBalance(walletTx.wallet) ?? beforeBalance;
+      this.walletsService.extractBalance(walletTx) ?? beforeBalance;
 
     const promoBet = await this.promoRepository.createPromoTransaction(
       data,
@@ -161,7 +161,7 @@ export class PromoService {
       referenceId: data.id,
       });
     const balance =
-      this.walletsService.extractBalance(walletTx.wallet) ??
+      this.walletsService.extractBalance(walletTx) ??
       (await this.getWalletBalance(data.player_id, data.currency));
     const rolledBack = await this.promoRepository.handleRollback(data);
 

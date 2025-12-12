@@ -6,6 +6,11 @@ export class LaunchGameDto {
   @IsNotEmpty()
   @ApiProperty()
   gameId: string;
+
+  @IsUUID()
+  @IsNotEmpty()
+  @ApiProperty()
+  playerId: string;
 }
 
 export class LaunchGameResponseDto {

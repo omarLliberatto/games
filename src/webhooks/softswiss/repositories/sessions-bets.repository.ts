@@ -93,15 +93,17 @@ export class SessionsBetsRepository {
       let afterBalance: number = beforeBalance;
 
       if (type === 'WIN' || type === 'BET') {
-        const walletTx = await this.walletsService.recordGameEvent({
-          playerId: payload.player_id,
-          amount,
-          type,
-          referenceId: transaction.id,
-          tenantId: this.tenantId,
-          gameId: payload.game_id,
-          roundId: payload.round_id,
-        });
+        const walletTx = await this.walletsService.transactionSimulate(
+          this.tenantId,
+          {
+            playerId: payload.player_id,
+            amount,
+            type,
+            referenceId: transaction.id,
+            gameId: payload.game_id,
+            roundId: payload.round_id,
+          }
+      );
         afterBalance =
           this.walletsService.extractBalance(walletTx) ?? beforeBalance;
       }
@@ -223,15 +225,17 @@ export class SessionsBetsRepository {
             ? Number(bet.winAmount)
             : Number(bet.betAmount);
 
-        await this.walletsService.recordGameEvent({
-          playerId: payload.player_id,
-          amount,
-          type: reversalType,
-          referenceId: transaction.id,
-          tenantId: this.tenantId,
-          gameId: payload.game_id,
-          roundId: payload.round_id,
-        });
+        await this.walletsService.transactionSimulate(
+          this.tenantId,
+          {
+            playerId: payload.player_id,
+            amount,
+            type: reversalType,
+            referenceId: transaction.id,
+            gameId: payload.game_id,
+            roundId: payload.round_id,
+          }
+        );
       }
 
       return updatedBet;

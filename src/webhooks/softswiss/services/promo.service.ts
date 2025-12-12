@@ -54,13 +54,15 @@ export class PromoService {
         },
       });
 
-    const walletTx = await this.walletsService.recordGameEvent({
-      playerId: data.player_id,
-      amount: Number(data.amount),
-      type: 'BET',
-      referenceId: data.id,
-      tenantId: this.tenantId,
-    });
+    const walletTx = await this.walletsService.transactionSimulate(
+      this.tenantId,
+      {
+        playerId: data.player_id,
+        amount: Number(data.amount),
+        type: 'BET',
+        referenceId: data.id,
+      }
+  );
     const afterBalance =
       this.walletsService.extractBalance(walletTx) ?? beforeBalance;
 
@@ -86,12 +88,12 @@ export class PromoService {
       data.currency,
     );
 
-    const walletTx = await this.walletsService.recordGameEvent({
+    const walletTx = await this.walletsService.transactionSimulate(
+      this.tenantId,{
       playerId: data.player_id,
       amount: Number(data.amount),
       type: 'WIN',
       referenceId: data.id,
-      tenantId: this.tenantId,
     });
     const afterBalance =
       this.walletsService.extractBalance(walletTx) ?? beforeBalance;
@@ -150,13 +152,14 @@ export class PromoService {
         },
       });
 
-    const walletTx = await this.walletsService.recordGameEvent({
+    const walletTx = await this.walletsService.transactionSimulate(
+      this.tenantId,
+      {
       playerId: data.player_id,
       amount: Number(transaction.amount),
       type: 'BET_REVERSAL',
       referenceId: data.id,
-      tenantId: this.tenantId,
-    });
+      });
     const balance =
       this.walletsService.extractBalance(walletTx) ??
       (await this.getWalletBalance(data.player_id, data.currency));

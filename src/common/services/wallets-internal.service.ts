@@ -41,19 +41,24 @@ export class WalletsInternalService extends HttpService {
     return data;
   }
 
-  async recordGameEvent(payload: {
-    playerId: string;
-    amount: number;
-    type: WalletTransactionType;
-    referenceId: string;
-    tenantId: string;
-    gameId?: string;
-    roundId?: string;
-  }) {
+  async transactionSimulate(
+    tenantId: string,
+    payload: {
+      playerId: string;
+      amount: number;
+      type: WalletTransactionType;
+      referenceId: string;
+      gameId?: string;
+      roundId?: string;
+    }
+) {
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
-      '/transactions/internal/record-game-event',
+      'wallets/transactions/simulate',
       payload,
-      { headers: this.getInternalHeaders() },
+      { headers: {
+        ...this.getInternalHeaders(),
+        'x-tenant-id': tenantId,
+      }},
     );
     return data;
   }

@@ -22,7 +22,7 @@ export class SessionsBetsRepository {
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) {}
+  ) { }
 
   private get tenantId() {
     return this.env.tenant.DEFAULT_ID;
@@ -98,6 +98,19 @@ export class SessionsBetsRepository {
       const amount = Number(transaction.amount);
       let afterBalance: number = beforeBalance;
 
+      console.log({
+        tenant: this.tenantId,
+        body: {
+          playerId: payload.player_id,
+          amount,
+          type,
+          referenceId: transaction.id,
+          gameId: payload.game_id,
+          roundId: payload.round_id,
+        }
+
+      })
+
       if (type === 'WIN' || type === 'BET') {
         const walletTx = await this.walletsService.transactionSimulate(
           this.tenantId,
@@ -109,7 +122,7 @@ export class SessionsBetsRepository {
             gameId: payload.game_id,
             roundId: payload.round_id,
           }
-      );
+        );
         afterBalance =
           this.walletsService.extractBalance(walletTx.wallet) ?? beforeBalance;
       }

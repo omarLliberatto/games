@@ -40,7 +40,7 @@ export class SessionsBetsController {
     return this.sessionsBetsService.getPlayerBalance(
       body.player_id,
       body.currency,
-    );
+   );
   }
 
   @Post('v2/a8r_casino.Round/BetWin')

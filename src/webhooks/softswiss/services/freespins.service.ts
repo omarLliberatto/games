@@ -54,7 +54,7 @@ export class FreespinsService {
         referenceId: data.issue_id,
       },
     );
-    const balance = this.walletsService.extractBalance(walletTx) ?? 0;
+    const balance = this.walletsService.extractBalance(walletTx.wallet) ?? 0;
     return { balance: balance.toString() }
   }
 

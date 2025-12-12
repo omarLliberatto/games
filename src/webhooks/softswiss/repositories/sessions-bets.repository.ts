@@ -111,7 +111,7 @@ export class SessionsBetsRepository {
           }
       );
         afterBalance =
-          this.walletsService.extractBalance(walletTx) ?? beforeBalance;
+          this.walletsService.extractBalance(walletTx.wallet) ?? beforeBalance;
       }
 
       const sessionBet = await tx.gameSessionTransaction.create({

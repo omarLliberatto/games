@@ -6,9 +6,7 @@ import axios from 'axios';
 import { config } from 'src/config';
 
 type WalletBalanceResponse = { balance?: number };
-type WalletTransactionResponse =
-  | WalletBalanceResponse
-  | { wallet?: { balance?: number } };
+type WalletTransactionResponse = { wallet: { balance: number } };
 
 export type WalletTransactionType =
   | 'BET'
@@ -67,13 +65,8 @@ export class WalletsInternalService extends HttpService {
   }
 
   extractBalance(
-    data: WalletBalanceResponse | WalletTransactionResponse | null | undefined,
+    data: WalletBalanceResponse,
   ) {
-    if (!data) return null;
-    if (typeof (data as WalletBalanceResponse).balance === 'number')
-      return (data as WalletBalanceResponse).balance as number;
-    if (typeof (data as any).wallet?.balance === 'number')
-      return (data as any).wallet.balance as number;
-    return null;
+    return data.balance
   }
 }

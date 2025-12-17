@@ -70,15 +70,10 @@ export class GamesRepository {
     const notConditions: Prisma.GameWhereInput[] = [];
 
     if (restrictedGameIds.length > 0) {
-      console.log('Applying game restrictions with notIn:', restrictedGameIds);
       notConditions.push({ id: { notIn: restrictedGameIds } });
     }
 
     if (restrictedProducerIds.length > 0) {
-      console.log(
-        'Applying producer restrictions with notIn:',
-        restrictedProducerIds,
-      );
       notConditions.push({ producerId: { notIn: restrictedProducerIds } });
     }
 
@@ -91,7 +86,6 @@ export class GamesRepository {
       } else {
         where.AND = notConditions;
       }
-      console.log('Final where clause:', JSON.stringify(where, null, 2));
     }
 
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
@@ -138,11 +132,6 @@ export class GamesRepository {
         }),
       );
 
-      console.log(
-        'Game restrictions response from core:',
-        JSON.stringify(response.data, null, 2),
-      );
-
       // La respuesta de core tiene estructura paginada: { data: [], total, page, limit }
       const restrictions = Array.isArray(response.data.data)
         ? response.data.data
@@ -155,7 +144,6 @@ export class GamesRepository {
         .filter((restriction) => restriction.is_active && restriction.game_id)
         .map((restriction) => restriction.game_id);
 
-      console.log('Restricted game IDs from core:', restrictedIds);
       return restrictedIds;
     } catch (error) {
       console.error(`Error calling core game-restrictions: ${error.message}`);
@@ -179,11 +167,6 @@ export class GamesRepository {
             'x-tenant-id': tenantId,
           },
         }),
-      );
-
-      console.log(
-        'Producer restrictions response from core:',
-        JSON.stringify(response.data, null, 2),
       );
 
       // La respuesta de core tiene estructura paginada: { data: [], total, page, limit }

@@ -39,6 +39,7 @@ export class GameRestrictionsService {
         ),
       );
 
+      console.log('Game access response:', response.data);
       return response.data;
     } catch (error) {
       this.logger.error(error.stack);

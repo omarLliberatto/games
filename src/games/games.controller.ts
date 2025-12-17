@@ -185,15 +185,21 @@ export class GamesController {
 
   // --- AÑADIDO: Endpoints CRUD para Juegos destacados de casino ---
   @Get('tenants/:tenantId/featured/games')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   getFeaturedGames(@Param('tenantId', new ParseUUIDPipe()) tenantId: string) {
     return this.gamesService.getFeaturedGames(tenantId);
   }
 
   @Get('tenants/featured/games/:featuredGameId')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   getFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+    @Req() request: Request,
   ) {
-    return this.gamesService.getFeaturedGame(featuredGameId);
+    const tenantId = request.user?.tenantId || request.user?.tenant_id;
+    return this.gamesService.getFeaturedGame(featuredGameId, tenantId);
   }
 
   @Post('tenants/featured/games')

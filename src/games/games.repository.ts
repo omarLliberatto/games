@@ -44,8 +44,8 @@ export class GamesRepository {
     if (typeof params.live === 'boolean') where.live = params.live;
 
     // Obtener restricciones del microservicio core si tenemos tenantId
-    let restrictedGameIds: Set<string> = new Set();
-    let restrictedProducerIds: Set<string> = new Set();
+    let restrictedGameIds: string[] = [];
+    let restrictedProducerIds: string[] = [];
 
     if (tenantId) {
       try {
@@ -54,27 +54,43 @@ export class GamesRepository {
           this.getProducerRestrictionsFromCore(tenantId),
         ]);
 
-        restrictedGameIds = new Set(gameRestrictions);
-        restrictedProducerIds = new Set(producerRestrictions);
+        restrictedGameIds = gameRestrictions;
+        restrictedProducerIds = producerRestrictions;
+
+        console.log('Restricted game IDs:', restrictedGameIds);
+        console.log('Restricted producer IDs:', restrictedProducerIds);
       } catch (error) {
         console.error('Error fetching restrictions from core:', error.message);
         // Continuar sin restricciones si falla la llamada
       }
     }
 
-    // Aplicar restricciones al where
-    if (restrictedGameIds.size > 0) {
-      where.NOT = { id: { in: Array.from(restrictedGameIds) } };
+    // Aplicar restricciones al where usando AND para combinar correctamente
+    const notConditions: Prisma.GameWhereInput[] = [];
+
+    if (restrictedGameIds.length > 0) {
+      console.log('Applying game restrictions with notIn:', restrictedGameIds);
+      notConditions.push({ id: { notIn: restrictedGameIds } });
     }
 
-    if (restrictedProducerIds.size > 0) {
-      if (where.NOT) {
-        where.AND = [
-          { NOT: { producerId: { in: Array.from(restrictedProducerIds) } } },
-        ];
+    if (restrictedProducerIds.length > 0) {
+      console.log(
+        'Applying producer restrictions with notIn:',
+        restrictedProducerIds,
+      );
+      notConditions.push({ producerId: { notIn: restrictedProducerIds } });
+    }
+
+    // Solo agregar AND si hay restricciones
+    if (notConditions.length > 0) {
+      if (where.AND) {
+        where.AND = Array.isArray(where.AND)
+          ? [...where.AND, ...notConditions]
+          : [where.AND, ...notConditions];
       } else {
-        where.NOT = { producerId: { in: Array.from(restrictedProducerIds) } };
+        where.AND = notConditions;
       }
+      console.log('Final where clause:', JSON.stringify(where, null, 2));
     }
 
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
@@ -126,13 +142,20 @@ export class GamesRepository {
         JSON.stringify(response.data, null, 2),
       );
 
-      // Manejar si response.data no es un array
-      const restrictions = Array.isArray(response.data) ? response.data : [];
+      // La respuesta de core tiene estructura paginada: { data: [], total, page, limit }
+      const restrictions = Array.isArray(response.data.data)
+        ? response.data.data
+        : Array.isArray(response.data)
+          ? response.data
+          : [];
 
       // Filtrar solo los juegos que están activamente restringidos
-      return restrictions
+      const restrictedIds = restrictions
         .filter((restriction) => restriction.is_active && restriction.game_id)
         .map((restriction) => restriction.game_id);
+
+      console.log('Restricted game IDs from core:', restrictedIds);
+      return restrictedIds;
     } catch (error) {
       console.error(`Error calling core game-restrictions: ${error.message}`);
       return [];
@@ -162,15 +185,22 @@ export class GamesRepository {
         JSON.stringify(response.data, null, 2),
       );
 
-      // Manejar si response.data no es un array
-      const restrictions = Array.isArray(response.data) ? response.data : [];
+      // La respuesta de core tiene estructura paginada: { data: [], total, page, limit }
+      const restrictions = Array.isArray(response.data.data)
+        ? response.data.data
+        : Array.isArray(response.data)
+          ? response.data
+          : [];
 
       // Filtrar solo los productores que están activamente restringidos
-      return restrictions
+      const restrictedIds = restrictions
         .filter(
           (restriction) => restriction.is_active && restriction.provider_id,
         )
         .map((restriction) => restriction.provider_id);
+
+      console.log('Restricted producer IDs from core:', restrictedIds);
+      return restrictedIds;
     } catch (error) {
       console.error(
         `Error calling core producer-restrictions: ${error.message}`,
@@ -412,14 +442,50 @@ export class GamesRepository {
   }
 
   // --- Tenant Featured Games ---
-  getFeaturedGames(tenantId: string) {
-    return this.prisma.featuredGame.findMany({
+  async getFeaturedGames(tenantId: string) {
+    // Obtener restricciones del microservicio core
+    let restrictedGameIds: string[] = [];
+    let restrictedProducerIds: string[] = [];
+
+    try {
+      const [gameRestrictions, producerRestrictions] = await Promise.all([
+        this.getGameRestrictionsFromCore(tenantId),
+        this.getProducerRestrictionsFromCore(tenantId),
+      ]);
+
+      restrictedGameIds = gameRestrictions;
+      restrictedProducerIds = producerRestrictions;
+    } catch (error) {
+      console.error(
+        'Error fetching restrictions for featured games:',
+        error.message,
+      );
+    }
+
+    // Construir where con restricciones
+    const gameWhere: Prisma.GameWhereInput = { active: true };
+    const notConditions: Prisma.GameWhereInput[] = [];
+
+    if (restrictedGameIds.length > 0) {
+      notConditions.push({ id: { notIn: restrictedGameIds } });
+    }
+
+    if (restrictedProducerIds.length > 0) {
+      notConditions.push({ producerId: { notIn: restrictedProducerIds } });
+    }
+
+    if (notConditions.length > 0) {
+      gameWhere.AND = notConditions;
+    }
+
+    const featuredGames = await this.prisma.featuredGame.findMany({
       where: { tenantId },
       include: {
         game: {
           select: {
             id: true,
             title: true,
+            producerId: true,
             producer: {
               select: {
                 name: true,
@@ -432,16 +498,34 @@ export class GamesRepository {
         createdAt: 'desc',
       },
     });
+
+    // Filtrar manualmente los juegos restringidos
+    return featuredGames.filter((fg) => {
+      if (!fg.game) return false;
+
+      // Verificar si el juego está restringido
+      if (restrictedGameIds.includes(fg.game.id)) return false;
+
+      // Verificar si el productor está restringido
+      if (
+        fg.game.producerId &&
+        restrictedProducerIds.includes(fg.game.producerId)
+      )
+        return false;
+
+      return true;
+    });
   }
 
-  getFeaturedGame(featuredGameId: string) {
-    return this.prisma.featuredGame.findUnique({
+  async getFeaturedGame(featuredGameId: string, tenantId?: string) {
+    const featuredGame = await this.prisma.featuredGame.findUnique({
       where: { id: featuredGameId },
       include: {
         game: {
           select: {
             id: true,
             title: true,
+            producerId: true,
             producer: {
               select: {
                 name: true,
@@ -451,6 +535,38 @@ export class GamesRepository {
         },
       },
     });
+
+    if (!featuredGame || !featuredGame.game) return null;
+
+    // Si tenemos tenantId, verificar restricciones
+    if (tenantId) {
+      try {
+        const [gameRestrictions, producerRestrictions] = await Promise.all([
+          this.getGameRestrictionsFromCore(tenantId),
+          this.getProducerRestrictionsFromCore(tenantId),
+        ]);
+
+        // Verificar si el juego está restringido
+        if (gameRestrictions.includes(featuredGame.game.id)) {
+          return null;
+        }
+
+        // Verificar si el productor está restringido
+        if (
+          featuredGame.game.producerId &&
+          producerRestrictions.includes(featuredGame.game.producerId)
+        ) {
+          return null;
+        }
+      } catch (error) {
+        console.error(
+          'Error checking restrictions for featured game:',
+          error.message,
+        );
+      }
+    }
+
+    return featuredGame;
   }
 
   addFeatureGame(dto: CreateFeaturedGameDto) {

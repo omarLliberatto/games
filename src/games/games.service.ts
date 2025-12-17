@@ -216,8 +216,8 @@ export class GamesService {
     return this.gamesRepository.getFeaturedGames(tenantId);
   }
 
-  getFeaturedGame(featuredGameId: string) {
-    return this.gamesRepository.getFeaturedGame(featuredGameId);
+  getFeaturedGame(featuredGameId: string, tenantId?: string) {
+    return this.gamesRepository.getFeaturedGame(featuredGameId, tenantId);
   }
 
   addFeaturedGame(dto: CreateFeaturedGameDto) {

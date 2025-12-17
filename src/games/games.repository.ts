@@ -448,6 +448,73 @@ export class GamesRepository {
     });
   }
 
+  /**
+   * Verifica si un jugador tiene acceso a un juego específico
+   * @param playerId ID del jugador
+   * @param gameId ID del juego
+   * @param tenantId ID del tenant
+   * @returns true si tiene acceso, false si está restringido
+   */
+  async checkAccessInGames(
+    playerId: string,
+    gameId: string,
+    tenantId: string,
+  ): Promise<{ hasAccess: boolean; reason?: string }> {
+    // Verificar si existe una restricción activa para este jugador y juego
+    const restriction = await this.prisma.playerGameRestriction.findFirst({
+      where: {
+        playerId,
+        gameId,
+        tenantId,
+        isActive: true,
+      },
+      select: {
+        id: true,
+        reason: true,
+      },
+    });
+
+    if (restriction) {
+      return {
+        hasAccess: false,
+        reason: restriction.reason || 'Game is restricted for this player',
+      };
+    }
+
+    // Verificar si el productor del juego está restringido para este jugador
+    const game = await this.prisma.game.findUnique({
+      where: { id: gameId },
+      select: { producerId: true },
+    });
+
+    if (game?.producerId) {
+      const producerRestriction =
+        await this.prisma.playerProducerRestriction.findFirst({
+          where: {
+            playerId,
+            producerId: game.producerId,
+            tenantId,
+            isActive: true,
+          },
+          select: {
+            id: true,
+            reason: true,
+          },
+        });
+
+      if (producerRestriction) {
+        return {
+          hasAccess: false,
+          reason:
+            producerRestriction.reason ||
+            'Game producer is restricted for this player',
+        };
+      }
+    }
+
+    return { hasAccess: true };
+  }
+
   // Producer Restrictions
   getPlayerProducerRestrictions(playerId: string, tenantId: string) {
     return this.prisma.playerProducerRestriction.findMany({

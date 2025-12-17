@@ -108,6 +108,19 @@ export class GamesService {
         `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
       );
     }
+
+    const checkAccessInGames = await this.checkAccessInGames(
+      player.id,
+      params.gameId,
+      tenantId,
+    );
+
+    if (!checkAccessInGames.hasAccess) {
+      throw new Error(
+        `Access denied to game: ${checkAccessInGames.reason || 'Game is restricted'}`,
+      );
+    }
+
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
       playerId: player.id,
@@ -186,6 +199,17 @@ export class GamesService {
 
   removePlayerGameRestriction(restrictionId: string) {
     return this.gamesRepository.removePlayerGameRestriction(restrictionId);
+  }
+
+  /**
+   * Verifica si un jugador tiene acceso a un juego
+   * @param playerId ID del jugador
+   * @param gameId ID del juego
+   * @param tenantId ID del tenant
+   * @returns Objeto con hasAccess y reason opcional
+   */
+  checkAccessInGames(playerId: string, gameId: string, tenantId: string) {
+    return this.gamesRepository.checkAccessInGames(playerId, gameId, tenantId);
   }
 
   // Producer Restrictions

@@ -1,13 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsUUID } from 'class-validator';
+import { IsNotEmpty, IsString, IsUUID } from 'class-validator';
 
 export class LaunchGameDto {
-  @IsUUID()
+  @IsString()
   @IsNotEmpty()
   @ApiProperty()
   gameId: string;
 
-  @IsUUID()
+  @IsString()
   @IsNotEmpty()
   @ApiProperty()
   playerId: string;

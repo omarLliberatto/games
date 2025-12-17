@@ -79,11 +79,14 @@ export class GamesController {
     return this.gamesService.findById(gameId);
   }
 
+  @UseGuards(JwtGuard)
   @Post('launch')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
+    const tenantId = request.user?.tenantId;
+    console.log('Tenant ID extracted:', tenantId);
 
     const authHeader = request.headers.authorization;
     const token = authHeader?.replace('Bearer ', '');
@@ -96,6 +99,7 @@ export class GamesController {
         playerId: body.playerId,
       },
       token,
+      tenantId,
     );
   }
 

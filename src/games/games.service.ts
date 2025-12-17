@@ -82,6 +82,7 @@ export class GamesService {
   async getRealLauncher(
     params: CreateSessionForUserParams,
     authToken?: string,
+    tenantId?: string,
   ) {
     const player = await this.playersService.getById(
       params.playerId,
@@ -89,24 +90,23 @@ export class GamesService {
       authToken,
     );
     // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
-    const tenantId = this.env.tenant.DEFAULT_ID; // Temporal hardcoded
 
     // Validar acceso al juego usando el servicio de core
-    // const accessCheck = await this.gameRestrictionsService.checkGameAccess(
-    //   tenantId,
-    //   {
-    //     gameId: params.gameId,
-    //     playerId: player.id,
-    //     deviceType: params.clientType,
-    //   },
-    //   authToken, // Pasar el token de autenticación
-    // );
-    //
-    // if (!accessCheck.allowed) {
-    //   throw new Error(
-    //     `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
-    //   );
-    // }
+    const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+      tenantId,
+      {
+        gameId: params.gameId,
+        playerId: player.id,
+        deviceType: params.clientType,
+      },
+      authToken, // Pasar el token de autenticación
+    );
+
+    if (!accessCheck.allowed) {
+      throw new Error(
+        `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
+      );
+    }
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
       playerId: player.id,

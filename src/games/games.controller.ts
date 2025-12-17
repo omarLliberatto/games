@@ -88,7 +88,6 @@ export class GamesController {
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
     const tenantId = request.user?.tenantId;
-    console.log('Tenant ID extracted:', tenantId);
 
     const authHeader = request.headers.authorization;
     const token = authHeader?.replace('Bearer ', '');
@@ -98,7 +97,7 @@ export class GamesController {
         clientType,
         playerIp: IP,
         gameId: body.gameId,
-        playerId: body.playerId,
+        playerId: request.user?.id,
       },
       token,
       tenantId,
@@ -110,14 +109,10 @@ export class GamesController {
   @ApiSecurity('bearer')
   getPlayerTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-		@Headers('x-tenant-id') tenantId: string,
+    @Headers('x-tenant-id') tenantId: string,
     @Query() filters: GetPlayerTransactionsDto,
   ) {
-    return this.gamesService.getPlayerTransactions(
-      playerId,
-      tenantId,
-      filters,
-    );
+    return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
   }
 
   // --- AÑADIDO: Endpoints CRUD para Restricciones de Jugador (Internos) ---

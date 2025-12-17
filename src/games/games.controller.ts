@@ -88,8 +88,6 @@ export class GamesController {
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
     const tenantId = request.user?.tenantId;
-    const playerId = request.user?.id;
-    this.logger.log('Launching game for player', { playerId });
 
     const authHeader = request.headers.authorization;
     const token = authHeader?.replace('Bearer ', '');
@@ -99,7 +97,7 @@ export class GamesController {
         clientType,
         playerIp: IP,
         gameId: body.gameId,
-        playerId: playerId,
+        playerId: body.playerId,
       },
       token,
       tenantId,

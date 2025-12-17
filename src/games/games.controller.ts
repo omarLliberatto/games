@@ -58,8 +58,9 @@ export class GamesController {
 
   @Get()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
-  findAll(@Query() params: PaginatedGamesDto) {
-    return this.gamesService.findAll(params);
+  findAll(@Query() params: PaginatedGamesDto, @Req() request: Request) {
+    const tenantId = request.user?.tenantId;
+    return this.gamesService.findAll(params, tenantId);
   }
 
   @Get('categories')

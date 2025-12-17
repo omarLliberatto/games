@@ -1,6 +1,8 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
+import { HttpService } from '@nestjs/axios';
+import { firstValueFrom } from 'rxjs';
 
 import { PrismaService } from '@db/prisma/prisma.service';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
@@ -22,10 +24,12 @@ export class GamesRepository {
     private prisma: PrismaService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
     private geolocation: GeolocationService,
+    private httpService: HttpService,
   ) {}
 
   async findAll(
     params: PaginatedGamesDto,
+    tenantId?: string,
   ): Promise<PaginateResult<GameListDto>> {
     const where: Prisma.GameWhereInput = { active: true };
 
@@ -38,6 +42,40 @@ export class GamesRepository {
     if (params.producer) where.producerId = params.producer;
     if (params.category) where.category = params.category;
     if (typeof params.live === 'boolean') where.live = params.live;
+
+    // Obtener restricciones del microservicio core si tenemos tenantId
+    let restrictedGameIds: Set<string> = new Set();
+    let restrictedProducerIds: Set<string> = new Set();
+
+    if (tenantId) {
+      try {
+        const [gameRestrictions, producerRestrictions] = await Promise.all([
+          this.getGameRestrictionsFromCore(tenantId),
+          this.getProducerRestrictionsFromCore(tenantId),
+        ]);
+
+        restrictedGameIds = new Set(gameRestrictions);
+        restrictedProducerIds = new Set(producerRestrictions);
+      } catch (error) {
+        console.error('Error fetching restrictions from core:', error.message);
+        // Continuar sin restricciones si falla la llamada
+      }
+    }
+
+    // Aplicar restricciones al where
+    if (restrictedGameIds.size > 0) {
+      where.NOT = { id: { in: Array.from(restrictedGameIds) } };
+    }
+
+    if (restrictedProducerIds.size > 0) {
+      if (where.NOT) {
+        where.AND = [
+          { NOT: { producerId: { in: Array.from(restrictedProducerIds) } } },
+        ];
+      } else {
+        where.NOT = { producerId: { in: Array.from(restrictedProducerIds) } };
+      }
+    }
 
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
       args: {
@@ -63,6 +101,67 @@ export class GamesRepository {
         cursor: params.cursor,
       },
     });
+  }
+
+  /**
+   * Obtiene las restricciones de juegos del microservicio core
+   * @param tenantId ID del tenant
+   * @returns Array de IDs de juegos restringidos
+   */
+  private async getGameRestrictionsFromCore(
+    tenantId: string,
+  ): Promise<string[]> {
+    try {
+      const url = `${this.env.core.SERVICE_URL}/game-restrictions`;
+      const response = await firstValueFrom(
+        this.httpService.get<{ gameId: string; isRestricted: boolean }[]>(url, {
+          headers: {
+            'x-tenant-id': tenantId,
+          },
+        }),
+      );
+
+      // Filtrar solo los juegos que están restringidos
+      return response.data
+        .filter((restriction) => restriction.isRestricted)
+        .map((restriction) => restriction.gameId);
+    } catch (error) {
+      console.error(`Error calling core game-restrictions: ${error.message}`);
+      return [];
+    }
+  }
+
+  /**
+   * Obtiene las restricciones de productores del microservicio core
+   * @param tenantId ID del tenant
+   * @returns Array de IDs de productores restringidos
+   */
+  private async getProducerRestrictionsFromCore(
+    tenantId: string,
+  ): Promise<string[]> {
+    try {
+      const url = `${this.env.core.SERVICE_URL}/producer-restrictions`;
+      const response = await firstValueFrom(
+        this.httpService.get<{ producerId: string; isRestricted: boolean }[]>(
+          url,
+          {
+            headers: {
+              'x-tenant-id': tenantId,
+            },
+          },
+        ),
+      );
+
+      // Filtrar solo los productores que están restringidos
+      return response.data
+        .filter((restriction) => restriction.isRestricted)
+        .map((restriction) => restriction.producerId);
+    } catch (error) {
+      console.error(
+        `Error calling core producer-restrictions: ${error.message}`,
+      );
+      return [];
+    }
   }
 
   async findById(id: string) {

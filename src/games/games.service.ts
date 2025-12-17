@@ -38,8 +38,8 @@ export class GamesService {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  findAll(params: PaginatedGamesDto) {
-    return this.gamesRepository.findAll(params);
+  findAll(params: PaginatedGamesDto, tenantId?: string) {
+    return this.gamesRepository.findAll(params, tenantId);
   }
 
   findById(gameId: string) {
@@ -83,7 +83,11 @@ export class GamesService {
     params: CreateSessionForUserParams,
     authToken?: string,
   ) {
-    const player = await this.playersService.getById(params.playerId,'USD', authToken);
+    const player = await this.playersService.getById(
+      params.playerId,
+      'USD',
+      authToken,
+    );
     // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
     const tenantId = this.env.tenant.DEFAULT_ID; // Temporal hardcoded
 
@@ -149,7 +153,7 @@ export class GamesService {
             error.response?.data?.message ??
             error.response?.data ??
             'Error launching real game';
-    
+
           throw new HttpException(message, status);
         }),
       ),

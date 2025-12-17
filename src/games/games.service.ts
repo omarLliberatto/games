@@ -196,12 +196,12 @@ export class GamesService {
     return this.gamesRepository.getProducers();
   }
 
-  getPlayerFavoriteGames(playerId: string) {
-    return this.gamesRepository.getPlayerFavoritegames(playerId);
+  getPlayerFavoriteGames(playerId: string, tenantId?: string) {
+    return this.gamesRepository.getPlayerFavoritegames(playerId, tenantId);
   }
 
-  getPlayerFavoriteGame(favoriteGameId: string) {
-    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId);
+  getPlayerFavoriteGame(favoriteGameId: string, tenantId?: string) {
+    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId, tenantId);
   }
 
   addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {

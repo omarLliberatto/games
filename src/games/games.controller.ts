@@ -158,17 +158,25 @@ export class GamesController {
 
   // --- AÑADIDO: Endpoints CRUD para Juegos favoritos de Jugador ---
   @Get('players/:playerId/favorite/games')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   getPlayerFavoriteGames(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Req() request: Request,
   ) {
-    return this.gamesService.getPlayerFavoriteGames(playerId);
+    const tenantId = request.user?.tenantId;
+    return this.gamesService.getPlayerFavoriteGames(playerId, tenantId);
   }
 
   @Get('players/favorite/games/:favoriteGameId')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   getPlayerFavoriteGame(
     @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
+    @Req() request: Request,
   ) {
-    return this.gamesService.getPlayerFavoriteGame(favoriteGameId);
+    const tenantId = request.user?.tenantId;
+    return this.gamesService.getPlayerFavoriteGame(favoriteGameId, tenantId);
   }
 
   @Post('players/favorite/games')

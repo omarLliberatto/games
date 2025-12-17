@@ -388,14 +388,15 @@ export class GamesRepository {
   }
 
   // --- Player Favorite Games ---
-  getPlayerFavoritegames(playerId: string) {
-    return this.prisma.playerFavoriteGames.findMany({
+  async getPlayerFavoritegames(playerId: string, tenantId?: string) {
+    const favoriteGames = await this.prisma.playerFavoriteGames.findMany({
       where: { playerId },
       include: {
         game: {
           select: {
             id: true,
             title: true,
+            producerId: true,
             producer: {
               select: {
                 name: true,
@@ -408,16 +409,53 @@ export class GamesRepository {
         createdAt: 'desc',
       },
     });
+
+    // Si no hay tenantId, retornar todos
+    if (!tenantId) {
+      return favoriteGames;
+    }
+
+    // Obtener restricciones y filtrar
+    try {
+      const [gameRestrictions, producerRestrictions] = await Promise.all([
+        this.getGameRestrictionsFromCore(tenantId),
+        this.getProducerRestrictionsFromCore(tenantId),
+      ]);
+
+      return favoriteGames.filter((fg) => {
+        if (!fg.game) return false;
+
+        // Verificar si el juego está restringido
+        if (gameRestrictions.includes(fg.game.id)) return false;
+
+        // Verificar si el productor está restringido
+        if (
+          fg.game.producerId &&
+          producerRestrictions.includes(fg.game.producerId)
+        ) {
+          return false;
+        }
+
+        return true;
+      });
+    } catch (error) {
+      console.error(
+        'Error fetching restrictions for favorite games:',
+        error.message,
+      );
+      return favoriteGames;
+    }
   }
 
-  getPlayerFavoritegame(favoriteGameId: string) {
-    return this.prisma.playerFavoriteGames.findUnique({
+  async getPlayerFavoritegame(favoriteGameId: string, tenantId?: string) {
+    const favoriteGame = await this.prisma.playerFavoriteGames.findUnique({
       where: { id: favoriteGameId },
       include: {
         game: {
           select: {
             id: true,
             title: true,
+            producerId: true,
             producer: {
               select: {
                 name: true,
@@ -427,6 +465,42 @@ export class GamesRepository {
         },
       },
     });
+
+    if (!favoriteGame || !favoriteGame.game) return null;
+
+    // Si no hay tenantId, retornar el juego
+    if (!tenantId) {
+      return favoriteGame;
+    }
+
+    // Verificar restricciones
+    try {
+      const [gameRestrictions, producerRestrictions] = await Promise.all([
+        this.getGameRestrictionsFromCore(tenantId),
+        this.getProducerRestrictionsFromCore(tenantId),
+      ]);
+
+      // Verificar si el juego está restringido
+      if (gameRestrictions.includes(favoriteGame.game.id)) {
+        return null;
+      }
+
+      // Verificar si el productor está restringido
+      if (
+        favoriteGame.game.producerId &&
+        producerRestrictions.includes(favoriteGame.game.producerId)
+      ) {
+        return null;
+      }
+
+      return favoriteGame;
+    } catch (error) {
+      console.error(
+        'Error checking restrictions for favorite game:',
+        error.message,
+      );
+      return favoriteGame;
+    }
   }
 
   addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {

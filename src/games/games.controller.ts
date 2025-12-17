@@ -8,6 +8,7 @@ import {
   UseGuards,
   Logger,
   Param,
+  Headers,
   Delete,
   ParseUUIDPipe,
   HttpCode,
@@ -33,6 +34,7 @@ import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restri
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
+import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -100,6 +102,21 @@ export class GamesController {
       },
       token,
       tenantId,
+    );
+  }
+
+  @Get('players/:playerId/transactions')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
+  getPlayerTransactions(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+		@Headers('x-tenant-id') tenantId: string,
+    @Query() filters: GetPlayerTransactionsDto,
+  ) {
+    return this.gamesService.getPlayerTransactions(
+      playerId,
+      tenantId,
+      filters,
     );
   }
 

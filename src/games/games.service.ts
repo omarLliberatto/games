@@ -15,6 +15,7 @@ import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restri
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
+import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -157,6 +158,18 @@ export class GamesService {
           throw new HttpException(message, status);
         }),
       ),
+    );
+  }
+
+  getPlayerTransactions(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerTransactionsDto,
+  ) {
+    return this.gamesRepository.getPlayerTransactions(
+      playerId,
+      tenantId,
+      filters,
     );
   }
 

@@ -10,13 +10,14 @@ import { paginate } from '@common/utils/pagination';
 import { GameListDto } from './dtos/game.response';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
-import { Prisma } from '@prisma/client';
+import { Prisma, SessionTransactionType } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 import { GeolocationService } from 'src/geolocation/geolocation.service';
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
+import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 
 @Injectable()
 export class GamesRepository {
@@ -290,6 +291,123 @@ export class GamesRepository {
         game: true,
       },
     });
+  }
+
+  async getPlayerTransactions(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerTransactionsDto,
+  ) {
+    const {
+      page = 1,
+      limit = 10,
+      currency,
+      dateFrom,
+      dateTo,
+      types,
+      gameId,
+    } = filters;
+
+    const sessionWhere: Prisma.PlayerGameSessionWhereInput = {
+      playerId,
+      tenantId,
+    };
+
+    if (gameId) {
+      sessionWhere.gameId = gameId;
+    }
+
+    const where: Prisma.GameSessionTransactionWhereInput = {
+      session: sessionWhere,
+    };
+
+    if (currency) {
+      where.currency = currency;
+    }
+
+    if (types && types.length > 0) {
+      where.type = { in: types };
+    }
+
+    if (dateFrom || dateTo) {
+      where.createdAt = {
+        ...(dateFrom ? { gte: dateFrom } : {}),
+        ...(dateTo ? { lte: dateTo } : {}),
+      };
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [transactions, total] = await this.prisma.$transaction([
+      this.prisma.gameSessionTransaction.findMany({
+        where,
+        include: {
+          session: {
+            select: {
+              id: true,
+              gameId: true,
+              playerId: true,
+              game: {
+                select: {
+                  id: true,
+                  title: true,
+                  category: true,
+                  producer: {
+                    select: {
+                      name: true,
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: {
+          createdAt: 'desc',
+        },
+        skip,
+        take: limit,
+      }),
+      this.prisma.gameSessionTransaction.count({ where }),
+    ]);
+
+    const data = transactions.map((transaction) => ({
+      id: transaction.id,
+      roundId: transaction.roundId,
+      externalId: transaction.externalId,
+      type: transaction.type,
+      status: transaction.status,
+      currency: transaction.currency,
+      betAmount: transaction.betAmount,
+      winAmount: transaction.winAmount,
+      balanceBefore: transaction.balanceBefore,
+      balanceAfter: transaction.balanceAfter,
+      betAmountCash: transaction.betAmountCash,
+      betAmountPromo: transaction.betAmountPromo,
+      winAmountCash: transaction.winAmountCash,
+      winAmountPromo: transaction.winAmountPromo,
+      isJackpot: transaction.isJackpot,
+      jackpotAmount: transaction.jackpotAmount,
+      sessionId: transaction.sessionId,
+      playerId: transaction.session?.playerId,
+      game: transaction.session?.game
+        ? {
+            id: transaction.session.game.id,
+            title: transaction.session.game.title,
+            category: transaction.session.game.category,
+            producerName: transaction.session.game.producer?.name,
+          }
+        : null,
+      createdAt: transaction.createdAt,
+      updatedAt: transaction.updatedAt,
+    }));
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+    };
   }
 
   async searchInternal(term: string) {

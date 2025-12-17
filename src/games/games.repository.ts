@@ -114,17 +114,25 @@ export class GamesRepository {
     try {
       const url = `${this.env.core.SERVICE_URL}/game-restrictions`;
       const response = await firstValueFrom(
-        this.httpService.get<{ gameId: string; isRestricted: boolean }[]>(url, {
+        this.httpService.get<any>(url, {
           headers: {
             'x-tenant-id': tenantId,
           },
         }),
       );
 
-      // Filtrar solo los juegos que están restringidos
-      return response.data
-        .filter((restriction) => restriction.isRestricted)
-        .map((restriction) => restriction.gameId);
+      console.log(
+        'Game restrictions response from core:',
+        JSON.stringify(response.data, null, 2),
+      );
+
+      // Manejar si response.data no es un array
+      const restrictions = Array.isArray(response.data) ? response.data : [];
+
+      // Filtrar solo los juegos que están activamente restringidos
+      return restrictions
+        .filter((restriction) => restriction.is_active && restriction.game_id)
+        .map((restriction) => restriction.game_id);
     } catch (error) {
       console.error(`Error calling core game-restrictions: ${error.message}`);
       return [];
@@ -142,20 +150,27 @@ export class GamesRepository {
     try {
       const url = `${this.env.core.SERVICE_URL}/producer-restrictions`;
       const response = await firstValueFrom(
-        this.httpService.get<{ producerId: string; isRestricted: boolean }[]>(
-          url,
-          {
-            headers: {
-              'x-tenant-id': tenantId,
-            },
+        this.httpService.get<any>(url, {
+          headers: {
+            'x-tenant-id': tenantId,
           },
-        ),
+        }),
       );
 
-      // Filtrar solo los productores que están restringidos
-      return response.data
-        .filter((restriction) => restriction.isRestricted)
-        .map((restriction) => restriction.producerId);
+      console.log(
+        'Producer restrictions response from core:',
+        JSON.stringify(response.data, null, 2),
+      );
+
+      // Manejar si response.data no es un array
+      const restrictions = Array.isArray(response.data) ? response.data : [];
+
+      // Filtrar solo los productores que están activamente restringidos
+      return restrictions
+        .filter(
+          (restriction) => restriction.is_active && restriction.provider_id,
+        )
+        .map((restriction) => restriction.provider_id);
     } catch (error) {
       console.error(
         `Error calling core producer-restrictions: ${error.message}`,

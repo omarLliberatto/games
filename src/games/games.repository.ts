@@ -18,6 +18,7 @@ import { GeolocationService } from 'src/geolocation/geolocation.service';
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
+import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 
 @Injectable()
 export class GamesRepository {
@@ -383,6 +384,115 @@ export class GamesRepository {
         : null,
       createdAt: transaction.createdAt,
       updatedAt: transaction.updatedAt,
+    }));
+
+    return {
+      data,
+      total,
+      page,
+      limit,
+    };
+  }
+
+  async getPlayerPromoTransactions(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerPromoTransactionsDto,
+  ) {
+    const {
+      page = 1,
+      limit = 10,
+      currency,
+      dateFrom,
+      dateTo,
+      types,
+      gameId,
+    } = filters;
+
+    const where: Prisma.PromoTransactionWhereInput = {
+      tenantId,
+      playerId,
+    };
+
+    if (gameId) {
+      where.gameId = gameId;
+    }
+
+    if (currency) {
+      where.currency = currency;
+    }
+
+    if (types && types.length > 0) {
+      where.type = { in: types };
+    }
+
+    if (dateFrom || dateTo) {
+      where.processedAt = {
+        ...(dateFrom ? { gte: dateFrom } : {}),
+        ...(dateTo ? { lte: dateTo } : {}),
+      };
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [transactions, total] = await this.prisma.$transaction([
+      this.prisma.promoTransaction.findMany({
+        where,
+        include: {
+          provider: {
+            select: {
+              id: true,
+              name: true,
+              code: true,
+            },
+          },
+          game: {
+            select: {
+              id: true,
+              title: true,
+              category: true,
+              producer: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+          },
+        },
+        orderBy: {
+          processedAt: 'desc',
+        },
+        skip,
+        take: limit,
+      }),
+      this.prisma.promoTransaction.count({ where }),
+    ]);
+
+    const data = transactions.map((transaction) => ({
+      id: transaction.id,
+      externalId: transaction.externalId,
+      rollbackId: transaction.rollbackId,
+      type: transaction.type,
+      status: transaction.status,
+      currency: transaction.currency,
+      amount: transaction.amount,
+      prizeDetails: transaction.prizeDetails,
+      eventId: transaction.eventId,
+      eventType: transaction.eventType,
+      balanceBefore: transaction.balanceBefore,
+      balanceAfter: transaction.balanceAfter,
+      processedAt: transaction.processedAt,
+      updatedAt: transaction.updatedAt,
+      details: transaction.details,
+      provider: transaction.provider,
+      game: transaction.game
+        ? {
+            id: transaction.game.id,
+            title: transaction.game.title,
+            category: transaction.game.category,
+            producerName: transaction.game.producer?.name,
+          }
+        : null,
     }));
 
     return {

@@ -35,6 +35,7 @@ import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-produce
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
+import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -113,6 +114,21 @@ export class GamesController {
     @Query() filters: GetPlayerTransactionsDto,
   ) {
     return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
+  }
+
+  @Get('players/:playerId/promo-transactions')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
+  getPlayerPromoTransactions(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Headers('x-tenant-id') tenantId: string,
+    @Query() filters: GetPlayerPromoTransactionsDto,
+  ) {
+    return this.gamesService.getPlayerPromoTransactions(
+      playerId,
+      tenantId,
+      filters,
+    );
   }
 
   // --- AÑADIDO: Endpoints CRUD para Restricciones de Jugador (Internos) ---

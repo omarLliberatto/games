@@ -16,6 +16,7 @@ import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-produce
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
+import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -185,6 +186,18 @@ export class GamesService {
       filters,
     );
   }
+
+  getPlayerPromoTransactions(
+      playerId: string,
+      tenantId: string,
+      filters: GetPlayerPromoTransactionsDto,
+  ) {
+    return this.gamesRepository.getPlayerPromoTransactions(
+      playerId,
+      tenantId,
+      filters,
+    );
+  } 
 
   // --- MÉTODOS AÑADIDOS PARA RESTRICCIONES DE JUGADOR ---
 

@@ -60,8 +60,6 @@ export class GamesController {
   }
 
   @Get()
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
   findAll(@Query() params: PaginatedGamesDto, @Req() request: Request) {
     const tenantId = request.user?.tenantId;

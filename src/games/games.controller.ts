@@ -1,19 +1,19 @@
 import {
-  Body,
-  Controller,
-  Get,
-  Post,
-  Query,
-  Req,
-  UseGuards,
-  Logger,
-  Param,
-  Headers,
-  Delete,
-  ParseUUIDPipe,
-  HttpCode,
-  HttpStatus,
-  ValidationPipe,
+    Body,
+    Controller,
+    Get,
+    Post,
+    Query,
+    Req,
+    UseGuards,
+    Logger,
+    Param,
+    Headers,
+    Delete,
+    ParseUUIDPipe,
+    HttpCode,
+    HttpStatus,
+    ValidationPipe,
 } from '@nestjs/common';
 import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -42,215 +42,234 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 @Controller('games')
 @ApiTags('Games')
 export class GamesController {
-  private readonly logger = new Logger(GamesController.name);
-  constructor(private gamesService: GamesService) {}
+    private readonly logger = new Logger(GamesController.name);
+    constructor(private gamesService: GamesService) { }
 
-  @Get('internal/search')
-  @ApiResponse({ status: 200 })
-  internalSearch(@Query('term') term: string) {
-    this.logger.log(`[Internal Search] Buscando juegos con término: ${term}`);
-    return this.gamesService.searchInternal(term);
-  }
+    @Get('internal/search')
+    @ApiResponse({ status: 200 })
+    internalSearch(@Query('term') term: string) {
+        this.logger.log(`[Internal Search] Buscando juegos con término: ${term}`);
+        return this.gamesService.searchInternal(term);
+    }
 
-  @Get('internal/producers')
-  @ApiResponse({ status: 200 })
-  internalGetProducers() {
-    this.logger.log(`[Internal Search] Buscando lista de productores`);
-    return this.gamesService.getProducers();
-  }
+    @Get('internal/producers')
+    @ApiResponse({ status: 200 })
+    internalGetProducers() {
+        this.logger.log(`[Internal Search] Buscando lista de productores`);
+        return this.gamesService.getProducers();
+    }
 
-  @Get()
-  @ApiResponse({ status: 200, type: PaginatedGamesResponse })
-  findAll(@Query() params: PaginatedGamesDto, @Req() request: Request) {
-    const tenantId = request.user?.tenantId;
-    console.log('Tenant ID extracted:', tenantId);
-    return this.gamesService.findAll(params, tenantId);
-  }
+    @Get()
+    @ApiResponse({ status: 200, type: PaginatedGamesResponse })
+    findAll(@Query() params: PaginatedGamesDto, @Req() request: Request) {
+        const tenantId = request.user?.tenantId;
+        console.log('Tenant ID extracted:', tenantId);
+        return this.gamesService.findAll(params, tenantId);
+    }
 
-  @Get('categories')
-  @ApiResponse({ status: 200, type: [CategoriesListResponse] })
-  getCategories(@Query() params: GetCategoriesListDto) {
-    return this.gamesService.getCategories(params);
-  }
+    @Get('categories')
+    @ApiResponse({ status: 200, type: [CategoriesListResponse] })
+    getCategories(@Query() params: GetCategoriesListDto) {
+        return this.gamesService.getCategories(params);
+    }
 
-  @Get(':gameId')
-  @ApiResponse({ status: 200, type: GameListDto })
-  @ApiResponse({ status: 404, description: 'Game not found' })
-  getGameById(@Param('gameId', new ParseUUIDPipe()) gameId: string) {
-    return this.gamesService.findById(gameId);
-  }
+    // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
+    @Get('featured')
+    @ApiResponse({ status: 200 })
+    getFeatured(@Headers('x-tenant-id') tenantId: string) {
+        // Llama al método del repositorio que ya tienes
+        return this.gamesService.getFeaturedGames(tenantId);
+    }
+    // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
 
-  @UseGuards(JwtGuard)
-  @Post('launch')
-  @ApiResponse({ status: 200, type: LaunchGameResponseDto })
-  launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
-    const IP = request.ip;
-    const clientType = getClientDeviceType(request);
-    const tenantId = request.user?.tenantId;
+    @Get(':gameId')
+    @ApiResponse({ status: 200, type: GameListDto })
+    @ApiResponse({ status: 404, description: 'Game not found' })
+    getGameById(@Param('gameId', new ParseUUIDPipe()) gameId: string) {
+        return this.gamesService.findById(gameId);
+    }
 
-    const authHeader = request.headers.authorization;
-    const token = authHeader?.replace('Bearer ', '');
+    @UseGuards(JwtGuard)
+    @Post('launch')
+    @ApiResponse({ status: 200, type: LaunchGameResponseDto })
+    launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
+        const IP = request.ip;
+        const clientType = getClientDeviceType(request);
+        const tenantId = request.user?.tenantId;
 
-    return this.gamesService.getRealLauncher(
-      {
-        clientType,
-        playerIp: IP,
-        gameId: body.gameId,
-        playerId: body.playerId,
-      },
-      token,
-      tenantId,
-    );
-  }
+        const authHeader = request.headers.authorization;
+        const token = authHeader?.replace('Bearer ', '');
 
-  @Get('players/:playerId/transactions')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
-  getPlayerTransactions(
-    @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
-    @Query() filters: GetPlayerTransactionsDto,
-  ) {
-    return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
-  }
+        return this.gamesService.getRealLauncher(
+            {
+                clientType,
+                playerIp: IP,
+                gameId: body.gameId,
+                playerId: body.playerId,
+            },
+            token,
+            tenantId,
+        );
+    }
 
-  @Get('players/:playerId/promo-transactions')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
-  getPlayerPromoTransactions(
-    @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
-    @Query() filters: GetPlayerPromoTransactionsDto,
-  ) {
-    return this.gamesService.getPlayerPromoTransactions(
-      playerId,
-      tenantId,
-      filters,
-    );
-  }
+    @Get('players/:playerId/transactions')
+    @UseGuards(JwtGuard)
+    @ApiSecurity('bearer')
+    getPlayerTransactions(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Headers('x-tenant-id') tenantId: string,
+        @Query() filters: GetPlayerTransactionsDto,
+    ) {
+        return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
+    }
 
-  // --- AÑADIDO: Endpoints CRUD para Restricciones de Jugador (Internos) ---
+    @Get('players/:playerId/promo-transactions')
+    @UseGuards(JwtGuard)
+    @ApiSecurity('bearer')
+    getPlayerPromoTransactions(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Headers('x-tenant-id') tenantId: string,
+        @Query() filters: GetPlayerPromoTransactionsDto,
+    ) {
+        return this.gamesService.getPlayerPromoTransactions(
+            playerId,
+            tenantId,
+            filters,
+        );
+    }
 
-  @Get('internal/players/:playerId/restrictions/games')
-  getPlayerGameRestrictions(
-    @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
-  ) {
-    return this.gamesService.getPlayerGameRestrictions(playerId, tenantId);
-  }
+    // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---
 
-  @Post('internal/players/restrictions/games')
-  @HttpCode(HttpStatus.CREATED)
-  addPlayerGameRestriction(
-    @Body(new ValidationPipe()) dto: CreatePlayerGameRestrictionDto,
-  ) {
-    this.logger.log(
-      `[addPlayerGameRestriction] Recibido DTO: ${JSON.stringify(dto)}`,
-    );
-    return this.gamesService.addPlayerGameRestriction(dto);
-  }
+    @Get('internal/players/:playerId/restrictions/games')
+    getPlayerGameRestrictions(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
+    ) {
+        return this.gamesService.getPlayerGameRestrictions(playerId, tenantId);
+    }
 
-  @Delete('internal/players/restrictions/games/:restrictionId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  removePlayerGameRestriction(
-    @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
-  ) {
-    return this.gamesService.removePlayerGameRestriction(restrictionId);
-  }
+    @Post('internal/players/restrictions/games')
+    @HttpCode(HttpStatus.CREATED)
+    addPlayerGameRestriction(
+        @Body(new ValidationPipe()) dto: CreatePlayerGameRestrictionDto,
+    ) {
+        this.logger.log(
+            `[addPlayerGameRestriction] Recibido DTO: ${JSON.stringify(dto)}`,
+        );
+        return this.gamesService.addPlayerGameRestriction(dto);
+    }
 
-  @Get('internal/players/:playerId/restrictions/producers')
-  getPlayerProducerRestrictions(
-    @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
-  ) {
-    return this.gamesService.getPlayerProducerRestrictions(playerId, tenantId);
-  }
+    @Delete('internal/players/restrictions/games/:restrictionId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    removePlayerGameRestriction(
+        @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
+    ) {
+        return this.gamesService.removePlayerGameRestriction(restrictionId);
+    }
 
-  @Post('internal/players/restrictions/producers')
-  @HttpCode(HttpStatus.CREATED)
-  addPlayerProducerRestriction(
-    @Body(new ValidationPipe()) dto: CreatePlayerProducerRestrictionDto,
-  ) {
-    return this.gamesService.addPlayerProducerRestriction(dto);
-  }
+    @Get('internal/players/:playerId/restrictions/producers')
+    getPlayerProducerRestrictions(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
+    ) {
+        return this.gamesService.getPlayerProducerRestrictions(playerId, tenantId);
+    }
 
-  @Delete('internal/players/restrictions/producers/:restrictionId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  removePlayerProducerRestriction(
-    @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
-  ) {
-    return this.gamesService.removePlayerProducerRestriction(restrictionId);
-  }
+    @Post('internal/players/restrictions/producers')
+    @HttpCode(HttpStatus.CREATED)
+    addPlayerProducerRestriction(
+        @Body(new ValidationPipe()) dto: CreatePlayerProducerRestrictionDto,
+    ) {
+        return this.gamesService.addPlayerProducerRestriction(dto);
+    }
 
-  // --- AÑADIDO: Endpoints CRUD para Juegos favoritos de Jugador ---
-  @Get('players/:playerId/favorite/games')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
-  getPlayerFavoriteGames(
-    @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Req() request: Request,
-  ) {
-    const tenantId = request.user?.tenantId;
-    return this.gamesService.getPlayerFavoriteGames(playerId, tenantId);
-  }
+    @Delete('internal/players/restrictions/producers/:restrictionId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    removePlayerProducerRestriction(
+        @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
+    ) {
+        return this.gamesService.removePlayerProducerRestriction(restrictionId);
+    }
 
-  @Get('players/favorite/games/:favoriteGameId')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
-  getPlayerFavoriteGame(
-    @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
-    @Req() request: Request,
-  ) {
-    const tenantId = request.user?.tenantId;
-    return this.gamesService.getPlayerFavoriteGame(favoriteGameId, tenantId);
-  }
+    // --- Endpoints CRUD para Juegos favoritos de Jugador ---
+    @Get('players/:playerId/favorite/games')
+    @UseGuards(JwtGuard)
+    @ApiSecurity('bearer')
+    getPlayerFavoriteGames(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Req() request: Request,
+    ) {
+        const tenantId = request.user?.tenantId;
+        return this.gamesService.getPlayerFavoriteGames(playerId, tenantId);
+    }
 
-  @Post('players/favorite/games')
-  @HttpCode(HttpStatus.CREATED)
-  addPlayerFavoriteGame(
-    @Body(new ValidationPipe()) dto: CreatePlayerFavoriteGameDto,
-  ) {
-    return this.gamesService.addPlayerFavoriteGame(dto);
-  }
+    @Get('players/favorite/games/:favoriteGameId')
+    @UseGuards(JwtGuard)
+    @ApiSecurity('bearer')
+    getPlayerFavoriteGame(
+        @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
+        @Req() request: Request,
+    ) {
+        const tenantId = request.user?.tenantId;
+        return this.gamesService.getPlayerFavoriteGame(favoriteGameId, tenantId);
+    }
 
-  @Delete('players/favorite/games/:favoriteGameId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  removePlayerFavoriteGame(
-    @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
-  ) {
-    return this.gamesService.removePlayerFavoriteGame(favoriteGameId);
-  }
+    @Post('players/favorite/games')
+    @HttpCode(HttpStatus.CREATED)
+    addPlayerFavoriteGame(
+        @Body(new ValidationPipe()) dto: CreatePlayerFavoriteGameDto,
+    ) {
+        return this.gamesService.addPlayerFavoriteGame(dto);
+    }
 
-  // --- AÑADIDO: Endpoints CRUD para Juegos destacados de casino ---
-  @Get('tenants/:tenantId/featured/games')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
-  getFeaturedGames(@Param('tenantId', new ParseUUIDPipe()) tenantId: string) {
-    return this.gamesService.getFeaturedGames(tenantId);
-  }
+    @Delete('players/favorite/games/:favoriteGameId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    removePlayerFavoriteGame(
+        @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
+    ) {
+        return this.gamesService.removePlayerFavoriteGame(favoriteGameId);
+    }
 
-  @Get('tenants/featured/games/:featuredGameId')
-  @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
-  getFeaturedGame(
-    @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
-    @Req() request: Request,
-  ) {
-    const tenantId = request.user?.tenantId || request.user?.tenant_id;
-    return this.gamesService.getFeaturedGame(featuredGameId, tenantId);
-  }
+    // --- Endpoints CRUD para Juegos destacados de casino (Backoffice / Gestión) ---
+    // NOTA: Mantuve estos endpoints "tenants/..." por si los usas para el panel de administración
+    @Get('tenants/:tenantId/featured/games')
+    @UseGuards(JwtGuard)
+    @ApiSecurity('bearer')
+    getFeaturedGamesManagement(@Param('tenantId', new ParseUUIDPipe()) tenantId: string) {
+        return this.gamesService.getFeaturedGames(tenantId);
+    }
 
-  @Post('tenants/featured/games')
-  @HttpCode(HttpStatus.CREATED)
-  addFeatureGame(@Body(new ValidationPipe()) dto: CreateFeaturedGameDto) {
-    return this.gamesService.addFeaturedGame(dto);
-  }
+    @Get('tenants/featured/games/:featuredGameId')
+    @UseGuards(JwtGuard)
+    @ApiSecurity('bearer')
+    getFeaturedGame(
+        @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+        @Req() request: Request,
+    ) {
+        const tenantId = request.user?.tenantId || request.user?.tenant_id;
+        return this.gamesService.getFeaturedGame(featuredGameId, tenantId);
+    }
 
-  @Delete('tenants/featured/games/:featuredGameId')
-  @HttpCode(HttpStatus.NO_CONTENT)
-  removeFeaturedGame(
-    @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
-  ) {
-    return this.gamesService.removeFeaturedGame(featuredGameId);
-  }
+    @Post('tenants/featured/games')
+    @HttpCode(HttpStatus.CREATED)
+    addFeatureGame(@Body(new ValidationPipe()) dto: CreateFeaturedGameDto) {
+        return this.gamesService.addFeaturedGame(dto);
+    }
+
+    @Delete('tenants/featured/games/:featuredGameId')
+    @HttpCode(HttpStatus.NO_CONTENT)
+    removeFeaturedGame(
+        @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+    ) {
+        return this.gamesService.removeFeaturedGame(featuredGameId);
+    }
+
+    @Get('tenants/:tenantId/featured-public')
+    @ApiResponse({ status: 200 })
+    getPublicFeaturedGames(
+        @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
+        @Query('device') device?: string,
+    ) {
+        return this.gamesService.getPublicFeaturedGames(tenantId, device);
+    }
 }

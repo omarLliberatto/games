@@ -13,10 +13,12 @@ import {
     ParseUUIDPipe,
     HttpCode,
     HttpStatus,
+    Header,
+    Res,
     ValidationPipe,
 } from '@nestjs/common';
 import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
-import { Request } from 'express';
+import { Request, Response } from 'express';
 
 import { GamesService } from './games.service';
 import { getClientDeviceType } from '@common/utils/client-device-type';
@@ -36,6 +38,7 @@ import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
+import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -123,6 +126,83 @@ export class GamesController {
         return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
     }
 
+    @Get('players/:playerId/transactions/export-csv')
+    @Header('Content-Type', 'text/csv')
+    async exportPlayerTransactionsCsv(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Headers('x-tenant-id') tenantId: string,
+        @Query() filters: GetPlayerTransactionsDto,
+        @Req() request: Request,
+        @Res() res: Response,
+    ) {
+        const hasLimit = Object.prototype.hasOwnProperty.call(
+            request.query,
+            'limit',
+        );
+        const hasPage = Object.prototype.hasOwnProperty.call(request.query, 'page');
+        const exportFilters: GetPlayerTransactionsDto = {
+            ...filters,
+            page: hasPage ? filters.page : 1,
+            limit: hasLimit ? filters.limit : 1000,
+        };
+        const transactions = await this.gamesService.getPlayerTransactionsExport(
+            playerId,
+            tenantId,
+            exportFilters,
+        );
+        const csv = this.generatePlayerTransactionsCsv(transactions);
+        const filename = this.buildExportFilename(
+            `player-${playerId}-transactions`,
+            exportFilters.dateFrom,
+            exportFilters.dateTo,
+        );
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.send(csv);
+    }
+
+    @Get('players/:playerId/game-sessions')
+    getPlayerGameSessions(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Headers('x-tenant-id') tenantId: string,
+        @Query() filters: GetPlayerGameSessionsDto,
+    ) {
+        return this.gamesService.getPlayerGameSessions(playerId, tenantId, filters);
+    }
+
+    @Get('players/:playerId/game-sessions/export-csv')
+    @Header('Content-Type', 'text/csv')
+    async exportPlayerGameSessionsCsv(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Headers('x-tenant-id') tenantId: string,
+        @Query() filters: GetPlayerGameSessionsDto,
+        @Req() request: Request,
+        @Res() res: Response,
+    ) {
+        const hasLimit = Object.prototype.hasOwnProperty.call(
+            request.query,
+            'limit',
+        );
+        const hasPage = Object.prototype.hasOwnProperty.call(request.query, 'page');
+        const exportFilters: GetPlayerGameSessionsDto = {
+            ...filters,
+            page: hasPage ? filters.page : 1,
+            limit: hasLimit ? filters.limit : 1000,
+        };
+        const sessions = await this.gamesService.getPlayerGameSessionsExport(
+            playerId,
+            tenantId,
+            exportFilters,
+        );
+        const csv = this.generatePlayerGameSessionsCsv(sessions);
+        const filename = this.buildExportFilename(
+            `player-${playerId}-game-sessions`,
+            exportFilters.dateFrom,
+            exportFilters.dateTo,
+        );
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.send(csv);
+    }
+
     @Get('players/:playerId/promo-transactions')
     @UseGuards(JwtGuard)
     @ApiSecurity('bearer')
@@ -136,6 +216,41 @@ export class GamesController {
             tenantId,
             filters,
         );
+    }
+
+    @Get('players/:playerId/promo-transactions/export-csv')
+    @Header('Content-Type', 'text/csv')
+    async exportPlayerPromoTransactionsCsv(
+        @Param('playerId', new ParseUUIDPipe()) playerId: string,
+        @Headers('x-tenant-id') tenantId: string,
+        @Query() filters: GetPlayerPromoTransactionsDto,
+        @Req() request: Request,
+        @Res() res: Response,
+    ) {
+        const hasLimit = Object.prototype.hasOwnProperty.call(
+            request.query,
+            'limit',
+        );
+        const hasPage = Object.prototype.hasOwnProperty.call(request.query, 'page');
+        const exportFilters: GetPlayerPromoTransactionsDto = {
+            ...filters,
+            page: hasPage ? filters.page : 1,
+            limit: hasLimit ? filters.limit : 1000,
+        };
+        const transactions =
+            await this.gamesService.getPlayerPromoTransactionsExport(
+                playerId,
+                tenantId,
+                exportFilters,
+            );
+        const csv = this.generatePlayerPromoTransactionsCsv(transactions);
+        const filename = this.buildExportFilename(
+            `player-${playerId}-promo-transactions`,
+            exportFilters.dateFrom,
+            exportFilters.dateTo,
+        );
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.send(csv);
     }
 
     // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---
@@ -271,5 +386,180 @@ export class GamesController {
         @Query('device') device?: string,
     ) {
         return this.gamesService.getPublicFeaturedGames(tenantId, device);
+    }
+
+    private generatePlayerTransactionsCsv(transactions: any[]): string {
+        const headers = [
+            'Fecha',
+            'Juego',
+            'Categoria',
+            'Productor',
+            'Tipo',
+            'Estado',
+            'Moneda',
+            'Apuesta',
+            'Ganancia',
+            'Balance Antes',
+            'Balance Despues',
+            'Apuesta Cash',
+            'Apuesta Promo',
+            'Ganancia Cash',
+            'Ganancia Promo',
+            'Jackpot',
+            'Monto Jackpot',
+            'Round ID',
+            'External ID',
+            'Session ID',
+            'Player ID',
+        ];
+
+        const rows = transactions.map((transaction) => [
+            transaction.createdAt,
+            transaction.game?.title,
+            transaction.game?.category,
+            transaction.game?.producerName,
+            transaction.type,
+            transaction.status,
+            transaction.currency,
+            transaction.betAmount,
+            transaction.winAmount,
+            transaction.balanceBefore,
+            transaction.balanceAfter,
+            transaction.betAmountCash,
+            transaction.betAmountPromo,
+            transaction.winAmountCash,
+            transaction.winAmountPromo,
+            transaction.isJackpot,
+            transaction.jackpotAmount,
+            transaction.roundId,
+            transaction.externalId,
+            transaction.sessionId,
+            transaction.playerId,
+        ]);
+
+        return this.buildCsv(headers, rows);
+    }
+
+    private generatePlayerPromoTransactionsCsv(transactions: any[]): string {
+        const headers = [
+            'Fecha',
+            'Tipo',
+            'Estado',
+            'Moneda',
+            'Monto',
+            'Prize Details',
+            'Event ID',
+            'Event Type',
+            'Balance Antes',
+            'Balance Despues',
+            'Proveedor',
+            'Proveedor Codigo',
+            'Juego',
+            'Categoria',
+            'Productor',
+            'External ID',
+            'Rollback ID',
+            'Detalles',
+        ];
+
+        const rows = transactions.map((transaction) => [
+            transaction.processedAt,
+            transaction.type,
+            transaction.status,
+            transaction.currency,
+            transaction.amount,
+            transaction.prizeDetails,
+            transaction.eventId,
+            transaction.eventType,
+            transaction.balanceBefore,
+            transaction.balanceAfter,
+            transaction.provider?.name,
+            transaction.provider?.code,
+            transaction.game?.title,
+            transaction.game?.category,
+            transaction.game?.producerName,
+            transaction.externalId,
+            transaction.rollbackId,
+            transaction.details,
+        ]);
+
+        return this.buildCsv(headers, rows);
+    }
+
+    private generatePlayerGameSessionsCsv(sessions: any[]): string {
+        const headers = [
+            'Fecha',
+            'Juego',
+            'Categoria',
+            'Productor',
+            'Dispositivo',
+            'Pais',
+            'IP',
+            'Session ID',
+            'Player ID',
+            'Tenant ID',
+            'Game ID',
+        ];
+
+        const rows = sessions.map((session) => [
+            session.createdAt,
+            session.game?.title,
+            session.game?.category,
+            session.game?.producerName,
+            session.clientType,
+            session.playerCountry,
+            session.playerIp,
+            session.id,
+            session.playerId,
+            session.tenantId,
+            session.gameId,
+        ]);
+
+        return this.buildCsv(headers, rows);
+    }
+
+    private buildCsv(headers: string[], rows: Array<Array<unknown>>): string {
+        const csvRows = rows.map((row) =>
+            row
+                .map((value) =>
+                    this.escapeCsv(this.formatCsvValue(value)),
+                )
+                .join(','),
+        );
+        return [headers.join(','), ...csvRows].join('\n');
+    }
+
+    private formatCsvValue(value: unknown): string {
+        if (value === null || value === undefined) return '';
+        if (value instanceof Date) return value.toISOString();
+        if (typeof value === 'object') return JSON.stringify(value);
+        return String(value);
+    }
+
+    private escapeCsv(value: string): string {
+        if (value.includes(',') || value.includes('"') || value.includes('\n')) {
+            return `"${value.replace(/"/g, '""')}"`;
+        }
+        return value;
+    }
+
+    private buildExportFilename(
+        prefix: string,
+        dateFrom?: Date,
+        dateTo?: Date,
+    ): string {
+        const from = this.formatFilenameDate(dateFrom);
+        const to = this.formatFilenameDate(dateTo);
+        if (from === 'all' && to === 'all') {
+            return `${prefix}-all.csv`;
+        }
+        return `${prefix}-${from}-to-${to}.csv`;
+    }
+
+    private formatFilenameDate(value?: Date): string {
+        if (!value) return 'all';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return 'all';
+        return date.toISOString().slice(0, 10);
     }
 }

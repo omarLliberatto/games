@@ -17,6 +17,7 @@ import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
+import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 
 export type LaunchGamePlayer = {
 	id: string;
@@ -193,6 +194,54 @@ export class GamesService {
 		filters: GetPlayerPromoTransactionsDto,
 	) {
 		return this.gamesRepository.getPlayerPromoTransactions(
+			playerId,
+			tenantId,
+			filters,
+		);
+	}
+
+	getPlayerGameSessions(
+		playerId: string,
+		tenantId: string,
+		filters: GetPlayerGameSessionsDto,
+	) {
+		return this.gamesRepository.getPlayerGameSessions(
+			playerId,
+			tenantId,
+			filters,
+		);
+	}
+
+	getPlayerTransactionsExport(
+		playerId: string,
+		tenantId: string,
+		filters: GetPlayerTransactionsDto,
+	) {
+		return this.gamesRepository.getPlayerTransactionsExport(
+			playerId,
+			tenantId,
+			filters,
+		);
+	}
+
+	getPlayerPromoTransactionsExport(
+		playerId: string,
+		tenantId: string,
+		filters: GetPlayerPromoTransactionsDto,
+	) {
+		return this.gamesRepository.getPlayerPromoTransactionsExport(
+			playerId,
+			tenantId,
+			filters,
+		);
+	}
+
+	getPlayerGameSessionsExport(
+		playerId: string,
+		tenantId: string,
+		filters: GetPlayerGameSessionsDto,
+	) {
+		return this.gamesRepository.getPlayerGameSessionsExport(
 			playerId,
 			tenantId,
 			filters,

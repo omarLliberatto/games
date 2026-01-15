@@ -19,6 +19,7 @@ import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
+import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 
 @Injectable()
 export class GamesRepository {
@@ -282,15 +283,178 @@ export class GamesRepository {
         tenantId: string,
         filters: GetPlayerTransactionsDto,
     ) {
-        const {
-            page = 1,
-            limit = 10,
-            currency,
-            dateFrom,
-            dateTo,
-            types,
-            gameId,
-        } = filters;
+        const { page = 1, limit = 10 } = filters;
+        const where = this.buildPlayerTransactionsWhere(
+            playerId,
+            tenantId,
+            filters,
+        );
+
+        const skip = (page - 1) * limit;
+
+        const [transactions, total] = await this.prisma.$transaction([
+            this.prisma.gameSessionTransaction.findMany({
+                where,
+                include: this.getPlayerTransactionsInclude(),
+                orderBy: {
+                    createdAt: 'desc',
+                },
+                skip,
+                take: limit,
+            }),
+            this.prisma.gameSessionTransaction.count({ where }),
+        ]);
+
+        return {
+            data: this.mapPlayerTransactions(transactions),
+            total,
+            page,
+            limit,
+        };
+    }
+
+    async getPlayerPromoTransactions(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerPromoTransactionsDto,
+    ) {
+        const { page = 1, limit = 10 } = filters;
+        const where = this.buildPlayerPromoTransactionsWhere(
+            playerId,
+            tenantId,
+            filters,
+        );
+
+        const skip = (page - 1) * limit;
+
+        const [transactions, total] = await this.prisma.$transaction([
+            this.prisma.promoTransaction.findMany({
+                where,
+                include: this.getPlayerPromoTransactionsInclude(),
+                orderBy: {
+                    processedAt: 'desc',
+                },
+                skip,
+                take: limit,
+            }),
+            this.prisma.promoTransaction.count({ where }),
+        ]);
+
+        return {
+            data: this.mapPlayerPromoTransactions(transactions),
+            total,
+            page,
+            limit,
+        };
+    }
+
+    async getPlayerGameSessions(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerGameSessionsDto,
+    ) {
+        const { page = 1, limit = 10 } = filters;
+        const where = this.buildPlayerGameSessionsWhere(
+            playerId,
+            tenantId,
+            filters,
+        );
+
+        const skip = (page - 1) * limit;
+
+        const [sessions, total] = await this.prisma.$transaction([
+            this.prisma.playerGameSession.findMany({
+                where,
+                include: this.getPlayerGameSessionsInclude(),
+                orderBy: {
+                    createdAt: 'desc',
+                },
+                skip,
+                take: limit,
+            }),
+            this.prisma.playerGameSession.count({ where }),
+        ]);
+
+        return {
+            data: this.mapPlayerGameSessions(sessions),
+            total,
+            page,
+            limit,
+        };
+    }
+
+    async getPlayerGameSessionsExport(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerGameSessionsDto,
+    ) {
+        const where = this.buildPlayerGameSessionsWhere(
+            playerId,
+            tenantId,
+            filters,
+        );
+
+        const sessions = await this.prisma.playerGameSession.findMany({
+            where,
+            include: this.getPlayerGameSessionsInclude(),
+            orderBy: {
+                createdAt: 'desc',
+            },
+        });
+
+        return this.mapPlayerGameSessions(sessions);
+    }
+
+    async getPlayerTransactionsExport(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerTransactionsDto,
+    ) {
+        const where = this.buildPlayerTransactionsWhere(
+            playerId,
+            tenantId,
+            filters,
+        );
+
+        const transactions = await this.prisma.gameSessionTransaction.findMany({
+            where,
+            include: this.getPlayerTransactionsInclude(),
+            orderBy: {
+                createdAt: 'desc',
+            },
+        });
+
+        return this.mapPlayerTransactions(transactions);
+    }
+
+    async getPlayerPromoTransactionsExport(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerPromoTransactionsDto,
+    ) {
+        const where = this.buildPlayerPromoTransactionsWhere(
+            playerId,
+            tenantId,
+            filters,
+        );
+
+        const transactions = await this.prisma.promoTransaction.findMany({
+            where,
+            include: this.getPlayerPromoTransactionsInclude(),
+            orderBy: {
+                processedAt: 'desc',
+            },
+        });
+
+        return this.mapPlayerPromoTransactions(transactions);
+    }
+
+    private buildPlayerTransactionsWhere(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerTransactionsDto,
+    ): Prisma.GameSessionTransactionWhereInput {
+        const { currency, dateFrom, dateTo, types, gameId } = filters;
 
         const sessionWhere: Prisma.PlayerGameSessionWhereInput = {
             playerId,
@@ -320,42 +484,82 @@ export class GamesRepository {
             };
         }
 
-        const skip = (page - 1) * limit;
+        return where;
+    }
 
-        const [transactions, total] = await this.prisma.$transaction([
-            this.prisma.gameSessionTransaction.findMany({
-                where,
-                include: {
-                    session: {
+    private buildPlayerGameSessionsWhere(
+        playerId: string,
+        tenantId: string,
+        filters: GetPlayerGameSessionsDto,
+    ): Prisma.PlayerGameSessionWhereInput {
+        const { gameId, clientType, dateFrom, dateTo } = filters;
+
+        const where: Prisma.PlayerGameSessionWhereInput = {
+            playerId,
+            tenantId,
+        };
+
+        if (gameId) {
+            where.gameId = gameId;
+        }
+
+        if (clientType) {
+            where.clientType = clientType;
+        }
+
+        if (dateFrom || dateTo) {
+            where.createdAt = {
+                ...(dateFrom ? { gte: dateFrom } : {}),
+                ...(dateTo ? { lte: dateTo } : {}),
+            };
+        }
+
+        return where;
+    }
+
+    private getPlayerTransactionsInclude() {
+        return {
+            session: {
+                select: {
+                    id: true,
+                    gameId: true,
+                    playerId: true,
+                    game: {
                         select: {
                             id: true,
-                            gameId: true,
-                            playerId: true,
-                            game: {
+                            title: true,
+                            category: true,
+                            producer: {
                                 select: {
-                                    id: true,
-                                    title: true,
-                                    category: true,
-                                    producer: {
-                                        select: {
-                                            name: true,
-                                        },
-                                    },
+                                    name: true,
                                 },
                             },
                         },
                     },
                 },
-                orderBy: {
-                    createdAt: 'desc',
-                },
-                skip,
-                take: limit,
-            }),
-            this.prisma.gameSessionTransaction.count({ where }),
-        ]);
+            },
+        };
+    }
 
-        const data = transactions.map((transaction) => ({
+    private getPlayerGameSessionsInclude() {
+        return {
+            game: {
+                select: {
+                    id: true,
+                    title: true,
+                    category: true,
+                    producer: {
+                        select: {
+                            name: true,
+                        },
+                    },
+                },
+            },
+        };
+    }
+
+    private mapPlayerTransactions(transactions: any[]) {
+        return transactions.map((transaction) => ({
             id: transaction.id,
             roundId: transaction.roundId,
             externalId: transaction.externalId,
@@ -385,29 +589,35 @@ export class GamesRepository {
             createdAt: transaction.createdAt,
             updatedAt: transaction.updatedAt,
         }));
-
-        return {
-            data,
-            total,
-            page,
-            limit,
-        };
     }
 
-    async getPlayerPromoTransactions(
+    private mapPlayerGameSessions(sessions: any[]) {
+        return sessions.map((session) => ({
+            id: session.id,
+            playerId: session.playerId,
+            tenantId: session.tenantId,
+            gameId: session.gameId,
+            playerIp: session.playerIp,
+            playerCountry: session.playerCountry,
+            clientType: session.clientType,
+            createdAt: session.createdAt,
+            game: session.game
+                ? {
+                    id: session.game.id,
+                    title: session.game.title,
+                    category: session.game.category,
+                    producerName: session.game.producer?.name,
+                }
+                : null,
+        }));
+    }
+
+    private buildPlayerPromoTransactionsWhere(
         playerId: string,
         tenantId: string,
         filters: GetPlayerPromoTransactionsDto,
-    ) {
-        const {
-            page = 1,
-            limit = 10,
-            currency,
-            dateFrom,
-            dateTo,
-            types,
-            gameId,
-        } = filters;
+    ): Prisma.PromoTransactionWhereInput {
+        const { currency, dateFrom, dateTo, types, gameId } = filters;
 
         const where: Prisma.PromoTransactionWhereInput = {
             tenantId,
@@ -433,42 +643,35 @@ export class GamesRepository {
             };
         }
 
-        const skip = (page - 1) * limit;
+        return where;
+    }
 
-        const [transactions, total] = await this.prisma.$transaction([
-            this.prisma.promoTransaction.findMany({
-                where,
-                include: {
-                    provider: {
+    private getPlayerPromoTransactionsInclude() {
+        return {
+            provider: {
+                select: {
+                    id: true,
+                    name: true,
+                    code: true,
+                },
+            },
+            game: {
+                select: {
+                    id: true,
+                    title: true,
+                    category: true,
+                    producer: {
                         select: {
-                            id: true,
                             name: true,
-                            code: true,
-                        },
-                    },
-                    game: {
-                        select: {
-                            id: true,
-                            title: true,
-                            category: true,
-                            producer: {
-                                select: {
-                                    name: true,
-                                },
-                            },
                         },
                     },
                 },
-                orderBy: {
-                    processedAt: 'desc',
-                },
-                skip,
-                take: limit,
-            }),
-            this.prisma.promoTransaction.count({ where }),
-        ]);
+            },
+        };
+    }
 
-        const data = transactions.map((transaction) => ({
+    private mapPlayerPromoTransactions(transactions: any[]) {
+        return transactions.map((transaction) => ({
             id: transaction.id,
             externalId: transaction.externalId,
             rollbackId: transaction.rollbackId,
@@ -494,13 +697,6 @@ export class GamesRepository {
                 }
                 : null,
         }));
-
-        return {
-            data,
-            total,
-            page,
-            limit,
-        };
     }
 
     async searchInternal(term: string) {

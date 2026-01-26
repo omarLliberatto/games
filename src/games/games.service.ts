@@ -1,4 +1,9 @@
-import { HttpException, Inject, Injectable } from '@nestjs/common';
+import {
+	HttpException,
+	Inject,
+	Injectable,
+	InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
 import { config } from 'src/config';
@@ -210,6 +215,43 @@ export class GamesService {
 			tenantId,
 			filters,
 		);
+	}
+
+	async getPlayerBonusMetrics(
+		playerId: string,
+		tenantId: string,
+		periodDays: number,
+	) {
+		const endDate = new Date();
+		const startDate = new Date(
+			endDate.getTime() - periodDays * 24 * 60 * 60 * 1000,
+		);
+
+		try {
+			const { totalWagered, ggr } =
+				await this.gamesRepository.getPlayerBonusMetrics(
+					playerId,
+					tenantId,
+					startDate,
+					endDate,
+				);
+
+			return {
+				totalWagered,
+				ggr,
+				startDate,
+				endDate,
+				periodDays,
+			};
+		} catch (error) {
+			if (error instanceof HttpException) {
+				throw error;
+			}
+
+			throw new InternalServerErrorException(
+				'Error fetching player bonus metrics',
+			);
+		}
 	}
 
 	getPlayerTransactionsExport(

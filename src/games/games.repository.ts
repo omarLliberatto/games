@@ -10,7 +10,7 @@ import { paginate } from '@common/utils/pagination';
 import { GameListDto } from './dtos/game.response';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
-import { Prisma, SessionTransactionType } from '@prisma/client';
+import { Prisma, SessionTransactionType, TransactionStatus } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
@@ -345,6 +345,53 @@ export class GamesRepository {
             total,
             page,
             limit,
+        };
+    }
+
+    async getPlayerBonusMetrics(
+        playerId: string,
+        tenantId: string,
+        startDate: Date,
+        endDate: Date,
+    ) {
+        const [sessionCount, aggregate] = await this.prisma.$transaction([
+            this.prisma.playerGameSession.count({
+                where: { playerId, tenantId },
+            }),
+            this.prisma.gameSessionTransaction.aggregate({
+                where: {
+                    session: {
+                        playerId,
+                        tenantId,
+                    },
+                    createdAt: {
+                        gte: startDate,
+                        lte: endDate,
+                    },
+                    status: TransactionStatus.OK,
+                },
+                _sum: {
+                    betAmount: true,
+                    winAmount: true,
+                },
+            }),
+        ]);
+
+        if (sessionCount === 0) {
+            throw new NotFoundException('Player not found for tenant');
+        }
+
+        const totalWagered = aggregate._sum.betAmount
+            ? Number(aggregate._sum.betAmount)
+            : 0;
+        const totalWin = aggregate._sum.winAmount
+            ? Number(aggregate._sum.winAmount)
+            : 0;
+        const ggr = totalWagered - totalWin;
+
+        return {
+            totalWagered,
+            ggr,
         };
     }
 

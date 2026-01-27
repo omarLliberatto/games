@@ -64,9 +64,14 @@ export class GamesController {
 
     @Get()
     @ApiResponse({ status: 200, type: PaginatedGamesResponse })
-    findAll(@Query() params: PaginatedGamesDto, @Req() request: Request) {
-        const tenantId = request.user?.tenantId;
-        console.log('Tenant ID extracted:', tenantId);
+    findAll(
+        @Query() params: PaginatedGamesDto,
+        @Req() request: Request,
+        @Headers('x-tenant-id') tenantIdHeader?: string
+    ) {
+        // Prioridad: Tenant del usuario autenticado (si hay guard) > Header explicito > undefined
+        const tenantId = request.user?.tenantId || tenantIdHeader;
+        
         return this.gamesService.findAll(params, tenantId);
     }
 
@@ -76,14 +81,11 @@ export class GamesController {
         return this.gamesService.getCategories(params);
     }
 
-    // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
     @Get('featured')
     @ApiResponse({ status: 200 })
     getFeatured(@Headers('x-tenant-id') tenantId: string) {
-        // Llama al método del repositorio que ya tienes
         return this.gamesService.getFeaturedGames(tenantId);
     }
-    // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
 
     @Get(':gameId')
     @ApiResponse({ status: 200, type: GameListDto })
@@ -253,8 +255,6 @@ export class GamesController {
         res.send(csv);
     }
 
-    // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---
-
     @Get('internal/players/:playerId/restrictions/games')
     getPlayerGameRestrictions(
         @Param('playerId', new ParseUUIDPipe()) playerId: string,
@@ -306,7 +306,6 @@ export class GamesController {
         return this.gamesService.removePlayerProducerRestriction(restrictionId);
     }
 
-    // --- Endpoints CRUD para Juegos favoritos de Jugador ---
     @Get('players/:playerId/favorite/games')
     @UseGuards(JwtGuard)
     @ApiSecurity('bearer')
@@ -345,8 +344,6 @@ export class GamesController {
         return this.gamesService.removePlayerFavoriteGame(favoriteGameId);
     }
 
-    // --- Endpoints CRUD para Juegos destacados de casino (Backoffice / Gestión) ---
-    // NOTA: Mantuve estos endpoints "tenants/..." por si los usas para el panel de administración
     @Get('tenants/:tenantId/featured/games')
     @UseGuards(JwtGuard)
     @ApiSecurity('bearer')

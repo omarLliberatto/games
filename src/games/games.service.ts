@@ -220,18 +220,22 @@ export class GamesService {
 	async getPlayerBonusMetrics(
 		playerId: string,
 		tenantId: string,
-		periodDays: number,
+		currency: string,
+		isLifetime = false,
+		durationValue?: number,
+		durationUnit?: 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS',
 	) {
 		const endDate = new Date();
-		const startDate = new Date(
-			endDate.getTime() - periodDays * 24 * 60 * 60 * 1000,
-		);
+		const startDate = isLifetime
+			? new Date(0)
+			: this.calculateStartDate(endDate, durationValue ?? 1, durationUnit);
 
 		try {
 			const { totalWagered, ggr } =
 				await this.gamesRepository.getPlayerBonusMetrics(
 					playerId,
 					tenantId,
+					currency,
 					startDate,
 					endDate,
 				);
@@ -241,7 +245,7 @@ export class GamesService {
 				ggr,
 				startDate,
 				endDate,
-				periodDays,
+				periodDays: durationValue,
 			};
 		} catch (error) {
 			if (error instanceof HttpException) {
@@ -252,6 +256,32 @@ export class GamesService {
 				'Error fetching player bonus metrics',
 			);
 		}
+	}
+
+	private calculateStartDate(
+		endDate: Date,
+		durationValue: number,
+		durationUnit?: 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS',
+	) {
+		const startDate = new Date(endDate.getTime());
+
+		switch (durationUnit) {
+			case 'WEEKS':
+				startDate.setUTCDate(startDate.getUTCDate() - durationValue * 7);
+				break;
+			case 'MONTHS':
+				startDate.setUTCMonth(startDate.getUTCMonth() - durationValue);
+				break;
+			case 'YEARS':
+				startDate.setUTCFullYear(startDate.getUTCFullYear() - durationValue);
+				break;
+			case 'DAYS':
+			default:
+				startDate.setUTCDate(startDate.getUTCDate() - durationValue);
+				break;
+		}
+
+		return startDate;
 	}
 
 	getPlayerTransactionsExport(

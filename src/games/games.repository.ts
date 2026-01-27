@@ -351,6 +351,7 @@ export class GamesRepository {
     async getPlayerBonusMetrics(
         playerId: string,
         tenantId: string,
+        currency: string,
         startDate: Date,
         endDate: Date,
     ) {
@@ -368,6 +369,7 @@ export class GamesRepository {
                         gte: startDate,
                         lte: endDate,
                     },
+                    currency,
                     status: TransactionStatus.OK,
                 },
                 _sum: {

@@ -28,14 +28,6 @@ export class PaginatedGamesDto extends PaginationQueryDto {
   producer: string;
 
   @IsOptional()
-  @IsUUID()
-  @ApiProperty({
-    required: false,
-    example: 'TENANT_ID',
-  })
-  tenantId: string;
-
-  @IsOptional()
   @Transform(({ value }) => {
     if (typeof value === 'boolean') return value;
     if (typeof value === 'string') return value.toLowerCase() === 'true';

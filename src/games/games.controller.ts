@@ -46,7 +46,7 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 @ApiTags('Games')
 export class GamesController {
   private readonly logger = new Logger(GamesController.name);
-  constructor(private gamesService: GamesService) {}
+  constructor(private gamesService: GamesService) { }
 
   @Get('internal/search')
   @ApiResponse({ status: 200 })
@@ -64,9 +64,14 @@ export class GamesController {
 
   @Get()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
-  findAll(@Query() params: PaginatedGamesDto, @Req() request: Request) {
-    const tenantId = params.tenantId || request.user?.tenantId;
-    console.log('Tenant ID extracted:', tenantId);
+  findAll(
+    @Query() params: PaginatedGamesDto,
+    @Req() request: Request,
+    @Headers('x-tenant-id') tenantIdHeader?: string
+  ) {
+    // Prioridad: Tenant del usuario autenticado (si hay guard) > Header explicito > undefined
+    const tenantId = request.user?.tenantId || tenantIdHeader;
+
     return this.gamesService.findAll(params, tenantId);
   }
 

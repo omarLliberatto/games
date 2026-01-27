@@ -1,8 +1,8 @@
 import {
-	HttpException,
-	Inject,
-	Injectable,
-	InternalServerErrorException,
+  HttpException,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
@@ -25,413 +25,416 @@ import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transacti
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 
 export type LaunchGamePlayer = {
-	id: string;
-	email?: string;
-	firstname: string;
-	lastname: string;
-	nickname: string;
-	date_of_birth: Date;
-	registered_at: Date;
-	country: string;
-	currency: string;
+  id: string;
+  email?: string;
+  firstname: string;
+  lastname: string;
+  nickname: string;
+  date_of_birth: Date;
+  registered_at: Date;
+  country: string;
+  currency: string;
 };
 
 @Injectable()
 export class GamesService {
-	constructor(
-		private http: SoftSwissHttpService,
-		private playersService: PlayersService,
-		private gamesRepository: GamesRepository,
-		private gameRestrictionsService: GameRestrictionsService,
-		@Inject(config.KEY) private env: ConfigType<typeof config>,
-	) { }
+  constructor(
+    private http: SoftSwissHttpService,
+    private playersService: PlayersService,
+    private gamesRepository: GamesRepository,
+    private gameRestrictionsService: GameRestrictionsService,
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
+  ) {}
 
-	findAll(params: PaginatedGamesDto, tenantId?: string) {
-		return this.gamesRepository.findAll(params, tenantId);
-	}
+  findAll(params: PaginatedGamesDto, tenantId?: string) {
+    return this.gamesRepository.findAll(
+      params,
+      params.excludeFeatured,
+      tenantId,
+    );
+  }
 
-	findById(gameId: string) {
-		return this.gamesRepository.findByIdBBlocked(gameId);
-	}
+  findById(gameId: string) {
+    return this.gamesRepository.findByIdBBlocked(gameId);
+  }
 
-	searchInternal(term: string) {
-		return this.gamesRepository.searchInternal(term);
-	}
+  searchInternal(term: string) {
+    return this.gamesRepository.searchInternal(term);
+  }
 
-	getCategories(params: GetCategoriesListDto) {
-		return this.gamesRepository.getCategories(params);
-	}
+  getCategories(params: GetCategoriesListDto) {
+    return this.gamesRepository.getCategories(params);
+  }
 
-	getDemoLauncher(
-		gameId: string,
-		playerIP: string,
-		clientType: 'desktop' | 'mobile',
-	) {
-		const payload = {
-			casino_id: this.env.softswiss.CASINO_ID,
-			game: gameId,
-			locale: 'es',
-			ip: playerIP,
-			client_type: clientType,
-			urls: {
-				return_url: process.env.GAMES_LIST_URL,
-			},
-			jurisdiction: 'EE',
-		};
+  getDemoLauncher(
+    gameId: string,
+    playerIP: string,
+    clientType: 'desktop' | 'mobile',
+  ) {
+    const payload = {
+      casino_id: this.env.softswiss.CASINO_ID,
+      game: gameId,
+      locale: 'es',
+      ip: playerIP,
+      client_type: clientType,
+      urls: {
+        return_url: process.env.GAMES_LIST_URL,
+      },
+      jurisdiction: 'EE',
+    };
 
-		return this.http.post('/v2/casino_a8r.Launcher/Demo', payload).pipe(
-			catchError((error) => {
-				console.error(error.response.data);
-				throw error;
-			}),
-		);
-	}
+    return this.http.post('/v2/casino_a8r.Launcher/Demo', payload).pipe(
+      catchError((error) => {
+        console.error(error.response.data);
+        throw error;
+      }),
+    );
+  }
 
-	async getRealLauncher(
-		params: CreateSessionForUserParams,
-		authToken?: string,
-		tenantId?: string,
-	) {
-		const player = await this.playersService.getById(
-			params.playerId,
-			'USD',
-			authToken,
-		);
-		// TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
+  async getRealLauncher(
+    params: CreateSessionForUserParams,
+    authToken?: string,
+    tenantId?: string,
+  ) {
+    const player = await this.playersService.getById(
+      params.playerId,
+      'USD',
+      authToken,
+    );
+    // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
 
-		// Validar acceso al juego usando el servicio de core
-		const accessCheck = await this.gameRestrictionsService.checkGameAccess(
-			tenantId,
-			{
-				gameId: params.gameId,
-				playerId: player.id,
-				deviceType: params.clientType,
-			},
-			authToken, // Pasar el token de autenticación
-		);
+    // Validar acceso al juego usando el servicio de core
+    const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+      tenantId,
+      {
+        gameId: params.gameId,
+        playerId: player.id,
+        deviceType: params.clientType,
+      },
+      authToken, // Pasar el token de autenticación
+    );
 
-		if (!accessCheck.allowed) {
-			throw new Error(
-				`Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
-			);
-		}
+    if (!accessCheck.allowed) {
+      throw new Error(
+        `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
+      );
+    }
 
-		const checkAccessInGames = await this.checkAccessInGames(
-			player.id,
-			params.gameId,
-			tenantId,
-		);
+    const checkAccessInGames = await this.checkAccessInGames(
+      player.id,
+      params.gameId,
+      tenantId,
+    );
 
-		if (!checkAccessInGames.hasAccess) {
-			throw new Error(
-				`Access denied to game: ${checkAccessInGames.reason || 'Game is restricted'}`,
-			);
-		}
+    if (!checkAccessInGames.hasAccess) {
+      throw new Error(
+        `Access denied to game: ${checkAccessInGames.reason || 'Game is restricted'}`,
+      );
+    }
 
-		const session = await this.gamesRepository.createSessionForPlayer({
-			...params,
-			playerId: player.id,
-		});
+    const session = await this.gamesRepository.createSessionForPlayer({
+      ...params,
+      playerId: player.id,
+    });
 
-		// --- FIX: Mapear 'player' (del mock) a 'LaunchGamePlayer' ---
-		const [firstname, ...lastnameParts] = player.fullname.split(' ');
-		const lastname = lastnameParts.join(' ');
+    // --- FIX: Mapear 'player' (del mock) a 'LaunchGamePlayer' ---
+    const [firstname, ...lastnameParts] = player.fullname.split(' ');
+    const lastname = lastnameParts.join(' ');
 
-		const requestPlayer: LaunchGamePlayer = {
-			id: player.id,
-			firstname: firstname || '',
-			lastname: lastname || '',
-			nickname: player.nickname,
-			date_of_birth: new Date(player.date_of_birth), // Convertir string a Date
-			registered_at: player.createdAt, // createdAt ya es Date
-			country: player.country,
-			currency: player.currency,
-		};
-		// --- Fin del Fix ---
+    const requestPlayer: LaunchGamePlayer = {
+      id: player.id,
+      firstname: firstname || '',
+      lastname: lastname || '',
+      nickname: player.nickname,
+      date_of_birth: new Date(player.date_of_birth), // Convertir string a Date
+      registered_at: player.createdAt, // createdAt ya es Date
+      country: player.country,
+      currency: player.currency,
+    };
+    // --- Fin del Fix ---
 
-		const payload = {
-			ip: params.playerIp,
-			game: session.game.externalId,
-			client_type: params.clientType,
-			jurisdiction: player.country,
-			session_payload: session.id,
+    const payload = {
+      ip: params.playerIp,
+      game: session.game.externalId,
+      client_type: params.clientType,
+      jurisdiction: player.country,
+      session_payload: session.id,
 
-			player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
-			locale: 'es',
-			urls: {
-				return_url: process.env.GAMES_LIST_URL,
-				deposit_url: process.env.GAMES_LIST_URL,
-			},
-			casino_id: this.env.softswiss.CASINO_ID,
-		};
+      player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
+      locale: 'es',
+      urls: {
+        return_url: process.env.GAMES_LIST_URL,
+        deposit_url: process.env.GAMES_LIST_URL,
+      },
+      casino_id: this.env.softswiss.CASINO_ID,
+    };
 
-		return lastValueFrom(
-			this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
-				map((response) => response.data),
-				catchError((error) => {
-					const status = error.response?.status ?? 500;
-					const message =
-						error.response?.data?.message ??
-						error.response?.data ??
-						'Error launching real game';
+    return lastValueFrom(
+      this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
+        map((response) => response.data),
+        catchError((error) => {
+          const status = error.response?.status ?? 500;
+          const message =
+            error.response?.data?.message ??
+            error.response?.data ??
+            'Error launching real game';
 
-					throw new HttpException(message, status);
-				}),
-			),
-		);
-	}
+          throw new HttpException(message, status);
+        }),
+      ),
+    );
+  }
 
-	getPlayerTransactions(
-		playerId: string,
-		tenantId: string,
-		filters: GetPlayerTransactionsDto,
-	) {
-		return this.gamesRepository.getPlayerTransactions(
-			playerId,
-			tenantId,
-			filters,
-		);
-	}
+  getPlayerTransactions(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerTransactionsDto,
+  ) {
+    return this.gamesRepository.getPlayerTransactions(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
 
-	getPlayerPromoTransactions(
-		playerId: string,
-		tenantId: string,
-		filters: GetPlayerPromoTransactionsDto,
-	) {
-		return this.gamesRepository.getPlayerPromoTransactions(
-			playerId,
-			tenantId,
-			filters,
-		);
-	}
+  getPlayerPromoTransactions(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerPromoTransactionsDto,
+  ) {
+    return this.gamesRepository.getPlayerPromoTransactions(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
 
-	getPlayerGameSessions(
-		playerId: string,
-		tenantId: string,
-		filters: GetPlayerGameSessionsDto,
-	) {
-		return this.gamesRepository.getPlayerGameSessions(
-			playerId,
-			tenantId,
-			filters,
-		);
-	}
+  getPlayerGameSessions(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerGameSessionsDto,
+  ) {
+    return this.gamesRepository.getPlayerGameSessions(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
 
-	async getPlayerBonusMetrics(
-		playerId: string,
-		tenantId: string,
-		currency: string,
-		isLifetime = false,
-		durationValue?: number,
-		durationUnit?: 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS',
-	) {
-		const endDate = new Date();
-		const startDate = isLifetime
-			? new Date(0)
-			: this.calculateStartDate(endDate, durationValue ?? 1, durationUnit);
+  async getPlayerBonusMetrics(
+    playerId: string,
+    tenantId: string,
+    currency: string,
+    isLifetime = false,
+    durationValue?: number,
+    durationUnit?: 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS',
+  ) {
+    const endDate = new Date();
+    const startDate = isLifetime
+      ? new Date(0)
+      : this.calculateStartDate(endDate, durationValue ?? 1, durationUnit);
 
-		try {
-			const { totalWagered, ggr } =
-				await this.gamesRepository.getPlayerBonusMetrics(
-					playerId,
-					tenantId,
-					currency,
-					startDate,
-					endDate,
-				);
+    try {
+      const { totalWagered, ggr } =
+        await this.gamesRepository.getPlayerBonusMetrics(
+          playerId,
+          tenantId,
+          currency,
+          startDate,
+          endDate,
+        );
 
-			return {
-				totalWagered,
-				ggr,
-				startDate,
-				endDate,
-				periodDays: durationValue,
-			};
-		} catch (error) {
-			if (error instanceof HttpException) {
-				throw error;
-			}
+      return {
+        totalWagered,
+        ggr,
+        startDate,
+        endDate,
+        periodDays: durationValue,
+      };
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
 
-			throw new InternalServerErrorException(
-				'Error fetching player bonus metrics',
-			);
-		}
-	}
+      throw new InternalServerErrorException(
+        'Error fetching player bonus metrics',
+      );
+    }
+  }
 
-	private calculateStartDate(
-		endDate: Date,
-		durationValue: number,
-		durationUnit?: 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS',
-	) {
-		const startDate = new Date(endDate.getTime());
+  private calculateStartDate(
+    endDate: Date,
+    durationValue: number,
+    durationUnit?: 'DAYS' | 'WEEKS' | 'MONTHS' | 'YEARS',
+  ) {
+    const startDate = new Date(endDate.getTime());
 
-		switch (durationUnit) {
-			case 'WEEKS':
-				startDate.setUTCDate(startDate.getUTCDate() - durationValue * 7);
-				break;
-			case 'MONTHS':
-				startDate.setUTCMonth(startDate.getUTCMonth() - durationValue);
-				break;
-			case 'YEARS':
-				startDate.setUTCFullYear(startDate.getUTCFullYear() - durationValue);
-				break;
-			case 'DAYS':
-			default:
-				startDate.setUTCDate(startDate.getUTCDate() - durationValue);
-				break;
-		}
+    switch (durationUnit) {
+      case 'WEEKS':
+        startDate.setUTCDate(startDate.getUTCDate() - durationValue * 7);
+        break;
+      case 'MONTHS':
+        startDate.setUTCMonth(startDate.getUTCMonth() - durationValue);
+        break;
+      case 'YEARS':
+        startDate.setUTCFullYear(startDate.getUTCFullYear() - durationValue);
+        break;
+      case 'DAYS':
+      default:
+        startDate.setUTCDate(startDate.getUTCDate() - durationValue);
+        break;
+    }
 
-		return startDate;
-	}
+    return startDate;
+  }
 
-	getPlayerTransactionsExport(
-		playerId: string,
-		tenantId: string,
-		filters: GetPlayerTransactionsDto,
-	) {
-		return this.gamesRepository.getPlayerTransactionsExport(
-			playerId,
-			tenantId,
-			filters,
-		);
-	}
+  getPlayerTransactionsExport(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerTransactionsDto,
+  ) {
+    return this.gamesRepository.getPlayerTransactionsExport(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
 
-	getPlayerPromoTransactionsExport(
-		playerId: string,
-		tenantId: string,
-		filters: GetPlayerPromoTransactionsDto,
-	) {
-		return this.gamesRepository.getPlayerPromoTransactionsExport(
-			playerId,
-			tenantId,
-			filters,
-		);
-	}
+  getPlayerPromoTransactionsExport(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerPromoTransactionsDto,
+  ) {
+    return this.gamesRepository.getPlayerPromoTransactionsExport(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
 
-	getPlayerGameSessionsExport(
-		playerId: string,
-		tenantId: string,
-		filters: GetPlayerGameSessionsDto,
-	) {
-		return this.gamesRepository.getPlayerGameSessionsExport(
-			playerId,
-			tenantId,
-			filters,
-		);
-	}
+  getPlayerGameSessionsExport(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerGameSessionsDto,
+  ) {
+    return this.gamesRepository.getPlayerGameSessionsExport(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
 
-	// --- MÉTODOS AÑADIDOS PARA RESTRICCIONES DE JUGADOR ---
+  // --- MÉTODOS AÑADIDOS PARA RESTRICCIONES DE JUGADOR ---
 
-	// Game Restrictions
-	getPlayerGameRestrictions(playerId: string, tenantId: string) {
-		return this.gamesRepository.getPlayerGameRestrictions(playerId, tenantId);
-	}
+  // Game Restrictions
+  getPlayerGameRestrictions(playerId: string, tenantId: string) {
+    return this.gamesRepository.getPlayerGameRestrictions(playerId, tenantId);
+  }
 
-	addPlayerGameRestriction(dto: CreatePlayerGameRestrictionDto) {
-		return this.gamesRepository.addPlayerGameRestriction(dto);
-	}
+  addPlayerGameRestriction(dto: CreatePlayerGameRestrictionDto) {
+    return this.gamesRepository.addPlayerGameRestriction(dto);
+  }
 
-	removePlayerGameRestriction(restrictionId: string) {
-		return this.gamesRepository.removePlayerGameRestriction(restrictionId);
-	}
+  removePlayerGameRestriction(restrictionId: string) {
+    return this.gamesRepository.removePlayerGameRestriction(restrictionId);
+  }
 
-	/**
-	 * Verifica si un jugador tiene acceso a un juego
-	 * @param playerId ID del jugador
-	 * @param gameId ID del juego
-	 * @param tenantId ID del tenant
-	 * @returns Objeto con hasAccess y reason opcional
-	 */
-	checkAccessInGames(playerId: string, gameId: string, tenantId: string) {
-		return this.gamesRepository.checkAccessInGames(playerId, gameId, tenantId);
-	}
+  /**
+   * Verifica si un jugador tiene acceso a un juego
+   * @param playerId ID del jugador
+   * @param gameId ID del juego
+   * @param tenantId ID del tenant
+   * @returns Objeto con hasAccess y reason opcional
+   */
+  checkAccessInGames(playerId: string, gameId: string, tenantId: string) {
+    return this.gamesRepository.checkAccessInGames(playerId, gameId, tenantId);
+  }
 
-	// Producer Restrictions
-	getPlayerProducerRestrictions(playerId: string, tenantId: string) {
-		return this.gamesRepository.getPlayerProducerRestrictions(
-			playerId,
-			tenantId,
-		);
-	}
+  // Producer Restrictions
+  getPlayerProducerRestrictions(playerId: string, tenantId: string) {
+    return this.gamesRepository.getPlayerProducerRestrictions(
+      playerId,
+      tenantId,
+    );
+  }
 
-	addPlayerProducerRestriction(dto: CreatePlayerProducerRestrictionDto) {
-		return this.gamesRepository.addPlayerProducerRestriction(dto);
-	}
+  addPlayerProducerRestriction(dto: CreatePlayerProducerRestrictionDto) {
+    return this.gamesRepository.addPlayerProducerRestriction(dto);
+  }
 
-	removePlayerProducerRestriction(restrictionId: string) {
-		return this.gamesRepository.removePlayerProducerRestriction(restrictionId);
-	}
+  removePlayerProducerRestriction(restrictionId: string) {
+    return this.gamesRepository.removePlayerProducerRestriction(restrictionId);
+  }
 
-	// --- AÑADIDO: Método para buscar productores ---
-	getProducers() {
-		return this.gamesRepository.getProducers();
-	}
+  // --- AÑADIDO: Método para buscar productores ---
+  getProducers() {
+    return this.gamesRepository.getProducers();
+  }
 
-	getPlayerFavoriteGames(playerId: string, tenantId?: string) {
-		return this.gamesRepository.getPlayerFavoritegames(playerId, tenantId);
-	}
+  getPlayerFavoriteGames(playerId: string, tenantId?: string) {
+    return this.gamesRepository.getPlayerFavoritegames(playerId, tenantId);
+  }
 
-	getPlayerFavoriteGame(favoriteGameId: string, tenantId?: string) {
-		return this.gamesRepository.getPlayerFavoritegame(favoriteGameId, tenantId);
-	}
+  getPlayerFavoriteGame(favoriteGameId: string, tenantId?: string) {
+    return this.gamesRepository.getPlayerFavoritegame(favoriteGameId, tenantId);
+  }
 
-	addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
-		return this.gamesRepository.addPlayerFavoriteGame(dto);
-	}
+  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
+    return this.gamesRepository.addPlayerFavoriteGame(dto);
+  }
 
-	removePlayerFavoriteGame(favoritGameId: string) {
-		return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
-	}
+  removePlayerFavoriteGame(favoritGameId: string) {
+    return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
+  }
 
-	getFeaturedGames(tenantId: string) {
-		return this.gamesRepository.getFeaturedGames(tenantId);
-	}
+  getFeaturedGames(tenantId: string) {
+    return this.gamesRepository.getFeaturedGames(tenantId);
+  }
 
-	getFeaturedGame(featuredGameId: string, tenantId?: string) {
-		return this.gamesRepository.getFeaturedGame(featuredGameId, tenantId);
-	}
+  getFeaturedGame(featuredGameId: string, tenantId?: string) {
+    return this.gamesRepository.getFeaturedGame(featuredGameId, tenantId);
+  }
 
-	addFeaturedGame(dto: CreateFeaturedGameDto) {
-		return this.gamesRepository.addFeatureGame(dto);
-	}
+  addFeaturedGame(dto: CreateFeaturedGameDto) {
+    return this.gamesRepository.addFeatureGame(dto);
+  }
 
-	removeFeaturedGame(featuredGameId: string) {
-		return this.gamesRepository.removeFeatureGame(featuredGameId);
-	}
+  removeFeaturedGame(featuredGameId: string) {
+    return this.gamesRepository.removeFeatureGame(featuredGameId);
+  }
 
-	// src/games/games.service.ts
+  // src/games/games.service.ts
 
-	// ... dentro de la clase GamesService ...
+  // ... dentro de la clase GamesService ...
 
-	// --- Método Nuevo para el Endpoint Público ---
-	async getPublicFeaturedGames(tenantId: string, deviceType?: string) {
-		// 1. Obtenemos los juegos (El repo ya filtra los restringidos/bloqueados)
-		const featured = await this.gamesRepository.getFeaturedGames(tenantId);
+  // --- Método Nuevo para el Endpoint Público ---
+  async getPublicFeaturedGames(tenantId: string, deviceType?: string) {
+    // 1. Obtenemos los juegos (El repo ya filtra los restringidos/bloqueados)
+    const featured = await this.gamesRepository.getFeaturedGames(tenantId);
 
-		// 2. Mapeamos para limpiar la estructura (Flatten)
-		let games = featured.map((f) => {
-			const g = f.game;
-			return {
-				id: g.id,
-				title: g.title,
-				producer: g.producer?.name,
-				image: g.thumbnails, // Pasamos las imágenes
-				category: g.category,
-				devices: g.devices || [], // Array ej: ['mobile', 'desktop']
-			};
-		});
+    // 2. Mapeamos para limpiar la estructura (Flatten)
+    let games = featured.map((f) => {
+      const g = f.game;
+      return {
+        id: g.id,
+        title: g.title,
+        producer: g.producer?.name,
+        image: g.thumbnails, // Pasamos las imágenes
+        category: g.category,
+        devices: g.devices || [], // Array ej: ['mobile', 'desktop']
+      };
+    });
 
-		// 3. Filtrado en Memoria por Dispositivo (si se solicita)
-		if (deviceType) {
-			const target = deviceType.toLowerCase();
-			games = games.filter(g =>
-				Array.isArray(g.devices) &&
-				g.devices.some(d => d.toLowerCase() === target)
-			);
-		}
+    // 3. Filtrado en Memoria por Dispositivo (si se solicita)
+    if (deviceType) {
+      const target = deviceType.toLowerCase();
+      games = games.filter(
+        (g) =>
+          Array.isArray(g.devices) &&
+          g.devices.some((d) => d.toLowerCase() === target),
+      );
+    }
 
-		return games;
-	}
-
-
+    return games;
+  }
 }

@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
@@ -38,6 +39,8 @@ export type LaunchGamePlayer = {
 
 @Injectable()
 export class GamesService {
+  private logger = new Logger(GamesService.name)
+  
   constructor(
     private http: SoftSwissHttpService,
     private playersService: PlayersService,
@@ -168,6 +171,8 @@ export class GamesService {
       },
       casino_id: this.env.softswiss.CASINO_ID,
     };
+
+    this.logger.log(`[LAUNCH REAL]: ${JSON.stringify(payload)} `)
 
     return lastValueFrom(
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(

@@ -68,6 +68,7 @@ export class WalletsInternalService extends HttpService {
       'internal/transaction',
       {
         ...payload,
+        tenantId: tenantId,
         gameId: internalGameId.id,
       },
       { headers: {

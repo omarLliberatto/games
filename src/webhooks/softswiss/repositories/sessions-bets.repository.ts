@@ -24,10 +24,6 @@ export class SessionsBetsRepository {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) { }
 
-  private get tenantId() {
-    return this.env.tenant.DEFAULT_ID;
-  }
-
   async getPlayerBalance(playerId: string, currency: string) {
     const balanceResponse = await this.walletsService.getBalance(
       playerId,
@@ -105,7 +101,7 @@ export class SessionsBetsRepository {
       let afterBalance: number = beforeBalance;
 
       console.log({
-        tenant: this.tenantId,
+        tenant: session.tenantId,
         body: {
           playerId: payload.player_id,
           amount,
@@ -119,7 +115,7 @@ export class SessionsBetsRepository {
 
       if (type === 'WIN' || type === 'BET') {
         const walletTx = await this.walletsService.transactionSimulate(
-          this.tenantId,
+          session.tenantId,
           {
             playerId: payload.player_id,
             amount,
@@ -240,6 +236,7 @@ export class SessionsBetsRepository {
           status: 'ROLLED_BACK',
           rollbackId: transaction.id,
         },
+        include: { session: true },
       });
 
       if (bet.type === 'WIN' || bet.type === 'BET') {
@@ -251,7 +248,7 @@ export class SessionsBetsRepository {
             : Number(bet.betAmount);
 
         await this.walletsService.transactionSimulate(
-          this.tenantId,
+          updatedBet.session.tenantId,
           {
             playerId: payload.player_id,
             amount,

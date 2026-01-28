@@ -65,7 +65,7 @@ export class WalletsInternalService extends HttpService {
     console.log('INTERNAL GAME', internalGameId.id, 'FOR GAME', payload.gameId)
 
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
-      'wallets/transactions/simulate',
+      'internal/transaction',
       {
         ...payload,
         gameId: internalGameId.id,

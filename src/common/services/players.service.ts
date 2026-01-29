@@ -30,14 +30,10 @@ export class PlayersService extends HttpService {
         },
       });
 
-      console.log('PLAYER DATA', data)
-  
       const balanceResponse = await this.walletsService.getBalance(
         playerId,
         currency,
       );
-
-      console.log('BALANCE', balanceResponse)
 
       const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
   
@@ -55,13 +51,10 @@ export class PlayersService extends HttpService {
         updatedAt: new Date(data.updatedAt),
         date_of_birth: new Date(data.birthDate),
         registered_at: new Date(data.registeredAt),
-      };
+      }
     } catch (error) {
       const status = error.response?.status;
-  
-
-      console.log('ERROR RESPONSE', error.response.data)
-      console.log(status)
+      console.error('ERROR RESPONSE', error.response.data)
       if (status === 404) {
         throw new NotFoundException('Player not found');
       }

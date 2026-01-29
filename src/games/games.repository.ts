@@ -76,9 +76,6 @@ export class GamesRepository {
           const featuredGameIds = featuredGames.map((fg) => fg.gameId);
           restrictedGameIds = [...restrictedGameIds, ...featuredGameIds];
         }
-
-        console.log('Restricted game IDs:', restrictedGameIds);
-        console.log('Restricted producer IDs:', restrictedProducerIds);
       } catch (error) {
         console.error('Error fetching restrictions from core:', error.message);
         // Continuar sin restricciones si falla la llamada
@@ -201,8 +198,6 @@ export class GamesRepository {
           (restriction) => restriction.is_active && restriction.provider_id,
         )
         .map((restriction) => restriction.provider_id);
-
-      console.log('Restricted producer IDs from core:', restrictedIds);
       return restrictedIds;
     } catch (error) {
       console.error(

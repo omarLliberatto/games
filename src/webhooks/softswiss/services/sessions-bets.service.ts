@@ -23,14 +23,15 @@ export class SessionsBetsService {
   constructor(
     private gamesRepository: GamesRepository,
     private sessionsBetsRepository: SessionsBetsRepository,
-  ) { }
+  ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
     const balance = await this.sessionsBetsRepository.getPlayerBalance(
       playerId,
       currency,
     );
-    if (balance === null) throw new NotFoundException('Received balance is null');
+    if (balance === null)
+      throw new NotFoundException('Received balance is null');
     return { balance: balance.toString() };
   }
 
@@ -39,14 +40,17 @@ export class SessionsBetsService {
     playerIp: string,
     clientType: ClientType,
   ) {
-    const beforePlayerBalance = await this.sessionsBetsRepository.getPlayerBalance(
-      data.player_id,
-      data.currency,
-    );
+    const beforePlayerBalance =
+      await this.sessionsBetsRepository.getPlayerBalance(
+        data.player_id,
+        data.currency,
+      );
 
     try {
       const totalBetAmount = data.transactions.reduce((acc, transaction) => {
-        if (transaction.type.trim().toUpperCase() === SessionTransactionType.WIN)
+        if (
+          transaction.type.trim().toUpperCase() === SessionTransactionType.WIN
+        )
           return acc;
         return acc + Number(transaction.amount);
       }, 0);
@@ -75,7 +79,9 @@ export class SessionsBetsService {
           );
 
         if (!lastSession) {
-          const game = await this.gamesRepository.findByExternalId(data.game_id);
+          const game = await this.gamesRepository.findByExternalId(
+            data.game_id,
+          );
           if (!game) throw new NotFoundException('Game not found');
 
           const session = await this.gamesRepository.createSessionForPlayer({
@@ -99,38 +105,52 @@ export class SessionsBetsService {
 
         // Si no se encuentra la sesión con el ID proporcionado, se lanza excepción.
         if (!sessionById) {
-          throw new NotFoundException(`Session not found with ID ${data.session_payload}`);
+          throw new NotFoundException(
+            `Session not found with ID ${data.session_payload}`,
+          );
         }
         linkedSession = sessionById; // ASIGNACIÓN EN ESTA RAMA
       }
 
-      console.log('LINKED SESSION', linkedSession);
-
       // 3. Modificamos la comprobación a '!' ya que linkedSession ya no es '!'
       if (!linkedSession)
-        throw new NotFoundException(`Not found session for game ${data.game_id}`);
+        throw new NotFoundException(
+          `Not found session for game ${data.game_id}`,
+        );
 
       const handledTransactions: GameSessionTransaction[] = [];
+      let currentBalance = beforePlayerBalance;
 
       for (const transaction of data.transactions) {
-        // ... (el resto del código sigue igual, usando linkedSession)
+        let result: GameSessionTransaction | null = null;
         if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
-          handledTransactions.push(
-            await this.sessionsBetsRepository.handleBet(data, transaction, linkedSession),
+          result = await this.sessionsBetsRepository.handleBet(
+            data,
+            transaction,
+            linkedSession,
+            currentBalance,
           );
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
-          handledTransactions.push(
-            await this.sessionsBetsRepository.handleWin(data, transaction, linkedSession),
+          result = await this.sessionsBetsRepository.handleWin(
+            data,
+            transaction,
+            linkedSession,
+            currentBalance,
           );
+        }
+
+        if (result) {
+          handledTransactions.push(result);
+          currentBalance = Number(result.balanceAfter);
         }
       }
 
-      const player = await this.getPlayerBalance(data.player_id, data.currency);
+      // No necesitamos volver a llamar al servicio de balances si ya tenemos el balance final
+      const finalBalance = currentBalance.toString();
 
-      // ... (el return)
       return {
-        balance: player.balance.toString(),
+        balance: finalBalance,
         round_id_casino: data.round_id,
         transactions: handledTransactions.map((bet) => {
           return {
@@ -145,11 +165,10 @@ export class SessionsBetsService {
         }),
       };
     } catch (error) {
-      console.warn('CATCH ERROR BETWIN')
-      console.error(error)
+      console.warn('CATCH ERROR BETWIN');
+      console.error(error);
       throw error; // Recomiendo re-lanzar el error para que sea manejado por NestJS
     }
-
   }
 
   async handleRollback(data: RollbackBetRequest) {

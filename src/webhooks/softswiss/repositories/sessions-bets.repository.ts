@@ -1,10 +1,7 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
-import {
-  SessionTransactionType,
-  PlayerGameSession,
-} from '@prisma/client';
+import { SessionTransactionType, PlayerGameSession } from '@prisma/client';
 import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
@@ -22,7 +19,7 @@ export class SessionsBetsRepository {
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) { }
+  ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
     const balanceResponse = await this.walletsService.getBalance(
@@ -30,12 +27,7 @@ export class SessionsBetsRepository {
       currency,
     );
 
-    console.log('GOT WALLET FROM WALLETS SERVICE', balanceResponse)
-
     const balance = this.walletsService.extractBalance(balanceResponse);
-
-    console.log('EXTRACTED BALANCE', balance)
-    console.log('---------------------------')
     if (balance === null)
       throw new NotFoundException('Player wallet not found');
 
@@ -44,8 +36,8 @@ export class SessionsBetsRepository {
 
   async findSessionById(id: string) {
     return this.prisma.playerGameSession.findFirst({
-      where: { id: id }
-    })
+      where: { id: id },
+    });
   }
 
   async getLastTodayPlayerSessionForGame(gameId: string, playerId: string) {
@@ -69,6 +61,7 @@ export class SessionsBetsRepository {
     transaction: RequestTransaction,
     type: SessionTransactionType,
     session: PlayerGameSession,
+    currentBalance?: number,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const existingBet = await tx.gameSessionTransaction.findFirst({
@@ -93,25 +86,11 @@ export class SessionsBetsRepository {
           },
         });
       }
-      const beforeBalance = await this.getPlayerBalance(
-        payload.player_id,
-        payload.currency,
-      );
+      const beforeBalance =
+        currentBalance ??
+        (await this.getPlayerBalance(payload.player_id, payload.currency));
       const amount = Number(transaction.amount);
       let afterBalance: number = beforeBalance;
-
-      console.log({
-        tenant: session.tenantId,
-        body: {
-          playerId: payload.player_id,
-          amount,
-          type,
-          referenceId: transaction.id,
-          gameId: payload.game_id,
-          roundId: payload.round_id,
-        }
-
-      })
 
       if (type === 'WIN' || type === 'BET') {
         const walletTx = await this.walletsService.transactionSimulate(
@@ -123,7 +102,7 @@ export class SessionsBetsRepository {
             referenceId: transaction.id,
             gameId: payload.game_id,
             roundId: payload.round_id,
-          }
+          },
         );
         afterBalance =
           this.walletsService.extractBalance(walletTx) ?? beforeBalance;
@@ -152,21 +131,33 @@ export class SessionsBetsRepository {
     });
   }
 
-  async handleBet(payload: BetWinRequest, transaction: RequestTransaction, session: PlayerGameSession) {
+  async handleBet(
+    payload: BetWinRequest,
+    transaction: RequestTransaction,
+    session: PlayerGameSession,
+    currentBalance?: number,
+  ) {
     return this.handleTransaction(
       payload,
       transaction,
       SessionTransactionType.BET,
       session,
+      currentBalance,
     );
   }
 
-  async handleWin(payload: BetWinRequest, transaction: RequestTransaction, session: PlayerGameSession) {
+  async handleWin(
+    payload: BetWinRequest,
+    transaction: RequestTransaction,
+    session: PlayerGameSession,
+    currentBalance?: number,
+  ) {
     return this.handleTransaction(
       payload,
       transaction,
       SessionTransactionType.WIN,
       session,
+      currentBalance,
     );
   }
 
@@ -243,9 +234,7 @@ export class SessionsBetsRepository {
         const reversalType =
           bet.type === 'WIN' ? 'WIN_REVERSAL' : 'BET_REVERSAL';
         const amount =
-          bet.type === 'WIN'
-            ? Number(bet.winAmount)
-            : Number(bet.betAmount);
+          bet.type === 'WIN' ? Number(bet.winAmount) : Number(bet.betAmount);
 
         await this.walletsService.transactionSimulate(
           updatedBet.session.tenantId,
@@ -256,7 +245,7 @@ export class SessionsBetsRepository {
             referenceId: transaction.id,
             gameId: payload.game_id,
             roundId: payload.round_id,
-          }
+          },
         );
       }
 

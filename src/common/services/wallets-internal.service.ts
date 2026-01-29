@@ -37,7 +37,6 @@ export class WalletsInternalService extends HttpService {
 
   async getBalance(playerId: string, currency: string) {
     const he = this.getInternalHeaders()
-    console.log('INTERNAL HEADERS', he)
     
     const { data } = await this.axiosRef.get<WalletBalanceResponse>(
       `/internal/wallets/player/${playerId}/balance/${currency}`,
@@ -62,8 +61,6 @@ export class WalletsInternalService extends HttpService {
       select: { id: true }
     })
 
-    console.log('INTERNAL GAME', internalGameId.id, 'FOR GAME', payload.gameId)
-
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
       'internal/transaction',
       {
@@ -76,8 +73,6 @@ export class WalletsInternalService extends HttpService {
         'x-tenant-id': tenantId,
       }},
     );
-
-    console.log('TRANSACTION RESPONSE', data)
     return data;
   }
 

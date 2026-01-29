@@ -1,253 +1,145 @@
-# AGENTS.md - Coding Guidelines for Agentic AI
+# AGENTS.md - Coding Guidelines for ms-casino-games
 
-This document provides essential information for AI coding agents working with this NestJS-based casino games microservice. It outlines build commands, testing procedures, and code style guidelines to maintain consistency and quality.
+This document outlines build commands, testing procedures, and code style guidelines for AI coding agents working with this NestJS-based casino games microservice.
 
 ## Build and Development Commands
 
-### Installation
+### Installation & Execution
 
 ```bash
-npm install          # Install all dependencies
+npm install          # Install dependencies
+npm run start:dev    # Start in development mode with hot-reload
+npm run build        # Build the application
 ```
 
-### Development
+### Prisma Operations
 
-```bash
-npm run start        # Start the application in production mode
-npm run start:dev    # Start the application in development mode with hot-reload
-npm run start:debug  # Start in debug mode with inspector
-npm run start:prod   # Start the built application (from dist folder)
-```
+- **Split Schema:** Models are in `prisma/schema/*.prisma`.
+- **Generation:** `npx prisma generate` after schema changes.
+- **Studio:** `npx prisma studio` to view data.
 
-### Building
+### Testing & Quality
 
-```bash
-npm run build        # Build the application using NestJS CLI
-```
-
-### Linting and Formatting
-
-```bash
-npm run lint         # Run ESLint with auto-fix
-npm run format       # Format code with Prettier
-```
-
-### Testing
-
-```bash
-npm run test         # Run all unit tests once
-npm run test:watch   # Run tests in watch mode
-npm run test:cov     # Run tests with coverage report
-npm run test:debug   # Run tests in debug mode
-npm run test:e2e     # Run end-to-end tests
-```
-
-To run a single test file:
-
-```bash
-npx jest src/path/to/test-file.spec.ts
-# or
-npm test -- src/path/to/test-file.spec.ts
-```
+- **Unit Tests:** `npm run test`
+- **Single Test:** `npx jest src/path/to/test-file.spec.ts`
+- **Lint & Format:** `npm run lint` / `npm run format`
 
 ## Code Style Guidelines
 
 ### General Principles
 
-1. Follow established NestJS patterns and conventions
-2. Use dependency injection for all services and providers
-3. Maintain clear separation of concerns between modules
-4. Write self-documenting code with descriptive variable and function names
-5. Keep functions small and focused on a single responsibility
-
-### TypeScript and Typing
-
-- Use TypeScript for all code with strict typing
-- Define interfaces for all DTOs and complex data structures
-- Use proper generic types where applicable
-- Avoid using `any` type - prefer `unknown` when type is truly unknown
-- Use `undefined` instead of `null` where possible (project is configured with strictNullChecks: false)
+- **NestJS Architecture:** Follow Modules > Controllers > Services > Repositories.
+- **Dependency Injection:** Use constructor-based DI exclusively.
+- **Typing:** Use strict TypeScript. Avoid `any`. Define interfaces for DTOs and models.
+- **Environment:** Use `src/config.ts` and `src/env-schema.ts`. Inject config with `@Inject(config.KEY)`.
 
 ### Module Structure
 
-All modules should follow this pattern:
+Each feature module in `src/` should follow:
 
 ```
-src/
-  module-name/
-    module-name.controller.ts
-    module-name.service.ts
-    module-name.module.ts
-    module-name.repository.ts (if data access is needed)
-    dtos/
-      *.dto.ts
-    types/
-      *.ts
+src/module-name/
+  module-name.controller.ts
+  module-name.service.ts
+  module-name.repository.ts
+  dtos/             # Input validation with class-validator
+  types/            # Internal interfaces and types
 ```
 
 ### Import Organization
 
-1. Standard Node.js modules (e.g., `path`, `fs`)
-2. Third-party libraries (e.g., `@nestjs/*`, `rxjs`, `class-validator`)
-3. Project imports in order of:
-   - Aliased imports first: `@/*`, `@common/*`, `@modules/*`, `@db/*`
-   - Relative path imports: `../`, `./`
-4. Separate each group with a blank line
-5. Within each group, sort alphabetically
+1. Node.js built-ins.
+2. NestJS and third-party libraries.
+3. Aliased internal imports:
+   - `@/*` -> `src/`
+   - `@common/*` -> `src/common/`
+   - `@db/*` -> `src/database/`
+4. Relative imports (`./`, `../`) for files within the same module.
+   _Sort alphabetically within groups and separate groups with a blank line._
 
-Example:
+### Conventions
 
-```typescript
-import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { GamesController } from './games.controller';
-import { GamesService } from './games.service';
-import { GamesRepository } from './games.repository';
-import { Game } from './game.entity';
-import { CreateGameDto } from './dto/create-game.dto';
-```
+- **Naming:** PascalCase (Classes/Interfaces), camelCase (Variables/Methods), UPPER_CASE (Constants).
+- **Error Handling:** Use `HttpException` and its subclasses (e.g., `NotFoundException`, `BadRequestException`).
+  ```typescript
+  throw new HttpException('Message', HttpStatus.BAD_REQUEST);
+  ```
+- **Logging:** Use `@nestjs/common` `Logger` with a context name.
+- **Swagger:** Decorate DTOs with `@ApiProperty()` and controllers with `@ApiResponse()`. Access docs at `/api/docs`.
+- **Database:** All DB operations MUST go through the Repository pattern using `PrismaService`.
+- **Async:** Use `async/await` for asynchronous operations. Prefer `lastValueFrom` when working with RxJS Observables from `HttpService`.
+- **Validation:** Use `ValidationPipe` with `transform: true` and `forbidNonWhitelisted: true`.
 
-### Controller Conventions
+### Global Configuration & Standards
 
-- Controllers should be RESTful where possible
-- Use appropriate HTTP status codes
-- Use NestJS validation with class-validator
-- Implement proper error handling with try/catch or exception filters
-- Use appropriate HTTP methods (GET, POST, PUT, PATCH, DELETE)
-- Use proper response typing with `@ApiResponse()` decorators
-
-### Service Conventions
-
-- Services should encapsulate business logic
-- Keep services stateless when possible
-- Use repository pattern for data access
-- Handle asynchronous operations with RxJS Observables or async/await
-- Implement proper error handling and logging
-
-### Naming Conventions
-
-- Use PascalCase for classes, interfaces, and types
-- Use camelCase for variables, functions, and methods
-- Use UPPER_CASE for constants
-- Use descriptive names that clearly indicate purpose
-- Use verbs for functions (getUserById, calculateTotal)
-- Use nouns for data containers (User, Game, Config)
-
-### Documentation and Comments
-
-- Use JSDoc/TypeDoc comments for all public methods and classes
-- Export interfaces and types should be well-documented
-- Complex business logic should have inline comments explaining "why" not "what"
-- All DTOs should have `@ApiProperty()` decorators for Swagger documentation
-
-### Error Handling
-
-- Use NestJS exception filters and HttpException classes
-- Log errors appropriately with context
-- Don't expose internal error details to clients
-- Use appropriate HTTP status codes in responses
-
-### Dependency Injection
-
-- Use constructor injection exclusively
-- Services should be provided in appropriate modules
-- Use `@Injectable()` decorator for all services
-- Avoid circular dependencies between modules
+- **Timezone:** Forced to UTC via `process.env.TZ = 'UTC'` in `main.ts` for regulatory compliance (GLI).
+- **API Versioning:** Global prefix is `api/v1`.
+- **Error Filtering:** `GlobalErrorHandler` is applied globally to catch and format exceptions.
+- **Raw Body:** Available on the request object as `req.rawBody` (useful for webhook signature verification).
 
 ### Configuration
 
-- Use `@nestjs/config` for environment-based configuration
-- Store configuration in `src/config.ts` with appropriate validation
-- Use `@Inject(config.KEY) private env: ConfigType<typeof config>` pattern
+Environment variables are managed through a validated configuration object:
 
-### Testing
+- Define schema in `src/env-schema.ts`.
+- Register in `src/config.ts`.
+- Usage:
 
-- Write unit tests for all services and utility functions
-- Use Jest for testing framework
-- Mock external dependencies
-- Test both success and error cases
-- Use test doubles (mocks, stubs, spies) appropriately
-- Each feature should have corresponding unit tests
+  ```typescript
+  constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {}
+  // Access: this.env.softswiss.CASINO_ID
+  ```
 
-## Code Examples
+- **Logging:** Use `@nestjs/common` `Logger` with a context name.
+- **Swagger:** Decorate DTOs with `@ApiProperty()` and controllers with `@ApiResponse()`.
+- **Database:** All DB operations MUST go through the Repository pattern using `PrismaService`.
+- **Async:** Use `async/await` for asynchronous operations. Prefer `lastValueFrom` when working with RxJS Observables from `HttpService`.
 
-### Controller Example
+### Configuration
+
+Environment variables are managed through a validated configuration object:
+
+- Define schema in `src/env-schema.ts`.
+- Register in `src/config.ts`.
+- Usage:
+  ```typescript
+  constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {}
+  // Access: this.env.softswiss.CASINO_ID
+  ```
+
+### Testing Guidelines
+
+- **Unit Tests:** Place next to the file being tested (e.g., `module.service.spec.ts`).
+- **Mocks:** Use `@nestjs/testing` `Test.createTestingModule` and `.overrideProvider()`.
+- **Coverage:** Aim for high coverage on business logic in services.
+
+## Architecture Overview
+
+Key modules include:
+
+- **Games:** Core catalog, sessions, and management.
+- **Softswiss:** Primary provider integration (Launcher, Demo, Real).
+- **Webhooks:** Handler for external provider callbacks (Softswiss, etc.).
+- **Freespins:** Promotion and bonus management.
+- **Tenant-Restrictions:** Multi-tenancy access control.
+- **Common:** Shared services (Players, Geolocation, HTTP clients, Game Restrictions).
+- **Sync:** Game data synchronization logic from external APIs.
+- **GLI Reports:** Regulatory reporting for different jurisdictions.
+- **Database:** Prisma integration and repositories.
+
+## Example Controller
 
 ```typescript
-import { Controller, Get, Param } from '@nestjs/common';
-import { ApiResponse } from '@nestjs/swagger';
-
+@ApiTags('Games')
 @Controller('games')
 export class GamesController {
   constructor(private readonly gamesService: GamesService) {}
 
   @Get(':id')
+  @ApiOperation({ summary: 'Get game by ID' })
   @ApiResponse({ status: 200, type: GameDto })
-  @ApiResponse({ status: 404, description: 'Game not found' })
-  async getGame(@Param('id') id: string) {
+  findOne(@Param('id') id: string) {
     return this.gamesService.findById(id);
   }
 }
 ```
-
-### Service Example
-
-```typescript
-import { Injectable } from '@nestjs/common';
-
-@Injectable()
-export class GamesService {
-  constructor(private readonly gamesRepository: GamesRepository) {}
-
-  async findById(id: string) {
-    try {
-      return await this.gamesRepository.findById(id);
-    } catch (error) {
-      throw new GameNotFoundException(id);
-    }
-  }
-}
-```
-
-### Configuration Example
-
-```typescript
-// config.ts
-import { registerAs } from '@nestjs/config';
-
-export default registerAs('app', () => ({
-  port: process.env.PORT || 3000,
-  database: {
-    host: process.env.DATABASE_HOST,
-    port: parseInt(process.env.DATABASE_PORT, 10) || 5432,
-  },
-}));
-
-// Usage in service
-export class GamesService {
-  constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {}
-}
-```
-
-### Environment Variables
-
-The application uses the following environment variables:
-
-- `PORT` - Server port (default: 3000)
-- `DATABASE_HOST` - Database host
-- `DATABASE_PORT` - Database port
-- `DATABASE_USER` - Database user
-- `DATABASE_PASSWORD` - Database password
-- `DATABASE_NAME` - Database name
-
-## Architecture Overview
-
-This is a NestJS-based microservice for casino games management with the following key modules:
-
-1. **Games Module** - Core game management
-2. **Webhooks Module** - Integration with external providers
-3. **Tenant Restrictions Module** - Multi-tenancy access controls
-4. **Auth Module** - Authentication and authorization
-5. **Prisma Module** - Database access layer
-
-All database operations are handled through Prisma ORM with a centralized repository pattern.

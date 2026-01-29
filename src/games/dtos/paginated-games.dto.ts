@@ -54,6 +54,7 @@ export class PaginatedGamesDto extends PaginationQueryDto {
   live: boolean;
 
   @IsOptional()
+  @Transform(({ value }) => (value === '' ? undefined : value))
   @IsEnum(GameCategory)
   @ApiProperty({
     required: false,

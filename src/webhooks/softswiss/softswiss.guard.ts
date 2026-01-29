@@ -29,8 +29,6 @@ export class SoftswissGuard implements CanActivate {
       },
     };
 
-    return true
-
     const expectedSignature = this.createSignature(body);
     const signature = request.headers['x-request-sign'];
 

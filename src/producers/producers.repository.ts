@@ -5,11 +5,22 @@ import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class ProducersRepository {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService) { }
 
-  async getAll(params: GetProducersListDto) {
+  async getAll(params: GetProducersListDto, tenantId?: string) {
     const where: Prisma.GameProducerWhereInput = {};
     const countWhere: Prisma.GameWhereInput = {};
+
+    if (tenantId) {
+      const excludedProducers = await this.prisma.producerExclusion.findMany({
+        select: { producerId: true },
+        where: { tenantId }
+      })
+
+      const producerIds = excludedProducers.map((producer) => producer.producerId)
+      where.id = { notIn: producerIds }
+    }
+
 
     if (params.search)
       where.name = { contains: params.search, mode: 'insensitive' };

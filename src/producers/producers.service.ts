@@ -7,8 +7,8 @@ import { GetProducersListDto } from './dtos/get-producers-list.dto';
 export class ProducersService {
   constructor(private producersRepository: ProducersRepository) {}
 
-  async getAll(params: GetProducersListDto) {
-    return this.producersRepository.getAll(params);
+  async getAll(params: GetProducersListDto, tenantId?: string) {
+    return this.producersRepository.getAll(params, tenantId);
   }
 
   async getById(id: string) {

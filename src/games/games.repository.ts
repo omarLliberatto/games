@@ -32,7 +32,15 @@ export class GamesRepository {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
     private geolocation: GeolocationService,
     private httpService: HttpService,
-  ) {}
+  ) { }
+
+  private async getTenantProducerRestrictions(tenantId: string) {
+    console.log('SEARCHING RESTRICTED PRODUCERS FOR TENANT', tenantId)
+    return this.prisma.producerExclusion.findMany({
+      select: { producerId: true },
+      where: { tenantId }
+    })
+  }
 
   async findAll(
     params: PaginatedGamesDto,
@@ -60,17 +68,20 @@ export class GamesRepository {
         const [gameRestrictions, producerRestrictions, featuredGames] =
           await Promise.all([
             this.getGameRestrictionsFromCore(tenantId),
-            this.getProducerRestrictionsFromCore(tenantId),
+            // this.getProducerRestrictionsFromCore(tenantId),
+            this.getTenantProducerRestrictions(tenantId),
             excludeFeaturedFromList
               ? this.prisma.featuredGame.findMany({
-                  where: { tenantId },
-                  select: { gameId: true },
-                })
+                where: { tenantId },
+                select: { gameId: true },
+              })
               : Promise.resolve([]),
           ]);
 
         restrictedGameIds = gameRestrictions;
-        restrictedProducerIds = producerRestrictions;
+        restrictedProducerIds = producerRestrictions.map((restriction) => restriction.producerId);
+
+        console.log('[RESTRICTED PRODUCERS]', restrictedProducerIds)
 
         if (excludeFeaturedFromList && featuredGames.length > 0) {
           const featuredGameIds = featuredGames.map((fg) => fg.gameId);
@@ -641,11 +652,11 @@ export class GamesRepository {
       playerId: transaction.session?.playerId,
       game: transaction.session?.game
         ? {
-            id: transaction.session.game.id,
-            title: transaction.session.game.title,
-            category: transaction.session.game.category,
-            producerName: transaction.session.game.producer?.name,
-          }
+          id: transaction.session.game.id,
+          title: transaction.session.game.title,
+          category: transaction.session.game.category,
+          producerName: transaction.session.game.producer?.name,
+        }
         : null,
       createdAt: transaction.createdAt,
       updatedAt: transaction.updatedAt,
@@ -664,11 +675,11 @@ export class GamesRepository {
       createdAt: session.createdAt,
       game: session.game
         ? {
-            id: session.game.id,
-            title: session.game.title,
-            category: session.game.category,
-            producerName: session.game.producer?.name,
-          }
+          id: session.game.id,
+          title: session.game.title,
+          category: session.game.category,
+          producerName: session.game.producer?.name,
+        }
         : null,
     }));
   }
@@ -751,11 +762,11 @@ export class GamesRepository {
       provider: transaction.provider,
       game: transaction.game
         ? {
-            id: transaction.game.id,
-            title: transaction.game.title,
-            category: transaction.game.category,
-            producerName: transaction.game.producer?.name,
-          }
+          id: transaction.game.id,
+          title: transaction.game.title,
+          category: transaction.game.category,
+          producerName: transaction.game.producer?.name,
+        }
         : null,
     }));
   }

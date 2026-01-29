@@ -7,6 +7,7 @@ import {
   Post,
   HttpCode,
   Body,
+  Headers
 } from '@nestjs/common';
 import { ProducersService } from './producers.service';
 import {
@@ -22,12 +23,15 @@ import { GameProducer } from '@prisma/client';
 @Controller('producers')
 @ApiTags('Producers')
 export class ProducersController {
-  constructor(private readonly producersService: ProducersService) {}
+  constructor(private readonly producersService: ProducersService) { }
 
   @Get('')
   @ApiOkResponse({ type: [ProducersListResponse] })
-  async getAll(@Query() params: GetProducersListDto) {
-    return this.producersService.getAll(params);
+  async getAll(
+    @Query() params: GetProducersListDto,
+    @Headers('x-tenant-id') tenantIdHeader?: string
+  ) {
+    return this.producersService.getAll(params, tenantIdHeader);
   }
 
   @Get(':id')

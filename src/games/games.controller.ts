@@ -73,8 +73,9 @@ export class GamesController {
   ) {
     // Prioridad: Tenant del usuario autenticado (si hay guard) > Header explicito > undefined
     const tenantId = request.user?.tenantId || tenantIdHeader;
+    const deviceType = getClientDeviceType(request)
 
-    return this.gamesService.findAll(params, tenantId);
+    return this.gamesService.findAll(params, deviceType, tenantId);
   }
 
   @Get('categories')
@@ -86,9 +87,10 @@ export class GamesController {
   // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
   @Get('featured')
   @ApiResponse({ status: 200 })
-  getFeatured(@Headers('x-tenant-id') tenantId: string) {
+  getFeatured(@Headers('x-tenant-id') tenantId: string, @Req() request: Request,) {
     // Llama al método del repositorio que ya tienes
-    return this.gamesService.getFeaturedGames(tenantId);
+    const deviceType = getClientDeviceType(request)
+    return this.gamesService.getFeaturedGames(tenantId, deviceType);
   }
   // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
 
@@ -322,7 +324,8 @@ export class GamesController {
     @Req() request: Request,
   ) {
     const tenantId = request.user?.tenantId;
-    return this.gamesService.getPlayerFavoriteGames(playerId, tenantId);
+    const deviceType = getClientDeviceType(request)
+    return this.gamesService.getPlayerFavoriteGames(playerId, deviceType, tenantId);
   }
 
   @Get('players/favorite/games/:favoriteGameId')
@@ -359,8 +362,11 @@ export class GamesController {
   @ApiSecurity('bearer')
   getFeaturedGamesManagement(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
+    @Req() request: Request,
+
   ) {
-    return this.gamesService.getFeaturedGames(tenantId);
+    const deviceType = getClientDeviceType(request)
+    return this.gamesService.getFeaturedGames(tenantId, deviceType);
   }
 
   @Get('tenants/featured/games/:featuredGameId')

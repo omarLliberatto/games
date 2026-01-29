@@ -50,10 +50,11 @@ export class GamesService {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  findAll(params: PaginatedGamesDto, tenantId?: string) {
+  findAll(params: PaginatedGamesDto, deviceType: 'desktop' | 'mobile', tenantId?: string) {
     return this.gamesRepository.findAll(
       params,
       params.excludeFeatured,
+      deviceType,
       tenantId,
     );
   }
@@ -377,8 +378,8 @@ export class GamesService {
     return this.gamesRepository.getProducers();
   }
 
-  getPlayerFavoriteGames(playerId: string, tenantId?: string) {
-    return this.gamesRepository.getPlayerFavoritegames(playerId, tenantId);
+  getPlayerFavoriteGames(playerId: string, deviceType: 'desktop' | 'mobile', tenantId?: string) {
+    return this.gamesRepository.getPlayerFavoritegames(playerId, deviceType, tenantId);
   }
 
   getPlayerFavoriteGame(favoriteGameId: string, tenantId?: string) {
@@ -393,8 +394,8 @@ export class GamesService {
     return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
   }
 
-  getFeaturedGames(tenantId: string) {
-    return this.gamesRepository.getFeaturedGames(tenantId);
+  getFeaturedGames(tenantId: string, deviceType: 'desktop' | 'mobile') {
+    return this.gamesRepository.getFeaturedGames(tenantId, deviceType);
   }
 
   getFeaturedGame(featuredGameId: string, tenantId?: string) {

@@ -44,6 +44,7 @@ export class GamesRepository {
   async findAll(
     params: PaginatedGamesDto,
     excludeFeaturedFromList: boolean,
+    deviceType: 'desktop' | 'mobile',
     tenantId?: string,
   ): Promise<PaginateResult<GameListDto>> {
     const where: Prisma.GameWhereInput = { active: true };
@@ -66,8 +67,7 @@ export class GamesRepository {
       try {
         const [gameRestrictions, producerRestrictions, featuredGames] =
           await Promise.all([
-            this.getGameRestrictionsFromCore(tenantId),
-            // this.getProducerRestrictionsFromCore(tenantId),
+            this.getGameRestrictionsFromCore(tenantId, deviceType),
             this.getTenantProducerRestrictions(tenantId),
             excludeFeaturedFromList
               ? this.prisma.featuredGame.findMany({
@@ -146,6 +146,7 @@ export class GamesRepository {
    */
   private async getGameRestrictionsFromCore(
     tenantId: string,
+    deviceType?: 'tablet' | 'desktop' | 'mobile',
   ): Promise<string[]> {
     try {
       const url = `${this.env.core.SERVICE_URL}/game-restrictions`;
@@ -164,9 +165,12 @@ export class GamesRepository {
           ? response.data
           : [];
 
+      console.log('RESTRICIONS', restrictions)
+
       // Filtrar solo los juegos que están activamente restringidos
       const restrictedIds = restrictions
-        .filter((restriction) => restriction.is_active && restriction.game_id)
+        .filter((restriction) => restriction.is_active && restriction.game_id && restriction.device_type === deviceType)
+        .filter((restriction) => deviceType? restriction.deviceType === deviceType : true)
         .map((restriction) => restriction.game_id);
 
       return restrictedIds;
@@ -932,7 +936,7 @@ export class GamesRepository {
   }
 
   // --- Player Favorite Games ---
-  async getPlayerFavoritegames(playerId: string, tenantId?: string) {
+  async getPlayerFavoritegames(playerId: string, deviceType: 'desktop' | 'mobile', tenantId?: string) {
     const favoriteGames = await this.prisma.playerFavoriteGames.findMany({
       where: { playerId },
       include: {
@@ -962,7 +966,7 @@ export class GamesRepository {
     // Obtener restricciones y filtrar
     try {
       const [gameRestrictions, producerRestrictions] = await Promise.all([
-        this.getGameRestrictionsFromCore(tenantId),
+        this.getGameRestrictionsFromCore(tenantId, deviceType),
         this.getProducerRestrictionsFromCore(tenantId),
       ]);
 
@@ -1059,14 +1063,14 @@ export class GamesRepository {
     });
   }
 
-  async getFeaturedGames(tenantId: string) {
+  async getFeaturedGames(tenantId: string, deviceType?: 'desktop' | 'mobile') {
     // 1. Obtener restricciones (igual que antes)
     let restrictedGameIds: string[] = [];
     let restrictedProducerIds: string[] = [];
 
     try {
       const [gameRestrictions, producerRestrictions] = await Promise.all([
-        this.getGameRestrictionsFromCore(tenantId),
+        this.getGameRestrictionsFromCore(tenantId, deviceType),
         this.getTenantProducerRestrictions(tenantId),
       ]);
 

@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 import { HttpService } from '@nestjs/axios';
@@ -1097,9 +1097,10 @@ export class GamesRepository {
           },
         },
       },
-      orderBy: {
-        createdAt: 'desc',
-      },
+      orderBy: [
+        { position: 'asc' },
+        { createdAt: 'desc' },
+      ],
     });
 
     // 3. Filtrar restringidos (igual que antes)
@@ -1145,8 +1146,23 @@ export class GamesRepository {
   }
 
   addFeatureGame(dto: CreateFeaturedGameDto) {
-    return this.prisma.featuredGame.create({
-      data: dto,
+    return this.prisma.$transaction(async (tx) => {
+      const [maxResult, total] = await Promise.all([
+        tx.featuredGame.aggregate({
+          where: { tenantId: dto.tenantId },
+          _max: { position: true },
+        }),
+        tx.featuredGame.count({ where: { tenantId: dto.tenantId } }),
+      ]);
+      const base = maxResult._max.position ?? total;
+      const nextPosition = base + 1;
+
+      return tx.featuredGame.create({
+        data: {
+          ...dto,
+          position: nextPosition,
+        },
+      });
     });
   }
 
@@ -1154,5 +1170,79 @@ export class GamesRepository {
     return this.prisma.featuredGame.delete({
       where: { id: featuredGameId },
     });
+  }
+
+  async reorderFeaturedGames(
+    tenantId: string,
+    items: { id: string; position: number }[],
+  ) {
+    if (!items.length) {
+      throw new BadRequestException('Items must not be empty');
+    }
+
+    const featuredGames = await this.prisma.featuredGame.findMany({
+      where: { tenantId },
+      select: { id: true, position: true, createdAt: true },
+      orderBy: [
+        { position: 'asc' },
+        { createdAt: 'desc' },
+      ],
+    });
+
+    if (!featuredGames.length) return [];
+
+    const existingIds = new Set(featuredGames.map((game) => game.id));
+    const seenIds = new Set<string>();
+    const seenPositions = new Set<number>();
+
+    for (const item of items) {
+      if (!existingIds.has(item.id)) {
+        throw new BadRequestException(
+          `Featured game does not belong to tenant: ${item.id}`,
+        );
+      }
+      if (seenIds.has(item.id)) {
+        throw new BadRequestException(`Duplicate featured game id: ${item.id}`);
+      }
+      if (seenPositions.has(item.position)) {
+        throw new BadRequestException(
+          `Duplicate position provided: ${item.position}`,
+        );
+      }
+      seenIds.add(item.id);
+      seenPositions.add(item.position);
+    }
+
+    const orderedProvided = [...items].sort(
+      (left, right) => left.position - right.position,
+    );
+    // Items missing in the request are appended at the end preserving current order.
+    const missing = featuredGames.filter((game) => !seenIds.has(game.id));
+    missing.sort((left, right) => {
+      const leftPosition = left.position ?? Number.MAX_SAFE_INTEGER;
+      const rightPosition = right.position ?? Number.MAX_SAFE_INTEGER;
+      if (leftPosition !== rightPosition) return leftPosition - rightPosition;
+      return right.createdAt.getTime() - left.createdAt.getTime();
+    });
+
+    const orderedIds = [
+      ...orderedProvided.map((item) => item.id),
+      ...missing.map((item) => item.id),
+    ];
+    const updates = orderedIds.map((id, index) => ({
+      id,
+      position: index + 1,
+    }));
+
+    await this.prisma.$transaction(
+      updates.map((item) =>
+        this.prisma.featuredGame.update({
+          where: { id: item.id },
+          data: { position: item.position },
+        }),
+      ),
+    );
+
+    return this.getFeaturedGames(tenantId);
   }
 }

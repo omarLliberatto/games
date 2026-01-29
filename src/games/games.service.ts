@@ -24,6 +24,7 @@ import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
+import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -406,6 +407,10 @@ export class GamesService {
 
   removeFeaturedGame(featuredGameId: string) {
     return this.gamesRepository.removeFeatureGame(featuredGameId);
+  }
+
+  reorderFeaturedGames(tenantId: string, dto: ReorderFeaturedGamesDto) {
+    return this.gamesRepository.reorderFeaturedGames(tenantId, dto.items);
   }
 
   // src/games/games.service.ts

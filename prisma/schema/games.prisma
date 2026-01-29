@@ -171,11 +171,13 @@ model FeaturedGame {
   id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tenantId   String   @map("tenant_id")
   gameId    String   @map("game_id") @db.Uuid
+  position Int?     @map("position")
   
   createdAt  DateTime @default(now()) @map("created_at")
   game Game @relation(fields: [gameId], references: [id])
   
   @@unique([tenantId, gameId])
   @@index([tenantId])
+  @@index([tenantId, position])
   @@map("featured_games")
 }

@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Patch,
   Post,
   Query,
   Req,
@@ -39,6 +40,7 @@ import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
+import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -376,6 +378,14 @@ export class GamesController {
   @HttpCode(HttpStatus.CREATED)
   addFeatureGame(@Body(new ValidationPipe()) dto: CreateFeaturedGameDto) {
     return this.gamesService.addFeaturedGame(dto);
+  }
+
+  @Patch('tenants/:tenantId/featured/games/order')
+  reorderFeaturedGames(
+    @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
+    @Body(new ValidationPipe()) dto: ReorderFeaturedGamesDto,
+  ) {
+    return this.gamesService.reorderFeaturedGames(tenantId, dto);
   }
 
   @Delete('tenants/featured/games/:featuredGameId')

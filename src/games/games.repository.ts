@@ -115,6 +115,7 @@ export class GamesRepository {
       }
     }
 
+
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
       args: {
         omit: {
@@ -1069,11 +1070,11 @@ export class GamesRepository {
     try {
       const [gameRestrictions, producerRestrictions] = await Promise.all([
         this.getGameRestrictionsFromCore(tenantId),
-        this.getProducerRestrictionsFromCore(tenantId),
+        this.getTenantProducerRestrictions(tenantId),
       ]);
 
       restrictedGameIds = gameRestrictions;
-      restrictedProducerIds = producerRestrictions;
+      restrictedProducerIds = producerRestrictions.map(restriction => restriction.producerId);
     } catch (error) {
       console.error(
         'Error fetching restrictions for featured games:',

@@ -35,7 +35,6 @@ export class GamesRepository {
   ) { }
 
   private async getTenantProducerRestrictions(tenantId: string) {
-    console.log('SEARCHING RESTRICTED PRODUCERS FOR TENANT', tenantId)
     return this.prisma.producerExclusion.findMany({
       select: { producerId: true },
       where: { tenantId }
@@ -80,8 +79,6 @@ export class GamesRepository {
 
         restrictedGameIds = gameRestrictions;
         restrictedProducerIds = producerRestrictions.map((restriction) => restriction.producerId);
-
-        console.log('[RESTRICTED PRODUCERS]', restrictedProducerIds)
 
         if (excludeFeaturedFromList && featuredGames.length > 0) {
           const featuredGameIds = featuredGames.map((fg) => fg.gameId);

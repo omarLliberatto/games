@@ -165,7 +165,6 @@ export class GamesRepository {
           ? response.data
           : [];
 
-      console.log('RESTRICIONS', restrictions)
 
       // Filtrar solo los juegos que están activamente restringidos
       const restrictedIds = restrictions

@@ -40,8 +40,8 @@ export type LaunchGamePlayer = {
 
 @Injectable()
 export class GamesService {
-  private logger = new Logger(GamesService.name)
-  
+  private logger = new Logger(GamesService.name);
+
   constructor(
     private http: SoftSwissHttpService,
     private playersService: PlayersService,
@@ -50,12 +50,18 @@ export class GamesService {
     @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) {}
 
-  findAll(params: PaginatedGamesDto, deviceType: 'desktop' | 'mobile', tenantId?: string) {
+  findAll(
+    params: PaginatedGamesDto,
+    deviceType: 'desktop' | 'mobile',
+    tenantId?: string,
+    playerId?: string,
+  ) {
     return this.gamesRepository.findAll(
       params,
       params.excludeFeatured,
       deviceType,
       tenantId,
+      playerId,
     );
   }
 
@@ -174,7 +180,7 @@ export class GamesService {
       casino_id: this.env.softswiss.CASINO_ID,
     };
 
-    this.logger.log(`[LAUNCH REAL]: ${JSON.stringify(payload)} `)
+    this.logger.log(`[LAUNCH REAL]: ${JSON.stringify(payload)} `);
 
     return lastValueFrom(
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
@@ -378,8 +384,16 @@ export class GamesService {
     return this.gamesRepository.getProducers();
   }
 
-  getPlayerFavoriteGames(playerId: string, deviceType: 'desktop' | 'mobile', tenantId?: string) {
-    return this.gamesRepository.getPlayerFavoritegames(playerId, deviceType, tenantId);
+  getPlayerFavoriteGames(
+    playerId: string,
+    deviceType: 'desktop' | 'mobile',
+    tenantId?: string,
+  ) {
+    return this.gamesRepository.getPlayerFavoritegames(
+      playerId,
+      deviceType,
+      tenantId,
+    );
   }
 
   getPlayerFavoriteGame(favoriteGameId: string, tenantId?: string) {
@@ -394,8 +408,16 @@ export class GamesService {
     return this.gamesRepository.removePlayerFavoriteGame(favoritGameId);
   }
 
-  getFeaturedGames(tenantId: string, deviceType: 'desktop' | 'mobile') {
-    return this.gamesRepository.getFeaturedGames(tenantId, deviceType);
+  getFeaturedGames(
+    tenantId: string,
+    deviceType: 'desktop' | 'mobile',
+    playerId?: string,
+  ) {
+    return this.gamesRepository.getFeaturedGames(
+      tenantId,
+      deviceType,
+      playerId,
+    );
   }
 
   getFeaturedGame(featuredGameId: string, tenantId?: string) {
@@ -419,9 +441,17 @@ export class GamesService {
   // ... dentro de la clase GamesService ...
 
   // --- Método Nuevo para el Endpoint Público ---
-  async getPublicFeaturedGames(tenantId: string, deviceType?: string) {
+  async getPublicFeaturedGames(
+    tenantId: string,
+    deviceType?: string,
+    playerId?: string,
+  ) {
     // 1. Obtenemos los juegos (El repo ya filtra los restringidos/bloqueados)
-    const featured = await this.gamesRepository.getFeaturedGames(tenantId);
+    const featured = await this.gamesRepository.getFeaturedGames(
+      tenantId,
+      undefined,
+      playerId,
+    );
 
     // 2. Mapeamos para limpiar la estructura (Flatten)
     let games = featured.map((f) => {

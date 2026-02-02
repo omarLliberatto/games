@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
 import { HttpService } from '@nestjs/axios';
@@ -10,11 +16,7 @@ import { paginate } from '@common/utils/pagination';
 import { GameListDto } from './dtos/game.response';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
-import {
-  Prisma,
-  SessionTransactionType,
-  TransactionStatus,
-} from '@prisma/client';
+import { Prisma, TransactionStatus } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
@@ -24,21 +26,71 @@ import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
+import { PlayerResolverService } from './lib/player-resolver.service';
 
 @Injectable()
 export class GamesRepository {
+  private logger = new Logger(GamesRepository.name);
+
   constructor(
     private prisma: PrismaService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
     private geolocation: GeolocationService,
     private httpService: HttpService,
-  ) { }
+    private playerResolver: PlayerResolverService,
+  ) {}
 
   private async getTenantProducerRestrictions(tenantId: string) {
     return this.prisma.producerExclusion.findMany({
       select: { producerId: true },
-      where: { tenantId }
-    })
+      where: { tenantId },
+    });
+  }
+
+  private async getMergedRestrictions(
+    tenantId: string,
+    deviceType?: 'desktop' | 'mobile',
+    playerId?: string,
+  ): Promise<{ restrictedGameIds: string[]; restrictedProducerIds: string[] }> {
+    try {
+      const [
+        gameRestrictions,
+        producerRestrictions,
+        playerGameRestrictions,
+        playerProducerRestrictions,
+      ] = await Promise.all([
+        this.getGameRestrictionsFromCore(tenantId, deviceType),
+        this.getTenantProducerRestrictions(tenantId),
+        playerId
+          ? firstValueFrom(
+              this.playerResolver.getRestrictedGames(playerId, tenantId),
+            )
+          : Promise.resolve({ data: [] }),
+        playerId
+          ? firstValueFrom(
+              this.playerResolver.getRestrictedProducers(playerId, tenantId),
+            )
+          : Promise.resolve({ data: [] }),
+      ]);
+
+      const restrictedGameIds = [
+        ...gameRestrictions,
+        ...playerGameRestrictions.data
+          .filter((r) => r.isActive)
+          .map((r) => r.gameId),
+      ];
+      const restrictedProducerIds = [
+        ...producerRestrictions.map((restriction) => restriction.producerId),
+        ...playerProducerRestrictions.data
+          .filter((r) => r.isActive)
+          .map((r) => r.producerId),
+      ];
+
+      return { restrictedGameIds, restrictedProducerIds };
+    } catch (error) {
+      this.logger.error(`Error fetching merged restrictions: ${error.message}`);
+      return { restrictedGameIds: [], restrictedProducerIds: [] };
+    }
   }
 
   async findAll(
@@ -46,6 +98,7 @@ export class GamesRepository {
     excludeFeaturedFromList: boolean,
     deviceType: 'desktop' | 'mobile',
     tenantId?: string,
+    playerId?: string,
   ): Promise<PaginateResult<GameListDto>> {
     const where: Prisma.GameWhereInput = { active: true };
 
@@ -59,34 +112,28 @@ export class GamesRepository {
     if (params.category) where.category = params.category;
     if (typeof params.live === 'boolean') where.live = params.live;
 
-    // Obtener restricciones del microservicio core si tenemos tenantId
+    // Obtener restricciones
     let restrictedGameIds: string[] = [];
     let restrictedProducerIds: string[] = [];
 
     if (tenantId) {
-      try {
-        const [gameRestrictions, producerRestrictions, featuredGames] =
-          await Promise.all([
-            this.getGameRestrictionsFromCore(tenantId, deviceType),
-            this.getTenantProducerRestrictions(tenantId),
-            excludeFeaturedFromList
-              ? this.prisma.featuredGame.findMany({
-                where: { tenantId },
-                select: { gameId: true },
-              })
-              : Promise.resolve([]),
-          ]);
+      const restrictions = await this.getMergedRestrictions(
+        tenantId,
+        deviceType,
+        playerId,
+      );
+      restrictedGameIds = restrictions.restrictedGameIds;
+      restrictedProducerIds = restrictions.restrictedProducerIds;
 
-        restrictedGameIds = gameRestrictions;
-        restrictedProducerIds = producerRestrictions.map((restriction) => restriction.producerId);
-
-        if (excludeFeaturedFromList && featuredGames.length > 0) {
+      if (excludeFeaturedFromList) {
+        const featuredGames = await this.prisma.featuredGame.findMany({
+          where: { tenantId },
+          select: { gameId: true },
+        });
+        if (featuredGames.length > 0) {
           const featuredGameIds = featuredGames.map((fg) => fg.gameId);
           restrictedGameIds = [...restrictedGameIds, ...featuredGameIds];
         }
-      } catch (error) {
-        console.error('Error fetching restrictions from core:', error.message);
-        // Continuar sin restricciones si falla la llamada
       }
     }
 
@@ -111,7 +158,6 @@ export class GamesRepository {
         where.AND = notConditions;
       }
     }
-
 
     return paginate<GameListDto, Prisma.GameFindManyArgs>(this.prisma.game, {
       args: {
@@ -146,7 +192,7 @@ export class GamesRepository {
    */
   private async getGameRestrictionsFromCore(
     tenantId: string,
-    deviceType?: 'tablet' | 'desktop' | 'mobile',
+    restrictedDevice?: 'tablet' | 'desktop' | 'mobile',
   ): Promise<string[]> {
     try {
       const url = `${this.env.core.SERVICE_URL}/game-restrictions`;
@@ -165,12 +211,15 @@ export class GamesRepository {
           ? response.data
           : [];
 
-
       // Filtrar solo los juegos que están activamente restringidos
       const restrictedIds = restrictions
-        .filter((restriction) => restriction.is_active && restriction.game_id && restriction.device_type === deviceType)
-        .filter((restriction) => deviceType? restriction.deviceType === deviceType : true)
-        .map((restriction) => restriction.game_id);
+        .filter(
+          (restriction: any) =>
+            restriction.is_active &&
+            restriction.game_id &&
+            restriction.device_type === restrictedDevice,
+        )
+        .map((restriction: any) => restriction.game_id);
 
       return restrictedIds;
     } catch (error) {
@@ -653,11 +702,11 @@ export class GamesRepository {
       playerId: transaction.session?.playerId,
       game: transaction.session?.game
         ? {
-          id: transaction.session.game.id,
-          title: transaction.session.game.title,
-          category: transaction.session.game.category,
-          producerName: transaction.session.game.producer?.name,
-        }
+            id: transaction.session.game.id,
+            title: transaction.session.game.title,
+            category: transaction.session.game.category,
+            producerName: transaction.session.game.producer?.name,
+          }
         : null,
       createdAt: transaction.createdAt,
       updatedAt: transaction.updatedAt,
@@ -676,11 +725,11 @@ export class GamesRepository {
       createdAt: session.createdAt,
       game: session.game
         ? {
-          id: session.game.id,
-          title: session.game.title,
-          category: session.game.category,
-          producerName: session.game.producer?.name,
-        }
+            id: session.game.id,
+            title: session.game.title,
+            category: session.game.category,
+            producerName: session.game.producer?.name,
+          }
         : null,
     }));
   }
@@ -763,11 +812,11 @@ export class GamesRepository {
       provider: transaction.provider,
       game: transaction.game
         ? {
-          id: transaction.game.id,
-          title: transaction.game.title,
-          category: transaction.game.category,
-          producerName: transaction.game.producer?.name,
-        }
+            id: transaction.game.id,
+            title: transaction.game.title,
+            category: transaction.game.category,
+            producerName: transaction.game.producer?.name,
+          }
         : null,
     }));
   }
@@ -935,7 +984,11 @@ export class GamesRepository {
   }
 
   // --- Player Favorite Games ---
-  async getPlayerFavoritegames(playerId: string, deviceType: 'desktop' | 'mobile', tenantId?: string) {
+  async getPlayerFavoritegames(
+    playerId: string,
+    deviceType: 'desktop' | 'mobile',
+    tenantId?: string,
+  ) {
     const favoriteGames = await this.prisma.playerFavoriteGames.findMany({
       where: { playerId },
       include: {
@@ -963,35 +1016,25 @@ export class GamesRepository {
     }
 
     // Obtener restricciones y filtrar
-    try {
-      const [gameRestrictions, producerRestrictions] = await Promise.all([
-        this.getGameRestrictionsFromCore(tenantId, deviceType),
-        this.getProducerRestrictionsFromCore(tenantId),
-      ]);
+    const { restrictedGameIds, restrictedProducerIds } =
+      await this.getMergedRestrictions(tenantId, deviceType, playerId);
 
-      return favoriteGames.filter((fg) => {
-        if (!fg.game) return false;
+    return favoriteGames.filter((fg) => {
+      if (!fg.game) return false;
 
-        // Verificar si el juego está restringido
-        if (gameRestrictions.includes(fg.game.id)) return false;
+      // Verificar si el juego está restringido
+      if (restrictedGameIds.includes(fg.game.id)) return false;
 
-        // Verificar si el productor está restringido
-        if (
-          fg.game.producerId &&
-          producerRestrictions.includes(fg.game.producerId)
-        ) {
-          return false;
-        }
+      // Verificar si el productor está restringido
+      if (
+        fg.game.producerId &&
+        restrictedProducerIds.includes(fg.game.producerId)
+      ) {
+        return false;
+      }
 
-        return true;
-      });
-    } catch (error) {
-      console.error(
-        'Error fetching restrictions for favorite games:',
-        error.message,
-      );
-      return favoriteGames;
-    }
+      return true;
+    });
   }
 
   async getPlayerFavoritegame(favoriteGameId: string, tenantId?: string) {
@@ -1062,25 +1105,22 @@ export class GamesRepository {
     });
   }
 
-  async getFeaturedGames(tenantId: string, deviceType?: 'desktop' | 'mobile') {
-    // 1. Obtener restricciones (igual que antes)
+  async getFeaturedGames(
+    tenantId: string,
+    deviceType?: 'desktop' | 'mobile',
+    playerId?: string,
+  ) {
+    // 1. Obtener restricciones
     let restrictedGameIds: string[] = [];
     let restrictedProducerIds: string[] = [];
 
-    try {
-      const [gameRestrictions, producerRestrictions] = await Promise.all([
-        this.getGameRestrictionsFromCore(tenantId, deviceType),
-        this.getTenantProducerRestrictions(tenantId),
-      ]);
-
-      restrictedGameIds = gameRestrictions;
-      restrictedProducerIds = producerRestrictions.map(restriction => restriction.producerId);
-    } catch (error) {
-      console.error(
-        'Error fetching restrictions for featured games:',
-        error.message,
-      );
-    }
+    const restrictions = await this.getMergedRestrictions(
+      tenantId,
+      deviceType,
+      playerId,
+    );
+    restrictedGameIds = restrictions.restrictedGameIds;
+    restrictedProducerIds = restrictions.restrictedProducerIds;
 
     // 2. Buscar en BD incluyendo los campos nuevos (thumbnails, devices, category)
     const featuredGames = await this.prisma.featuredGame.findMany({
@@ -1104,10 +1144,7 @@ export class GamesRepository {
           },
         },
       },
-      orderBy: [
-        { position: 'asc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
     });
 
     // 3. Filtrar restringidos (igual que antes)
@@ -1190,10 +1227,7 @@ export class GamesRepository {
     const featuredGames = await this.prisma.featuredGame.findMany({
       where: { tenantId },
       select: { id: true, position: true, createdAt: true },
-      orderBy: [
-        { position: 'asc' },
-        { createdAt: 'desc' },
-      ],
+      orderBy: [{ position: 'asc' }, { createdAt: 'desc' }],
     });
 
     if (!featuredGames.length) return [];

@@ -20,6 +20,7 @@ import {
 } from '@nestjs/common';
 import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
+import * as jwt from 'jsonwebtoken';
 
 import { GamesService } from './games.service';
 import { getClientDeviceType } from '@common/utils/client-device-type';
@@ -32,7 +33,6 @@ import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CategoriesListResponse } from './dtos/categories-list.response';
 
 import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
-import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
@@ -48,7 +48,7 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 @ApiTags('Games')
 export class GamesController {
   private readonly logger = new Logger(GamesController.name);
-  constructor(private gamesService: GamesService) { }
+  constructor(private gamesService: GamesService) {}
 
   @Get('internal/search')
   @ApiResponse({ status: 200 })
@@ -69,13 +69,22 @@ export class GamesController {
   findAll(
     @Query() params: PaginatedGamesDto,
     @Req() request: Request,
-    @Headers('x-tenant-id') tenantIdHeader?: string
+    @Headers('x-tenant-id') tenantIdHeader?: string,
+    @Headers('authorization') bearerToken?: string,
   ) {
+    let playerId: string | undefined;
+
+    if (bearerToken) {
+      const token = bearerToken.replace('Bearer ', '');
+      const payload = jwt.decode(token) as { sub: string };
+      playerId = payload?.sub;
+    }
+
     // Prioridad: Tenant del usuario autenticado (si hay guard) > Header explicito > undefined
     const tenantId = request.user?.tenantId || tenantIdHeader;
-    const deviceType = getClientDeviceType(request)
+    const deviceType = getClientDeviceType(request);
 
-    return this.gamesService.findAll(params, deviceType, tenantId);
+    return this.gamesService.findAll(params, deviceType, tenantId, playerId);
   }
 
   @Get('categories')
@@ -87,10 +96,22 @@ export class GamesController {
   // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
   @Get('featured')
   @ApiResponse({ status: 200 })
-  getFeatured(@Headers('x-tenant-id') tenantId: string, @Req() request: Request,) {
+  getFeatured(
+    @Headers('x-tenant-id') tenantId: string,
+    @Req() request: Request,
+    @Headers('authorization') bearerToken?: string,
+  ) {
+    let playerId: string | undefined;
+
+    if (bearerToken) {
+      const token = bearerToken.replace('Bearer ', '');
+      const payload = jwt.decode(token) as { sub: string };
+      playerId = payload?.sub;
+    }
+
     // Llama al método del repositorio que ya tienes
-    const deviceType = getClientDeviceType(request)
-    return this.gamesService.getFeaturedGames(tenantId, deviceType);
+    const deviceType = getClientDeviceType(request);
+    return this.gamesService.getFeaturedGames(tenantId, deviceType, playerId);
   }
   // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
 
@@ -324,8 +345,12 @@ export class GamesController {
     @Req() request: Request,
   ) {
     const tenantId = request.user?.tenantId;
-    const deviceType = getClientDeviceType(request)
-    return this.gamesService.getPlayerFavoriteGames(playerId, deviceType, tenantId);
+    const deviceType = getClientDeviceType(request);
+    return this.gamesService.getPlayerFavoriteGames(
+      playerId,
+      deviceType,
+      tenantId,
+    );
   }
 
   @Get('players/favorite/games/:favoriteGameId')
@@ -363,9 +388,8 @@ export class GamesController {
   getFeaturedGamesManagement(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Req() request: Request,
-
   ) {
-    const deviceType = getClientDeviceType(request)
+    const deviceType = getClientDeviceType(request);
     return this.gamesService.getFeaturedGames(tenantId, deviceType);
   }
 
@@ -407,8 +431,17 @@ export class GamesController {
   getPublicFeaturedGames(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Query('device') device?: string,
+    @Headers('authorization') bearerToken?: string,
   ) {
-    return this.gamesService.getPublicFeaturedGames(tenantId, device);
+    let playerId: string | undefined;
+
+    if (bearerToken) {
+      const token = bearerToken.replace('Bearer ', '');
+      const payload = jwt.decode(token) as { sub: string };
+      playerId = payload?.sub;
+    }
+
+    return this.gamesService.getPublicFeaturedGames(tenantId, device, playerId);
   }
 
   private generatePlayerTransactionsCsv(transactions: any[]): string {

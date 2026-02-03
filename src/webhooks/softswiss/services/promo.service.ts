@@ -1,7 +1,7 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PromoRepository } from '../repositories/promo.repository';
@@ -10,20 +10,17 @@ import { PromoPrizeRequest } from '../types/promo/promo-prize';
 import { PromoWinRequest } from '../types/promo/promo-win';
 import { PromoRollbackRequest } from '../types/promo/promo-rollback';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
-import { ConfigType } from '@nestjs/config';
-import { config } from 'src/config';
+import { PlayersService } from '@common/services/players.service';
 
 @Injectable()
 export class PromoService {
+  private logger = new Logger(PromoService.name)
+
   constructor(
     private walletsService: WalletsInternalService,
+    private playersService: PlayersService,
     private promoRepository: PromoRepository,
-    @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) {}
-
-  private get tenantId() {
-    return this.env.tenant.DEFAULT_ID;
-  }
+  ) { }
 
   private async getWalletBalance(playerId: string, currency: string) {
     const balanceResponse = await this.walletsService.getBalance(
@@ -36,6 +33,8 @@ export class PromoService {
   }
 
   async handleBet(data: PromoBetRequest) {
+    const playerData = await this.playersService.getPlayerData(data.player_id)
+
     const beforeBalance = await this.getWalletBalance(
       data.player_id,
       data.currency,
@@ -55,14 +54,14 @@ export class PromoService {
       });
 
     const walletTx = await this.walletsService.transactionSimulate(
-      this.tenantId,
+      playerData.tenantId,
       {
         playerId: data.player_id,
         amount: Number(data.amount),
         type: 'BET',
         referenceId: data.id,
       }
-  );
+    );
     const afterBalance =
       this.walletsService.extractBalance(walletTx) ?? beforeBalance;
 
@@ -73,23 +72,26 @@ export class PromoService {
       'BET',
     );
 
+
     return {
       id: promoBet.externalId,
-      balance: afterBalance.toFixed(12),
+      balance: afterBalance.toString(),
       id_casino: promoBet.id,
       processed_at: promoBet.processedAt.toISOString(),
-      bonus_amount: promoBet.amount.toFixed(12),
+      bonus_amount: promoBet.amount.toString()
     };
   }
 
   async handleWin(data: PromoWinRequest) {
+    const playerData = await this.playersService.getPlayerData(data.player_id)
+
     const beforeBalance = await this.getWalletBalance(
       data.player_id,
       data.currency,
     );
 
     const walletTx = await this.walletsService.transactionSimulate(
-      this.tenantId,{
+      playerData.tenantId, {
       playerId: data.player_id,
       amount: Number(data.amount),
       type: 'WIN',
@@ -107,15 +109,17 @@ export class PromoService {
 
     return {
       id: promoBet.externalId,
-      balance: afterBalance.toFixed(12),
+      balance: afterBalance.toString(),
       id_casino: promoBet.id,
       processed_at: promoBet.processedAt.toISOString(),
-      bonus_amount: promoBet.amount.toFixed(12),
+      bonus_amount: promoBet.amount.toString(),
     };
   }
 
   async handlePrize(data: PromoPrizeRequest) {
-    const transaction = await this.promoRepository.createPrizeTransaction(data);
+    const playerData = await this.playersService.getPlayerData(data.player_id)
+    const transaction = await this.promoRepository.createPrizeTransaction(data, playerData.tenantId);
+
     return {
       id: transaction.externalId,
       id_casino: transaction.id,
@@ -152,13 +156,15 @@ export class PromoService {
         },
       });
 
+    const playerData = await this.playersService.getPlayerData(data.player_id)
+
     const walletTx = await this.walletsService.transactionSimulate(
-      this.tenantId,
+      playerData.tenantId,
       {
-      playerId: data.player_id,
-      amount: Number(transaction.amount),
-      type: 'BET_REVERSAL',
-      referenceId: data.id,
+        playerId: data.player_id,
+        amount: Number(transaction.amount),
+        type: 'BET_REVERSAL',
+        referenceId: data.id,
       });
     const balance =
       this.walletsService.extractBalance(walletTx) ??
@@ -167,10 +173,10 @@ export class PromoService {
 
     return {
       id: data.id,
-      balance: balance.toFixed(12),
+      balance: balance.toString(),
       id_casino: transaction.id,
       processed_at: rolledBack.updatedAt.toISOString(),
-      bonus_amount: rolledBack.amount.toFixed(12),
+      bonus_amount: rolledBack.amount.toString(),
     };
   }
 }

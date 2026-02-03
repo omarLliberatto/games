@@ -47,16 +47,15 @@ export class PromoRepository {
     });
   }
 
-  async createPrizeTransaction(data: PromoPrizeRequest) {
+  async createPrizeTransaction(data: PromoPrizeRequest, tenantId: string) {
     const aggregator = await this.prisma.gameAggregator.findUnique({
       where: { code: 'softswiss' },
     });
 
     return this.prisma.promoTransaction.create({
       data: {
-        // TODO: TenantId AND playerId from REQUEST
-        playerId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
-        tenantId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
+        playerId: data.player_id,
+        tenantId: tenantId,
         aggregatorId: aggregator.id,
         externalId: data.id,
 

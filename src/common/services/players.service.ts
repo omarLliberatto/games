@@ -1,11 +1,14 @@
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable, InternalServerErrorException, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
-import axios from 'axios';
+import axios, { AxiosResponse } from 'axios';
 
 import { config } from 'src/config';
 import { Player } from '@common/types/player';
 import { WalletsInternalService } from './wallets-internal.service';
+import { Observable } from 'rxjs';
+
+import { RestrictedGame, RestrictedProducer } from '@common/dtos/player-restrictions.dto';
 
 @Injectable()
 export class PlayersService extends HttpService {
@@ -21,6 +24,10 @@ export class PlayersService extends HttpService {
     );
   }
 
+  async getPlayerData(playerId: string) {
+    const { data } = await this.axiosRef.get(`/players/${playerId}`)
+    return data
+  }
 
   async getById(playerId: string, currency = 'USD', authToken?: string): Promise<Player> {
     try {
@@ -36,7 +43,7 @@ export class PlayersService extends HttpService {
       );
 
       const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
-  
+
       return {
         id: data.id,
         username: data.username ?? data.email ?? '',
@@ -58,14 +65,42 @@ export class PlayersService extends HttpService {
       if (status === 404) {
         throw new NotFoundException('Player not found');
       }
-  
+
       if (status === 401 || status === 403) {
         throw new UnauthorizedException();
       }
-  
+
       throw new InternalServerErrorException(
         'Error fetching player from core service',
       );
     }
+  }
+
+  async getRestrictedGames(
+    playerId: string,
+    tenantId: string,
+  ) {
+    return this.axiosRef.get<RestrictedGame[]>(
+      `/players/${playerId}/restrictions/games`,
+      {
+        headers: {
+          'x-tenant-id': tenantId,
+        },
+      },
+    )
+  }
+
+  getRestrictedProducers(
+    playerId: string,
+    tenantId: string,
+  ) {
+    return this.axiosRef.get<RestrictedProducer[]>(
+      `/players/${playerId}/restrictions/producers`,
+      {
+        headers: {
+          'x-tenant-id': tenantId,
+        },
+      },
+    );
   }
 }

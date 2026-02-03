@@ -17,6 +17,7 @@ import {
   PlayerGameSession,
 } from '@prisma/client';
 import { GamesRepository } from 'src/games/games.repository';
+import { Decimal } from '@prisma/client/runtime/library';
 
 @Injectable()
 export class SessionsBetsService {
@@ -119,7 +120,7 @@ export class SessionsBetsService {
         );
 
       const handledTransactions: GameSessionTransaction[] = [];
-      let currentBalance = beforePlayerBalance;
+      let currentBalance = new Decimal(beforePlayerBalance);
 
       for (const transaction of data.transactions) {
         let result: GameSessionTransaction | null = null;
@@ -128,7 +129,7 @@ export class SessionsBetsService {
             data,
             transaction,
             linkedSession,
-            currentBalance,
+            Number(currentBalance),
           );
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
@@ -136,16 +137,15 @@ export class SessionsBetsService {
             data,
             transaction,
             linkedSession,
-            currentBalance,
+            Number(currentBalance),
           );
         }
 
         if (result) {
           handledTransactions.push(result);
-          currentBalance = Number(result.balanceAfter);
+          currentBalance = new Decimal(result.balanceAfter);
         }
       }
-
       // No necesitamos volver a llamar al servicio de balances si ya tenemos el balance final
       const finalBalance = currentBalance.toString();
 

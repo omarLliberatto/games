@@ -29,4 +29,6 @@ model FreespinGame {
 
   game     Game     @relation(fields: [gameId], references: [id])
   freespin Freespin @relation(fields: [freespinId], references: [id])
+
+  @@map("freespin_games")
 }

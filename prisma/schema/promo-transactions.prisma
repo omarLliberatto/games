@@ -6,6 +6,7 @@ model PromoTransaction {
   gameId       String? @map("game_id") @db.Uuid() // Para GLI punto (l) - compras relacionadas a juegos
   externalId   String  @unique @map("external_id")
   rollbackId   String? @map("rollback_id")
+  walletId     String  @map("wallet_id")
 
   type         PromoTransactionType
   status       TransactionStatus

@@ -1,32 +1,28 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { ConfigType } from '@nestjs/config';
+import { Injectable } from '@nestjs/common';
 
 import { FreespinFinishRequest } from '../types/freespins/freespin-finish';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
-import { config } from 'src/config';
+import { PlayersService } from '@common/services/players.service';
 
 @Injectable()
 export class FreespinsService {
   constructor(
     private walletsService: WalletsInternalService,
+    private playersService: PlayersService,
     private prisma: PrismaService,
-    @Inject(config.KEY) private env: ConfigType<typeof config>,
   ) { }
-
-  private get tenantId() {
-    return this.env.tenant.DEFAULT_ID;
-  }
 
   private get defaultCurrency() {
     return 'USD';
   }
 
   async handleFreespinFinish(data: FreespinFinishRequest) {
-    console.log('FREESPIN FINISH', data)
     const freespin = await this.prisma.freespin.findUnique({
       where: { id: data.issue_id }
     })
+
+    const playerData = await this.playersService.getPlayerData(freespin.playerId)
 
     if (freespin.status === 'FINISHED') {
       const balanceResponse = await this.walletsService.getBalance(
@@ -44,9 +40,8 @@ export class FreespinsService {
       }
     })
 
-
     const walletTx = await this.walletsService.transactionSimulate(
-      this.tenantId,
+      playerData.tenantId,
       {
         playerId: freespin.playerId,
         amount: Number(data.amount),
@@ -57,5 +52,4 @@ export class FreespinsService {
     const balance = this.walletsService.extractBalance(walletTx) ?? 0;
     return { balance: balance.toString() }
   }
-
 }

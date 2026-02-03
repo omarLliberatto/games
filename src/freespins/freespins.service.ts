@@ -84,6 +84,7 @@ export class FreespinsService {
 
     if (!games.length) throw new BadRequestException('No games linked to freespin')
 
+    // TODO: what if linked games are from different producers?
     const producerName = games[0].producerName;
     const aggregatorName = games[0].aggregator.code;
     const adapter = this.adapters[aggregatorName];

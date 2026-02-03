@@ -98,8 +98,6 @@ export class SessionsBetsService {
           data.session_payload = lastSession.id;
         }
       } else {
-        // 2. RAMA FALTANTE: Cargar la sesión si ya se proporcionó el payload/ID
-        // Asumo que tienes un método para cargar la sesión por su ID.
         const sessionById = await this.sessionsBetsRepository.findSessionById(
           data.session_payload,
         );
@@ -110,7 +108,7 @@ export class SessionsBetsService {
             `Session not found with ID ${data.session_payload}`,
           );
         }
-        linkedSession = sessionById; // ASIGNACIÓN EN ESTA RAMA
+        linkedSession = sessionById; 
       }
 
       // 3. Modificamos la comprobación a '!' ya que linkedSession ya no es '!'

@@ -3,7 +3,7 @@ import { addDays } from "date-fns";
 
 export class IssueFreespinsDto {
   @ApiProperty({
-    example: ['0d90f6d4-bd99-438f-8040-019fa24ee5c8']
+    example: ['c110c60e-3786-489b-b52f-8333aaf7771a']
   }) 
   games: string[];
   
@@ -18,7 +18,7 @@ export class IssueFreespinsDto {
   validUntil: Date;
   
   @ApiProperty({
-    example: 'f47ac10b-58cc-4372-a567-0e02b2c3d479'
+    example: '41fa89c8-ef88-4c2e-b4c3-d2b531539ef5'
   }) 
   playerId: string;
 }

@@ -14,8 +14,6 @@ import { PlayersService } from '@common/services/players.service';
 
 @Injectable()
 export class PromoService {
-  private logger = new Logger(PromoService.name)
-
   constructor(
     private walletsService: WalletsInternalService,
     private playersService: PlayersService,
@@ -70,6 +68,8 @@ export class PromoService {
       beforeBalance,
       afterBalance,
       'BET',
+      playerData.tenantId,
+      walletTx.id
     );
 
 
@@ -105,6 +105,8 @@ export class PromoService {
       beforeBalance,
       afterBalance,
       'WIN',
+      playerData.tenantId,
+      walletTx.id,
     );
 
     return {

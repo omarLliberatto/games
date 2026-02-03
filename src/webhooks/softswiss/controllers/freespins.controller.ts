@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, HttpCode, Logger, Post, UseGuards } from '@nestjs/common';
 
 import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import { SoftswissGuard } from '../softswiss.guard';
@@ -10,13 +10,25 @@ import { FreespinsService } from '../services/freespins.service';
 @ApiTags('Softswiss Hooks')
 @ApiExcludeController()
 export class FreespinsHooksController {
-  constructor(private freespinsService: FreespinsService) {}
+  private logger = new Logger(FreespinsHooksController.name)
+
+  constructor(private freespinsService: FreespinsService) { }
 
   @Post('/v2/a8r_casino.Freespins/Finish')
   @HttpCode(200)
   PromoBet(
-    @Body() body: FreespinFinishRequest ,
+    @Body() body: FreespinFinishRequest,
   ): Promise<FreespinFinishResponse> {
     return this.freespinsService.handleFreespinFinish(body);
   }
+
+  @Post('/v2/a8r_casino.Freespins/Cancel')
+  @HttpCode(200)
+  PromoCancel(
+    @Body() body: any,
+  ) {
+    this.logger.debug('[FREESPIN CANCEL BODY]:', JSON.stringify(body))
+    return { message: "Predador de perereca" }
+  }
+
 }

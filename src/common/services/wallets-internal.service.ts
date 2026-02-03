@@ -6,8 +6,8 @@ import axios from 'axios';
 
 import { config } from 'src/config';
 
-type WalletBalanceResponse = { balance?: number };
-type WalletTransactionResponse = { balance: number };
+export type WalletBalanceResponse = { balance?: number };
+export type WalletTransactionResponse = { balance: number, id: string };
 
 export type WalletTransactionType =
   | 'BET'
@@ -36,8 +36,6 @@ export class WalletsInternalService extends HttpService {
   }
 
   async getBalance(playerId: string, currency: string) {
-    const he = this.getInternalHeaders()
-    
     const { data } = await this.axiosRef.get<WalletBalanceResponse>(
       `/internal/wallets/player/${playerId}/balance/${currency}`,
       { headers: this.getInternalHeaders() },
@@ -54,12 +52,21 @@ export class WalletsInternalService extends HttpService {
       referenceId: string;
       gameId?: string;
       roundId?: string;
+      walletId?: string;
     }
-) {
+  ) {
     const internalGameId = await this.prisma.game.findFirst({
       where: { externalId: payload.gameId },
       select: { id: true }
     })
+
+    console.log('\n-------------------')
+    console.log('INTERNAL TRANSACTION REQUEST PAYLOAD', {
+      ...payload,
+      tenantId: tenantId,
+      gameId: internalGameId.id,
+    },
+    )
 
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
       'internal/transaction',
@@ -68,11 +75,17 @@ export class WalletsInternalService extends HttpService {
         tenantId: tenantId,
         gameId: internalGameId.id,
       },
-      { headers: {
-        ...this.getInternalHeaders(),
-        'x-tenant-id': tenantId,
-      }},
+      {
+        headers: {
+          ...this.getInternalHeaders(),
+          'x-tenant-id': tenantId,
+        }
+      },
     );
+
+    console.log('INTERNAL TRANSACTION REQUEST PAYLOAD', data)
+    console.log('-------------------\n')
+
     return data;
   }
 

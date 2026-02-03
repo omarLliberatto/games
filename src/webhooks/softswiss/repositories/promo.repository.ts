@@ -5,6 +5,7 @@ import { PromoTransactionType } from '@prisma/client';
 import { PromoPrizeRequest } from '../types/promo/promo-prize';
 import { PromoWinRequest } from '../types/promo/promo-win';
 import { PromoRollbackRequest } from '../types/promo/promo-rollback';
+import { NOT_APPLICABLE_WALLET_KEY } from './sessions-bets.repository';
 
 @Injectable()
 export class PromoRepository {
@@ -21,6 +22,8 @@ export class PromoRepository {
     balanceBefore: number,
     balanceAfter: number,
     type: PromoTransactionType,
+    tenantId: string,
+    walletId: string,
   ) {
     const aggregator = await this.prisma.gameAggregator.findUnique({
       where: { code: 'softswiss' },
@@ -28,11 +31,11 @@ export class PromoRepository {
 
     return this.prisma.promoTransaction.create({
       data: {
-        // TODO: TenantId AND playerId from REQUEST
-        playerId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
-        tenantId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
+        playerId: data.player_id,
+        tenantId: tenantId,
         aggregatorId: aggregator.id,
         externalId: data.id,
+        walletId,
 
         type,
         status: 'OK',
@@ -58,7 +61,7 @@ export class PromoRepository {
         tenantId: tenantId,
         aggregatorId: aggregator.id,
         externalId: data.id,
-
+        walletId: NOT_APPLICABLE_WALLET_KEY,
         type: 'PRIZE',
         status: 'OK',
         prizeDetails: data.prize,

@@ -32,7 +32,7 @@ model GameExclusion {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   gameId    String   @db.Uuid()
   tenantId  String
-  reason    String?  // <-- AÑADIDO
+  reason    String? // <-- AÑADIDO
   createdAt DateTime @default(now())
 
   game Game @relation(fields: [gameId], references: [id])
@@ -40,11 +40,12 @@ model GameExclusion {
   @@unique([gameId, tenantId])
   @@map("game_exclusions")
 }
+
 model ProducerExclusion {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   producerId String   @db.Uuid()
   tenantId   String
-  reason     String?  // <-- AÑADIDO
+  reason     String? // <-- AÑADIDO
   createdAt  DateTime @default(now())
 
   producer GameProducer @relation(fields: [producerId], references: [id])
@@ -52,6 +53,7 @@ model ProducerExclusion {
   @@unique([producerId, tenantId])
   @@map("producer_exclusions")
 }
+
 model TenantProducerComission {
   id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   tenantId   String @db.Uuid()
@@ -59,6 +61,8 @@ model TenantProducerComission {
 
   commission Float        @map("commission") // Save value / 100 for percentage
   producer   GameProducer @relation(fields: [producerId], references: [id])
+
+  @@map("tenant_producer_commission")
 }
 
 model TenantProducerCommissionChange {
@@ -68,6 +72,8 @@ model TenantProducerCommissionChange {
 
   fromCommission Float @map("from_commission") // Save value / 100 for percentage
   toCommission   Float @map("to_commission") // Save value / 100 for percentage
+
+  @@map("tenant_producer_commission_changes")
 }
 
 model Game {
@@ -100,15 +106,15 @@ model Game {
   recalledAt DateTime? @map("recalled_at")
   thumbnails Json
 
-  exclusions     GameExclusion[]
-  freespins      FreespinGame[]
-  playerSessions PlayerGameSession[]
-  playerRestrictions   PlayerGameRestriction[]
-  PlayerFavoriteGames  PlayerFavoriteGames[]
-  featuredGames        FeaturedGame[]
-  gliReports           GLIGameReport[]
-  promoTransactions    PromoTransaction[] // Compras no relacionadas con apuestas (GLI punto l)
-  
+  exclusions          GameExclusion[]
+  freespins           FreespinGame[]
+  playerSessions      PlayerGameSession[]
+  playerRestrictions  PlayerGameRestriction[]
+  PlayerFavoriteGames PlayerFavoriteGames[]
+  featuredGames       FeaturedGame[]
+  gliReports          GLIGameReport[]
+  promoTransactions   PromoTransaction[] // Compras no relacionadas con apuestas (GLI punto l)
+
   @@unique([aggregatorId, externalId]) // Garantiza que no se dupliquen juegos por proveedor
   @@index([aggregatorId])
   @@index([producerId])
@@ -154,12 +160,12 @@ model PlayerProducerRestriction {
 }
 
 model PlayerFavoriteGames {
-  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  playerId   String   @map("player_id")
-  gameId    String   @map("game_id") @db.Uuid
-  
-  createdAt  DateTime @default(now()) @map("created_at")
-  game Game @relation(fields: [gameId], references: [id])
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playerId String @map("player_id")
+  gameId   String @map("game_id") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at")
+  game      Game     @relation(fields: [gameId], references: [id])
 
   @@unique([playerId, gameId])
   @@index([playerId])
@@ -168,14 +174,14 @@ model PlayerFavoriteGames {
 }
 
 model FeaturedGame {
-  id      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenantId   String   @map("tenant_id")
-  gameId    String   @map("game_id") @db.Uuid
-  position Int?     @map("position")
-  
-  createdAt  DateTime @default(now()) @map("created_at")
-  game Game @relation(fields: [gameId], references: [id])
-  
+  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenantId String @map("tenant_id")
+  gameId   String @map("game_id") @db.Uuid
+  position Int?   @map("position")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  game      Game     @relation(fields: [gameId], references: [id])
+
   @@unique([tenantId, gameId])
   @@index([tenantId])
   @@index([tenantId, position])

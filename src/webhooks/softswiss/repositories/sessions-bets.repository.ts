@@ -9,9 +9,11 @@ import {
 import { FinishRoundRequest } from '../types/betwin/finish';
 
 import { endOfDay, startOfDay } from 'date-fns';
-import { WalletsInternalService } from '@common/services/wallets-internal.service';
+import { WalletsInternalService, WalletTransactionResponse } from '@common/services/wallets-internal.service';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
+
+export const NOT_APPLICABLE_WALLET_KEY = "NOT-APPLICABLE"
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -26,6 +28,8 @@ export class SessionsBetsRepository {
       playerId,
       currency,
     );
+
+    console.log('PlayerBalanceResponse', balanceResponse)
 
     const balance = this.walletsService.extractBalance(balanceResponse);
     if (balance === null)
@@ -91,9 +95,10 @@ export class SessionsBetsRepository {
         (await this.getPlayerBalance(payload.player_id, payload.currency));
       const amount = Number(transaction.amount);
       let afterBalance: number = beforeBalance;
+      let walletTx: WalletTransactionResponse;
 
       if (type === 'WIN' || type === 'BET') {
-        const walletTx = await this.walletsService.transactionSimulate(
+        walletTx = await this.walletsService.transactionSimulate(
           session.tenantId,
           {
             playerId: payload.player_id,
@@ -104,6 +109,8 @@ export class SessionsBetsRepository {
             roundId: payload.round_id,
           },
         );
+
+
         afterBalance =
           this.walletsService.extractBalance(walletTx) ?? beforeBalance;
       }
@@ -114,6 +121,7 @@ export class SessionsBetsRepository {
           externalId: transaction.id,
           playerIp: session.playerIp,
           playerCountry: session.playerCountry,
+          walletId: walletTx.id,
           session: {
             connect: { id: payload.session_payload },
           },
@@ -204,6 +212,7 @@ export class SessionsBetsRepository {
           data: {
             playerIp: sessionToUse.playerIp,
             playerCountry: sessionToUse.playerCountry,
+            walletId: NOT_APPLICABLE_WALLET_KEY,
             roundId: payload.round_id,
             sessionId: sessionToUse.id,
             betAmount: 0,
@@ -221,6 +230,10 @@ export class SessionsBetsRepository {
         });
       }
 
+      if (bet.status === 'ROLLED_BACK') {
+        return bet;
+      }
+
       const updatedBet = await tx.gameSessionTransaction.update({
         where: { externalId: transaction.original_id },
         data: {
@@ -230,11 +243,17 @@ export class SessionsBetsRepository {
         include: { session: true },
       });
 
+      var transactionWalletId: string;
+
       if (bet.type === 'WIN' || bet.type === 'BET') {
         const reversalType =
           bet.type === 'WIN' ? 'WIN_REVERSAL' : 'BET_REVERSAL';
         const amount =
           bet.type === 'WIN' ? Number(bet.winAmount) : Number(bet.betAmount);
+
+      if (updatedBet.walletId !== NOT_APPLICABLE_WALLET_KEY) {
+        transactionWalletId = updatedBet.walletId
+      }
 
         await this.walletsService.transactionSimulate(
           updatedBet.session.tenantId,
@@ -245,6 +264,7 @@ export class SessionsBetsRepository {
             referenceId: transaction.id,
             gameId: payload.game_id,
             roundId: payload.round_id,
+            walletId: transactionWalletId,
           },
         );
       }

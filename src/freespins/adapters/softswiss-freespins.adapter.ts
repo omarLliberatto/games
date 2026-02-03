@@ -18,8 +18,7 @@ export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
   ) {
   }
 
-  async issue(data: Freespin, player: Player, game: Prisma.GameGetPayload<{
-    include: {
+  async issue(data: Freespin, player: Player, game: Prisma.GameGetPayload<{ include: {
       aggregator: true,
       producer: true,
     }
@@ -46,6 +45,8 @@ export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
       issue_id: issueId,
       provider: producerName,
     }
+
+    console.log('[FREESPIN CANCEL PAYLOAD]:', JSON.stringify(payload))
 
     const response = await lastValueFrom(this.http.post('v2/casino_a8r.Freespins/Cancel', payload))
     console.log(response.data)

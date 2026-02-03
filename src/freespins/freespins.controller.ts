@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, Param, Post } from '@nestjs/common';
 import { IssueFreespinsDto } from './dtos/issue-freespins';
 import { FreespinsService } from './freespins.service';
 import { ApiTags } from '@nestjs/swagger';
@@ -11,5 +11,10 @@ export class FreespinsController {
   @Post('issue')
   issueFreespin(@Body() payload: IssueFreespinsDto) {
     return this.freespinsService.issueFreespin(payload)
+  }
+
+  @Post(':id/cancel')
+  cancelFreespin(@Param("id") issueId: string) {
+    return this.freespinsService.cancelFreespin(issueId)
   }
 }

@@ -11,6 +11,7 @@ import { PromoWinRequest } from '../types/promo/promo-win';
 import { PromoRollbackRequest } from '../types/promo/promo-rollback';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
 import { PlayersService } from '@common/services/players.service';
+import { Decimal } from '@prisma/client/runtime/library';
 
 @Injectable()
 export class PromoService {
@@ -55,7 +56,7 @@ export class PromoService {
       playerData.tenantId,
       {
         playerId: data.player_id,
-        amount: Number(data.amount),
+        amount: Decimal(data.amount),
         type: 'BET',
         referenceId: data.id,
       }
@@ -93,7 +94,7 @@ export class PromoService {
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId, {
       playerId: data.player_id,
-      amount: Number(data.amount),
+      amount: Decimal(data.amount),
       type: 'WIN',
       referenceId: data.id,
     });
@@ -164,7 +165,7 @@ export class PromoService {
       playerData.tenantId,
       {
         playerId: data.player_id,
-        amount: Number(transaction.amount),
+        amount: Decimal(transaction.amount),
         type: 'BET_REVERSAL',
         referenceId: data.id,
       });

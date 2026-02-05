@@ -4,6 +4,7 @@ import { FreespinFinishRequest } from '../types/freespins/freespin-finish';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
 import { PlayersService } from '@common/services/players.service';
+import { Decimal } from '@prisma/client/runtime/library';
 
 @Injectable()
 export class FreespinsService {
@@ -44,7 +45,7 @@ export class FreespinsService {
       playerData.tenantId,
       {
         playerId: freespin.playerId,
-        amount: Number(data.amount),
+        amount: Decimal(data.amount),
         type: 'WIN',
         referenceId: data.issue_id,
       },

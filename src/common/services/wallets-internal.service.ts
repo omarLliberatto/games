@@ -2,11 +2,12 @@ import { PrismaService } from '@db/prisma/prisma.service';
 import { HttpService } from '@nestjs/axios';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
+import { Decimal } from '@prisma/client/runtime/library';
 import axios from 'axios';
 
 import { config } from 'src/config';
 
-export type WalletBalanceResponse = { balance?: number };
+export type WalletBalanceResponse = { balance?: number, currency?: string };
 export type WalletTransactionResponse = { balance: number, id: string };
 
 export type WalletTransactionType =
@@ -35,7 +36,7 @@ export class WalletsInternalService extends HttpService {
     };
   }
 
-  async getBalance(playerId: string, currency: string) {
+  async getBalance(playerId: string, currency?: string) {
     const { data } = await this.axiosRef.get<WalletBalanceResponse>(
       `/internal/wallets/player/${playerId}/balance/${currency}`,
       { headers: this.getInternalHeaders() },
@@ -47,7 +48,7 @@ export class WalletsInternalService extends HttpService {
     tenantId: string,
     payload: {
       playerId: string;
-      amount: number;
+      amount: Decimal;
       type: WalletTransactionType;
       referenceId: string;
       gameId?: string;
@@ -60,21 +61,17 @@ export class WalletsInternalService extends HttpService {
       select: { id: true }
     })
 
-    console.log('\n-------------------')
-    console.log('INTERNAL TRANSACTION REQUEST PAYLOAD', {
+    const requestBody = {
       ...payload,
       tenantId: tenantId,
       gameId: internalGameId.id,
-    },
-    )
+    }
+
+    console.log('SENDING TRANSACTION REQUEST', requestBody)
 
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
       'internal/transaction',
-      {
-        ...payload,
-        tenantId: tenantId,
-        gameId: internalGameId.id,
-      },
+      requestBody,
       {
         headers: {
           ...this.getInternalHeaders(),
@@ -83,8 +80,7 @@ export class WalletsInternalService extends HttpService {
       },
     );
 
-    console.log('INTERNAL TRANSACTION REQUEST PAYLOAD', data)
-    console.log('-------------------\n')
+    console.log('TRANSACTION RESPONSE', data)
 
     return data;
   }

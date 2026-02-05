@@ -29,7 +29,10 @@ export class PlayersService extends HttpService {
     return data
   }
 
-  async getById(playerId: string, currency = 'USD', authToken?: string): Promise<Player> {
+  async getById(
+    playerId: string,
+    authToken?: string,
+  ): Promise<Player> {
     try {
       const { data } = await this.axiosRef.get(`/players/${playerId}`, {
         headers: {
@@ -39,7 +42,6 @@ export class PlayersService extends HttpService {
 
       const balanceResponse = await this.walletsService.getBalance(
         playerId,
-        currency,
       );
 
       const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
@@ -53,7 +55,7 @@ export class PlayersService extends HttpService {
         nickname: data.nickName ?? '',
         country: data.country ?? '',
         balance: Number(balance.toFixed ? balance.toFixed(12) : balance),
-        currency,
+        currency:balanceResponse.currency,
         createdAt: new Date(data.createdAt),
         updatedAt: new Date(data.updatedAt),
         date_of_birth: new Date(data.birthDate),

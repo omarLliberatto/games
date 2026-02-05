@@ -109,7 +109,6 @@ export class GamesService {
   ) {
     const player = await this.playersService.getById(
       params.playerId,
-      'USD',
       authToken,
     );
     // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
@@ -174,24 +173,25 @@ export class GamesService {
       player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
       locale: 'es',
       urls: {
-        return_url: process.env.GAMES_LIST_URL,
+        return_url: process.env.GAMES_LIST_URL, 
         deposit_url: process.env.GAMES_LIST_URL,
       },
       casino_id: this.env.softswiss.CASINO_ID,
     };
-
+ 
     this.logger.log(`[LAUNCH REAL]: ${JSON.stringify(payload)} `);
 
     return lastValueFrom(
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
         map((response) => response.data),
         catchError((error) => {
+          console.log(JSON.stringify(error.response.data))
           const status = error.response?.status ?? 500;
           const message =
             error.response?.data?.message ??
             error.response?.data ??
             'Error launching real game';
-
+        
           throw new HttpException(message, status);
         }),
       ),

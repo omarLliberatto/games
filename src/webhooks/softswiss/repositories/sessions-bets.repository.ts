@@ -12,6 +12,7 @@ import { endOfDay, startOfDay } from 'date-fns';
 import { WalletsInternalService, WalletTransactionResponse } from '@common/services/wallets-internal.service';
 import { ConfigType } from '@nestjs/config';
 import { config } from 'src/config';
+import { Decimal } from '@prisma/client/runtime/library';
 
 export const NOT_APPLICABLE_WALLET_KEY = "NOT-APPLICABLE"
 
@@ -21,15 +22,13 @@ export class SessionsBetsRepository {
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) {}
+  ) { }
 
   async getPlayerBalance(playerId: string, currency: string) {
     const balanceResponse = await this.walletsService.getBalance(
       playerId,
       currency,
     );
-
-    console.log('PlayerBalanceResponse', balanceResponse)
 
     const balance = this.walletsService.extractBalance(balanceResponse);
     if (balance === null)
@@ -93,7 +92,7 @@ export class SessionsBetsRepository {
       const beforeBalance =
         currentBalance ??
         (await this.getPlayerBalance(payload.player_id, payload.currency));
-      const amount = Number(transaction.amount);
+      const amount = Decimal(transaction.amount);
       let afterBalance: number = beforeBalance;
       let walletTx: WalletTransactionResponse;
 
@@ -244,18 +243,19 @@ export class SessionsBetsRepository {
       });
 
       var transactionWalletId: string;
+      let transactionResponse: WalletTransactionResponse 
 
       if (bet.type === 'WIN' || bet.type === 'BET') {
         const reversalType =
           bet.type === 'WIN' ? 'WIN_REVERSAL' : 'BET_REVERSAL';
         const amount =
-          bet.type === 'WIN' ? Number(bet.winAmount) : Number(bet.betAmount);
+          bet.type === 'WIN' ? Decimal(bet.winAmount) : Decimal(bet.betAmount);
 
-      if (updatedBet.walletId !== NOT_APPLICABLE_WALLET_KEY) {
-        transactionWalletId = updatedBet.walletId
-      }
+        if (updatedBet.walletId !== NOT_APPLICABLE_WALLET_KEY) {
+          transactionWalletId = updatedBet.walletId
+        }
 
-        await this.walletsService.transactionSimulate(
+        transactionResponse = await this.walletsService.transactionSimulate(
           updatedBet.session.tenantId,
           {
             playerId: payload.player_id,
@@ -269,7 +269,7 @@ export class SessionsBetsRepository {
         );
       }
 
-      return updatedBet;
+      return { ...updatedBet, balance: transactionResponse?.balance };
     });
   }
 

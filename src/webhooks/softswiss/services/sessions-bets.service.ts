@@ -163,8 +163,7 @@ export class SessionsBetsService {
         }),
       };
     } catch (error) {
-      console.warn('CATCH ERROR BETWIN');
-      console.error(error);
+      console.error(error.response?.data);
       throw error; // Recomiendo re-lanzar el error para que sea manejado por NestJS
     }
   }

@@ -1,0 +1,108 @@
+swagger: '2.0'
+info:
+  title: Game Aggregator API v2 - Game Aggregator API for Casino
+  version: v.2025.12.16
+tags:
+  - name: Launcher
+  - name: Round
+  - name: Game
+  - name: Jackpot
+  - name: Freespins
+  - name: Freechips
+  - name: Bonus
+schemes:
+  - http
+  - https
+consumes:
+  - application/json
+produces:
+  - application/json
+paths:
+  /v2/casino_a8r.Launcher/Demo:
+    post:
+      summary: Demo
+      description: >-
+        Initiate a new demo game session (not real money).
+
+
+        [How to launch a
+        game](https://docs.s7s.ai/game-aggregator/developer-portal/game-aggregator-api-2/how-tos/how-to-launch-games)
+      operationId: Launcher_Demo
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/LauncherResponse'
+        '400':
+          description: ''
+          schema:
+            $ref: '#/definitions/CasinoErrorResponse'
+            example:
+              code: invalid_argument
+              msg: Not enough funds.
+              meta:
+                api_code: '110'
+                api_message: Not enough funds.
+                balance: '0.01'
+        '500':
+          description: ''
+          schema:
+            $ref: '#/definitions/CasinoErrorResponse'
+            example:
+              code: internal
+              msg: Service is unavailable.
+              meta:
+                api_code: '503'
+                api_message: Service is unavailable.
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/LauncherDemoRequest'
+      tags:
+        - Launcher
+  /v2/casino_a8r.Launcher/Real:
+    post:
+      summary: Real
+      description: >-
+        Initiate a new game session for real money.
+
+
+        [How to launch a
+        game](https://docs.s7s.ai/game-aggregator/developer-portal/game-aggregator-api-2/how-tos/how-to-launch-games)
+      operationId: Launcher_Real
+      responses:
+        '200':
+          description: A successful response.
+          schema:
+            $ref: '#/definitions/LauncherResponse'
+        '400':
+          description: ''
+          schema:
+            $ref: '#/definitions/CasinoErrorResponse'
+            example:
+              code: invalid_argument
+              msg: Not enough funds.
+              meta:
+                api_code: '110'
+                api_message: Not enough funds.
+                balance: '0.01'
+        '500':
+          description: ''
+          schema:
+            $ref: '#/definitions/CasinoErrorResponse'
+            example:
+              code: internal
+              msg: Service is unavailable.
+              meta:
+                api_code: '503'
+                api_message: Service is unavailable.
+      parameters:
+        - name: body
+          in: body
+          required: true
+          schema:
+            $ref: '#/definitions/LauncherRealRequest'
+      tags:
+        - Launcher

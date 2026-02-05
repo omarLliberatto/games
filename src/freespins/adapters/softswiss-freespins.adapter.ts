@@ -8,8 +8,6 @@ import { config } from 'src/config';
 import { Player } from '@common/types/player';
 import { lastValueFrom } from 'rxjs';
 
-
-
 @Injectable()
 export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
   constructor(
@@ -36,7 +34,6 @@ export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
     }
 
     const response = await lastValueFrom(this.http.post('v2/casino_a8r.Freespins/Issue', payload))
-    console.log(response.data)
   }
 
   async cancel(issueId: string, producerName: string) {
@@ -46,9 +43,6 @@ export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
       provider: producerName,
     }
 
-    console.log('[FREESPIN CANCEL PAYLOAD]:', JSON.stringify(payload))
-
     const response = await lastValueFrom(this.http.post('v2/casino_a8r.Freespins/Cancel', payload))
-    console.log(response.data)
   }
 }

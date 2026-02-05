@@ -30,7 +30,7 @@ import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
 @UseGuards(SoftswissGuard)
 @ApiExcludeController()
 export class SessionsBetsController {
-  constructor(private sessionsBetsService: SessionsBetsService) {}
+  constructor(private sessionsBetsService: SessionsBetsService) { }
 
   @Post('/v2/a8r_casino.Player/Balance')
   @HttpCode(200)
@@ -40,25 +40,34 @@ export class SessionsBetsController {
     return this.sessionsBetsService.getPlayerBalance(
       body.player_id,
       body.currency,
-   );
+    );
   }
 
   @Post('v2/a8r_casino.Round/BetWin')
   @HttpCode(200)
-  betWin(
+  async betWin(
     @Body() body: BetWinRequest,
     @Req() request: Request,
   ): Promise<BetWinResponse> {
     const IP = request.ip;
 
     const clientType = getClientDeviceType(request);
-    return this.sessionsBetsService.handleBetWin(body, IP, clientType);
+    const betWinResponse = await this.sessionsBetsService.handleBetWin(body, IP, clientType);
+    return betWinResponse
   }
 
   @Post('v2/a8r_casino.Round/Rollback')
   @HttpCode(200)
-  rollbackBet(@Body() body: RollbackBetRequest): Promise<RollbackBetResponse> {
-    return this.sessionsBetsService.handleRollback(body);
+  async rollbackBet(@Body() body: RollbackBetRequest): Promise<RollbackBetResponse> {
+    return this.sessionsBetsService.handleRollback(body)
+      .then((response) => {
+        console.log('ROLLBACK RESPONSE', response)
+        return response
+      })
+      .catch((error) => {
+        console.error('ROLLBACK ERROR', error)
+        throw error
+      })
   }
 
   @Post('v2/a8r_casino.Round/Finish')

@@ -4,26 +4,33 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
+import {
+  ClientType,
+  GameSessionTransaction,
+  PlayerGameSession,
+  SessionTransactionType,
+} from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
 
+import { GamesRepository } from 'src/games/games.repository';
+
+import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
+import { BetWinRequest } from '../types/betwin/bet-win';
 import { FinishRoundRequest } from '../types/betwin/finish';
 import { RollbackBetRequest } from '../types/betwin/rollback';
-
-import { BetWinRequest } from '../types/betwin/bet-win';
 import {
-  SessionTransactionType,
-  GameSessionTransaction,
-  ClientType,
-  PlayerGameSession,
-} from '@prisma/client';
-import { GamesRepository } from 'src/games/games.repository';
-import { Decimal } from '@prisma/client/runtime/library';
+  RoundFinishedEventPayload,
+  RoundFinishedEventsService,
+} from './round-finished-events.service';
 
 @Injectable()
 export class SessionsBetsService {
+  private readonly logger = new Logger(SessionsBetsService.name);
+
   constructor(
     private gamesRepository: GamesRepository,
     private sessionsBetsRepository: SessionsBetsRepository,
+    private roundFinishedEvents: RoundFinishedEventsService,
   ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
@@ -195,11 +202,43 @@ export class SessionsBetsService {
   }
 
   async handleRoundFinish(data: FinishRoundRequest) {
+    let finishResult: { count: number } | undefined;
     try {
-      await this.sessionsBetsRepository.handleRoundFinish(data);
+      finishResult = await this.sessionsBetsRepository.handleRoundFinish(data);
     } catch {
-      Logger.warn('Round to finish not found. Returning player`s balance');
+      this.logger.warn('Round to finish not found. Returning player`s balance');
     }
+
+    if (finishResult?.count) {
+      const roundData =
+        await this.sessionsBetsRepository.getRoundFinishEventData(
+          data.round_id,
+          data.session_payload,
+          data.currency,
+        );
+
+      if (!roundData) {
+        this.logger.warn(
+          `Round finish data not found for round ${data.round_id} and session ${data.session_payload}`,
+        );
+      } else {
+        const payload: RoundFinishedEventPayload = {
+          playerId: roundData.playerId,
+          tenantId: roundData.tenantId,
+          roundId: data.round_id,
+          sessionId: data.session_payload,
+          currency: data.currency,
+          gameId: roundData.gameId,
+          providerId: roundData.providerId ?? undefined,
+          totalBet: roundData.totalBet.toNumber(),
+          totalWin: roundData.totalWin.toNumber(),
+          finishedAt: new Date().toISOString(),
+        };
+
+        await this.roundFinishedEvents.publish(payload);
+      }
+    }
+
     return await this.getPlayerBalance(data.player_id, data.currency);
   }
 }

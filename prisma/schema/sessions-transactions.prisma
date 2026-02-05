@@ -21,7 +21,7 @@ model GameSessionTransaction {
   externalId    String @unique @map("external_id")
   playerIp      String @map("player_ip")
   playerCountry String @map("player_country")
-  walletId      String @map("wallet_id")
+  walletId      String @map("wallet_id") @default("-")
 
   currency  String
   betAmount Decimal @default(0) @map("bet_amount") @db.Decimal(18, 12)

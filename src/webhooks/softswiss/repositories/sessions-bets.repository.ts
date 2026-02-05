@@ -1,20 +1,24 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { ConfigType } from '@nestjs/config';
+import { PlayerGameSession, SessionTransactionType } from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
+import { endOfDay, startOfDay } from 'date-fns';
+
+import {
+  WalletsInternalService,
+  WalletTransactionResponse,
+} from '@common/services/wallets-internal.service';
 import { PrismaService } from '@db/prisma/prisma.service';
+import { config } from 'src/config';
+
 import { BetWinRequest, RequestTransaction } from '../types/betwin/bet-win';
-import { SessionTransactionType, PlayerGameSession } from '@prisma/client';
+import { FinishRoundRequest } from '../types/betwin/finish';
 import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
 } from '../types/betwin/rollback';
-import { FinishRoundRequest } from '../types/betwin/finish';
 
-import { endOfDay, startOfDay } from 'date-fns';
-import { WalletsInternalService, WalletTransactionResponse } from '@common/services/wallets-internal.service';
-import { ConfigType } from '@nestjs/config';
-import { config } from 'src/config';
-import { Decimal } from '@prisma/client/runtime/library';
-
-export const NOT_APPLICABLE_WALLET_KEY = "NOT-APPLICABLE"
+export const NOT_APPLICABLE_WALLET_KEY = 'NOT-APPLICABLE';
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -22,7 +26,7 @@ export class SessionsBetsRepository {
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) { }
+  ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
     const balanceResponse = await this.walletsService.getBalance(
@@ -278,8 +282,67 @@ export class SessionsBetsRepository {
       where: {
         roundId: payload.round_id,
         sessionId: payload.session_payload,
+        roundFinished: false,
       },
       data: { roundFinished: true },
     });
+  }
+
+  async getRoundFinishEventData(
+    roundId: string,
+    sessionId: string,
+    currency: string,
+  ) {
+    const session = await this.prisma.playerGameSession.findUnique({
+      where: { id: sessionId },
+      select: {
+        id: true,
+        playerId: true,
+        tenantId: true,
+        gameId: true,
+        game: {
+          select: {
+            aggregatorId: true,
+          },
+        },
+      },
+    });
+
+    if (!session) {
+      return null;
+    }
+
+    const baseWhere = {
+      roundId,
+      sessionId,
+      currency,
+      status: 'OK' as const,
+    };
+
+    const [betSum, winSum] = await Promise.all([
+      this.prisma.gameSessionTransaction.aggregate({
+        where: {
+          ...baseWhere,
+          type: SessionTransactionType.BET,
+        },
+        _sum: { betAmount: true },
+      }),
+      this.prisma.gameSessionTransaction.aggregate({
+        where: {
+          ...baseWhere,
+          type: SessionTransactionType.WIN,
+        },
+        _sum: { winAmount: true },
+      }),
+    ]);
+
+    return {
+      playerId: session.playerId,
+      tenantId: session.tenantId,
+      gameId: session.gameId,
+      providerId: session.game?.aggregatorId ?? null,
+      totalBet: betSum._sum.betAmount ?? new Decimal(0),
+      totalWin: winSum._sum.winAmount ?? new Decimal(0),
+    };
   }
 }

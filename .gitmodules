@@ -1,3 +1,6 @@
 [submodule "src/submodules/error-handler"]
 	path = src/submodules/error-handler
 	url = git@github.com:vextar-lat/ms-error-handler.git
+[submodule "src/submodules/sm-play-common"]
+	path = src/submodules/sm-play-common
+	url = git@github.com:Orbital-S/sm-play-common.git

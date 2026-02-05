@@ -10,6 +10,7 @@ import { CommonModule } from './common/common.module';
 import { GamesModule } from './games/games.module';
 import { SyncModule } from './sync/sync.module';
 import { AuthModule } from './auth/auth.module';
+import { OrbitalPlayCommonSubmodule } from './submodules/sm-play-common/common.module';
 
 import { AppController } from './app.controller';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -33,6 +34,7 @@ import { GLIReportsModule } from './gli-reports/gli-reports.module';
     AuthModule,
     DatabaseModule,
     CommonModule,
+    OrbitalPlayCommonSubmodule,
     GamesModule,
     SyncModule,
     WebhooksModule,

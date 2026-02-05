@@ -21,14 +21,15 @@ model GameSessionTransaction {
   externalId    String @unique @map("external_id")
   playerIp      String @map("player_ip")
   playerCountry String @map("player_country")
-  walletId      String @map("wallet_id") @default("-")
+  walletId      String @default("-") @map("wallet_id")
 
   currency  String
-  betAmount Decimal @default(0) @map("bet_amount") @db.Decimal(18, 12)
-  winAmount Decimal @default(0) @map("win_amount") @db.Decimal(18, 12)
+  betAmount Decimal @default(0) @map("bet_amount") @db.Decimal(28, 12)
+  winAmount Decimal @default(0) @map("win_amount") @db.Decimal(28, 12)
 
-  balanceBefore Decimal @map("balance_before") @db.Decimal(18, 12)
-  balanceAfter  Decimal @map("balance_after") @db.Decimal(18, 12)
+  balanceBefore        Decimal  @map("balance_before") @db.Decimal(28, 12)
+  balanceAfter         Decimal  @map("balance_after") @db.Decimal(28, 12)
+  balanceAfterRollback Decimal? @map("balance_after_rollback") @db.Decimal(28, 12)
 
   type          SessionTransactionType
   status        TransactionStatus      @default(OK)

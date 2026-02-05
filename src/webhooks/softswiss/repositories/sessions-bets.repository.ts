@@ -17,6 +17,7 @@ import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
 } from '../types/betwin/rollback';
+import { on } from 'events';
 
 export const NOT_APPLICABLE_WALLET_KEY = 'NOT-APPLICABLE';
 
@@ -26,18 +27,32 @@ export class SessionsBetsRepository {
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) {}
+  ) { }
 
   async getPlayerBalance(playerId: string, currency: string) {
+    const lastTxBalanceResponse =
+      await this.walletsService.getLastTransactionBalance(
+        playerId,
+        currency,
+      );
+
+    const lastTxBalance =
+      this.walletsService.extractBalance(lastTxBalanceResponse);
+
+    if (lastTxBalance !== null) {
+      return lastTxBalance;
+    }
+
     const balanceResponse = await this.walletsService.getBalance(
       playerId,
       currency,
     );
 
     const balance = this.walletsService.extractBalance(balanceResponse);
+
     if (balance === null)
       throw new NotFoundException('Player wallet not found');
-
+    console.log('PLAYER BALANCE:', balance);
     return balance;
   }
 
@@ -177,6 +192,7 @@ export class SessionsBetsRepository {
     transaction: RollbackBetRequestTransaction,
   ) {
     return this.prisma.$transaction(async (tx) => {
+      console.log('ROLLBACK TRANSACTION:', transaction.original_id);
       let bet = await tx.gameSessionTransaction.findFirst({
         include: { session: true },
         where: { externalId: transaction.original_id },
@@ -222,6 +238,7 @@ export class SessionsBetsRepository {
             winAmount: 0,
             balanceBefore: currentBalance,
             balanceAfter: currentBalance,
+            balanceAfterRollback: currentBalance,
             currency: payload.currency,
             roundFinished: !!payload.finished,
 
@@ -237,7 +254,7 @@ export class SessionsBetsRepository {
         return bet;
       }
 
-      const updatedBet = await tx.gameSessionTransaction.update({
+      let updatedBet = await tx.gameSessionTransaction.update({
         where: { externalId: transaction.original_id },
         data: {
           status: 'ROLLED_BACK',
@@ -271,9 +288,18 @@ export class SessionsBetsRepository {
             walletId: transactionWalletId,
           },
         );
+
+        const responseBalance = new Decimal(transactionResponse.balance)
+        console.log('[ROLLBACK TRANSACTION RESPONSE]:', responseBalance)
+
+        updatedBet = await tx.gameSessionTransaction.update({
+          where: { externalId: transaction.original_id },
+          data: { balanceAfterRollback: responseBalance },
+          include: { session: true }
+        })
       }
 
-      return { ...updatedBet, balance: transactionResponse?.balance };
+      return updatedBet;
     });
   }
 

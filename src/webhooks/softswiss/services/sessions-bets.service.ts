@@ -183,13 +183,14 @@ export class SessionsBetsService {
         await this.sessionsBetsRepository.handleRollback(data, transaction),
       );
     }
-
-    const currentPlayerBalance = await this.getPlayerBalance(
+    const lastBalance = this.sessionsBetsRepository.getPlayerBalance(
       data.player_id,
       data.currency,
     );
+
+    console.log('LAST ROLLBACK TRANSACTION', (await lastBalance).toString())
     return {
-      balance: currentPlayerBalance.balance,
+      balance: lastBalance.toString(),
       round_id_casino: data.round_id,
       transactions: handledTransactions.map((bet) => {
         return {

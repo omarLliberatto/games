@@ -52,7 +52,6 @@ export class SessionsBetsRepository {
 
     if (balance === null)
       throw new NotFoundException('Player wallet not found');
-    console.log('PLAYER BALANCE:', balance);
     return balance;
   }
 
@@ -83,7 +82,7 @@ export class SessionsBetsRepository {
     transaction: RequestTransaction,
     type: SessionTransactionType,
     session: PlayerGameSession,
-    currentBalance?: number,
+    currentBalance?: string,
   ) {
     return this.prisma.$transaction(async (tx) => {
       const existingBet = await tx.gameSessionTransaction.findFirst({
@@ -91,8 +90,8 @@ export class SessionsBetsRepository {
       });
 
       const amounts = {
-        betAmount: type === 'BET' ? Number(transaction.amount) : 0,
-        winAmount: type === 'WIN' ? Number(transaction.amount) : 0,
+        betAmount: type === 'BET' ? transaction.amount : "0",
+        winAmount: type === 'WIN' ? transaction.amount : "0",
       };
 
       if (existingBet) {
@@ -111,8 +110,8 @@ export class SessionsBetsRepository {
       const beforeBalance =
         currentBalance ??
         (await this.getPlayerBalance(payload.player_id, payload.currency));
-      const amount = Decimal(transaction.amount);
-      let afterBalance: number = beforeBalance;
+      const amount = transaction.amount;
+      let afterBalance: string = beforeBalance;
       let walletTx: WalletTransactionResponse;
 
       if (type === 'WIN' || type === 'BET') {
@@ -161,7 +160,7 @@ export class SessionsBetsRepository {
     payload: BetWinRequest,
     transaction: RequestTransaction,
     session: PlayerGameSession,
-    currentBalance?: number,
+    currentBalance?: string,
   ) {
     return this.handleTransaction(
       payload,
@@ -176,7 +175,7 @@ export class SessionsBetsRepository {
     payload: BetWinRequest,
     transaction: RequestTransaction,
     session: PlayerGameSession,
-    currentBalance?: number,
+    currentBalance?: string,
   ) {
     return this.handleTransaction(
       payload,
@@ -192,7 +191,6 @@ export class SessionsBetsRepository {
     transaction: RollbackBetRequestTransaction,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      console.log('ROLLBACK TRANSACTION:', transaction.original_id);
       let bet = await tx.gameSessionTransaction.findFirst({
         include: { session: true },
         where: { externalId: transaction.original_id },
@@ -270,7 +268,7 @@ export class SessionsBetsRepository {
         const reversalType =
           bet.type === 'WIN' ? 'WIN_REVERSAL' : 'BET_REVERSAL';
         const amount =
-          bet.type === 'WIN' ? Decimal(bet.winAmount) : Decimal(bet.betAmount);
+          bet.type === 'WIN' ? bet.winAmount : bet.betAmount;
 
         if (updatedBet.walletId !== NOT_APPLICABLE_WALLET_KEY) {
           transactionWalletId = updatedBet.walletId
@@ -280,7 +278,7 @@ export class SessionsBetsRepository {
           updatedBet.session.tenantId,
           {
             playerId: payload.player_id,
-            amount,
+            amount: amount.toString(),
             type: reversalType,
             referenceId: transaction.id,
             gameId: payload.game_id,
@@ -290,7 +288,6 @@ export class SessionsBetsRepository {
         );
 
         const responseBalance = new Decimal(transactionResponse.balance)
-        console.log('[ROLLBACK TRANSACTION RESPONSE]:', responseBalance)
 
         updatedBet = await tx.gameSessionTransaction.update({
           where: { externalId: transaction.original_id },

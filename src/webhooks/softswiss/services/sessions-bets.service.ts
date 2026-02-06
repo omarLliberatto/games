@@ -40,7 +40,7 @@ export class SessionsBetsService {
     );
     if (balance === null)
       throw new NotFoundException('Received balance is null');
-    return { balance: balance.toString() };
+    return { balance: balance };
   }
 
   async handleBetWin(
@@ -63,7 +63,7 @@ export class SessionsBetsService {
         return acc + Number(transaction.amount);
       }, 0);
 
-      if (beforePlayerBalance < totalBetAmount)
+      if (Number(beforePlayerBalance) < totalBetAmount)
         throw new BadRequestException({
           isRaw: true,
           body: {
@@ -71,7 +71,7 @@ export class SessionsBetsService {
             msg: 'Player has not enough funds to process an action',
             meta: {
               api_code: '100',
-              balance: beforePlayerBalance.toString(),
+              balance: beforePlayerBalance,
             },
           },
         });
@@ -125,7 +125,7 @@ export class SessionsBetsService {
         );
 
       const handledTransactions: GameSessionTransaction[] = [];
-      let currentBalance = new Decimal(beforePlayerBalance);
+      let currentBalance = beforePlayerBalance;
 
       for (const transaction of data.transactions) {
         let result: GameSessionTransaction | null = null;
@@ -134,7 +134,7 @@ export class SessionsBetsService {
             data,
             transaction,
             linkedSession,
-            Number(currentBalance),
+            currentBalance,
           );
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
@@ -142,17 +142,17 @@ export class SessionsBetsService {
             data,
             transaction,
             linkedSession,
-            Number(currentBalance),
+            currentBalance,
           );
         }
 
         if (result) {
           handledTransactions.push(result);
-          currentBalance = new Decimal(result.balanceAfter);
+          currentBalance = result.balanceAfter.toFixed(12);
         }
       }
       // No necesitamos volver a llamar al servicio de balances si ya tenemos el balance final
-      const finalBalance = currentBalance.toString();
+      const finalBalance = currentBalance;
 
       return {
         balance: finalBalance,
@@ -164,8 +164,8 @@ export class SessionsBetsService {
             processed_at: bet.createdAt.toISOString(),
             bonus_amount:
               bet.type === 'BET'
-                ? bet.betAmount.toString()
-                : bet.winAmount.toString(),
+                ? bet.betAmount.toFixed(12)
+                : bet.winAmount.toFixed(12),
           };
         }),
       };
@@ -183,14 +183,13 @@ export class SessionsBetsService {
         await this.sessionsBetsRepository.handleRollback(data, transaction),
       );
     }
-    const lastBalance = this.sessionsBetsRepository.getPlayerBalance(
+    const lastBalance = await this.sessionsBetsRepository.getPlayerBalance(
       data.player_id,
       data.currency,
     );
 
-    console.log('LAST ROLLBACK TRANSACTION', (await lastBalance).toString())
     return {
-      balance: lastBalance.toString(),
+      balance: lastBalance,
       round_id_casino: data.round_id,
       transactions: handledTransactions.map((bet) => {
         return {

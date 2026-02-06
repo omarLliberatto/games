@@ -5,5 +5,7 @@ export function getClientDeviceType(request: Request) {
   const userAgent = request.headers['user-agent'];
   const parser = new UAParser(userAgent);
   const result = parser.getResult();
-  return result.device.type ? 'mobile' : 'desktop';
+  const device = result.device.type ? 'mobile' : 'desktop'
+  console.log('DETECTED DEVICE TYPE', device)
+  return device;
 }

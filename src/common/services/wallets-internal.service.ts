@@ -7,8 +7,8 @@ import axios from 'axios';
 
 import { config } from 'src/config';
 
-export type WalletBalanceResponse = { balance?: number, currency?: string };
-export type WalletTransactionResponse = { balance: number, id: string };
+export type WalletBalanceResponse = { balance?: string, currency?: string };
+export type WalletTransactionResponse = { balance: string, id: string };
 
 export type WalletTransactionType =
   | 'BET'
@@ -56,7 +56,7 @@ export class WalletsInternalService extends HttpService {
     tenantId: string,
     payload: {
       playerId: string;
-      amount: Decimal;
+      amount: string;
       type: WalletTransactionType;
       referenceId: string;
       gameId?: string;
@@ -88,14 +88,13 @@ export class WalletsInternalService extends HttpService {
       },
     );
 
-    console.log('TRANSACTION RESPONSE', data)
-
     return data;
   }
 
   extractBalance(
     data: WalletBalanceResponse,
   ) {
-    return data.balance
+    console.log('EXTRACTING BALANCE FROM RESPONSE', data.balance);
+    return new Decimal(data.balance).toFixed(12);
   }
 }

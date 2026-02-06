@@ -124,8 +124,12 @@ export class GamesController {
 
   @UseGuards(JwtGuard)
   @Post('launch')
+  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+  @Header('Pragma', 'no-cache')
+  @Header('Expires', '0')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
+    console.log('LaunchGame Request Body:', JSON.stringify(body));
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
     const tenantId = request.user?.tenantId;

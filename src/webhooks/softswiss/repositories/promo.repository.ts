@@ -19,8 +19,8 @@ export class PromoRepository {
 
   async createPromoTransaction(
     data: PromoBetRequest | PromoWinRequest,
-    balanceBefore: number,
-    balanceAfter: number,
+    balanceBefore: string,
+    balanceAfter: string,
     type: PromoTransactionType,
     tenantId: string,
     walletId: string,

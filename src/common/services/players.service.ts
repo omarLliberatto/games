@@ -44,7 +44,7 @@ export class PlayersService extends HttpService {
         playerId,
       );
 
-      const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
+      const balance = this.walletsService.extractBalance(balanceResponse) ?? "0";
 
       return {
         id: data.id,
@@ -54,7 +54,7 @@ export class PlayersService extends HttpService {
         lastname: data.lastName ?? '',
         nickname: data.nickName ?? '',
         country: data.country ?? '',
-        balance: Number(balance.toFixed ? balance.toFixed(12) : balance),
+        balance,
         currency:balanceResponse.currency,
         createdAt: new Date(data.createdAt),
         updatedAt: new Date(data.updatedAt),

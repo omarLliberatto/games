@@ -6,7 +6,7 @@ export interface Player {
   lastname: string;
   nickname: string;
   country: string;
-  balance: number;
+  balance: string;
   currency: string;
   createdAt: Date;
   updatedAt: Date;

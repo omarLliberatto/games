@@ -39,7 +39,7 @@ export class PromoService {
       data.currency,
     );
 
-    if (+data.amount > beforeBalance)
+    if (+data.amount > Number(beforeBalance))
       throw new BadRequestException({
         isRaw: true,
         body: {
@@ -56,7 +56,7 @@ export class PromoService {
       playerData.tenantId,
       {
         playerId: data.player_id,
-        amount: Decimal(data.amount),
+        amount: data.amount,
         type: 'BET',
         referenceId: data.id,
       }
@@ -94,7 +94,7 @@ export class PromoService {
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId, {
       playerId: data.player_id,
-      amount: Decimal(data.amount),
+      amount: data.amount,
       type: 'WIN',
       referenceId: data.id,
     });
@@ -141,7 +141,7 @@ export class PromoService {
         id: data.id,
         balance: (
           await this.getWalletBalance(data.player_id, data.currency)
-        ).toFixed(12),
+        ),
         id_casino: transaction.id,
         processed_at: transaction.updatedAt.toISOString(),
         bonus_amount: transaction.amount.toFixed(12),
@@ -165,7 +165,7 @@ export class PromoService {
       playerData.tenantId,
       {
         playerId: data.player_id,
-        amount: Decimal(transaction.amount),
+        amount: transaction.amount.toFixed(12),
         type: 'BET_REVERSAL',
         referenceId: data.id,
       });

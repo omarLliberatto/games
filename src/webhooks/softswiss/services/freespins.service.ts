@@ -45,7 +45,7 @@ export class FreespinsService {
       playerData.tenantId,
       {
         playerId: freespin.playerId,
-        amount: Decimal(data.amount),
+        amount: data.amount,
         type: 'WIN',
         referenceId: data.issue_id,
       },

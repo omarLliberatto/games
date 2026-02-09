@@ -19,6 +19,7 @@ import { GetProducersListDto } from './dtos/get-producers-list.dto';
 import { ProducersListResponse } from './dtos/producers-list.response';
 
 import { GameProducer } from '@prisma/client';
+import { Public } from 'src/submodules/sm-play-common';
 
 @Controller('producers')
 @ApiTags('Producers')
@@ -26,6 +27,7 @@ export class ProducersController {
   constructor(private readonly producersService: ProducersService) { }
 
   @Get('')
+  @Public()
   @ApiOkResponse({ type: [ProducersListResponse] })
   async getAll(
     @Query() params: GetProducersListDto,

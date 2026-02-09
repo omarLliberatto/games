@@ -41,6 +41,7 @@ import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
+import { Public } from 'src/submodules/sm-play-common';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -65,6 +66,7 @@ export class GamesController {
   }
 
   @Get()
+  @Public()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
   findAll(
     @Query() params: PaginatedGamesDto,
@@ -88,6 +90,7 @@ export class GamesController {
   }
 
   @Get('categories')
+  @Public()
   @ApiResponse({ status: 200, type: [CategoriesListResponse] })
   getCategories(@Query() params: GetCategoriesListDto) {
     return this.gamesService.getCategories(params);
@@ -95,6 +98,7 @@ export class GamesController {
 
   // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
   @Get('featured')
+  @Public()
   @ApiResponse({ status: 200 })
   getFeatured(
     @Headers('x-tenant-id') tenantId: string,

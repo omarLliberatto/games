@@ -12,11 +12,16 @@ import { PromoBet_Win_RollbackResponse } from '../types/promo/bet-win-rollback-r
 import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import { SoftswissGuard } from '../softswiss.guard';
 import { PromoService } from '../services/promo.service';
+import {
+  SkipPlayerBlockedGuard,
+  RequirePlayerBlockedCheck,
+} from '@common/decorators/skip-player-blocked-guard.decorator';
 
 @Controller('softswiss')
 @UseGuards(SoftswissGuard)
 @ApiTags('Softswiss Hooks')
 @ApiExcludeController()
+@SkipPlayerBlockedGuard()
 export class PromoController {
   constructor(private promoService: PromoService) {}
 
@@ -30,6 +35,7 @@ export class PromoController {
 
   @Post('/v2/a8r_casino.Promo/Win')
   @HttpCode(200)
+  @RequirePlayerBlockedCheck('body')
   PromoWin(
     @Body() body: PromoWinRequest,
   ): Promise<PromoBet_Win_RollbackResponse> {

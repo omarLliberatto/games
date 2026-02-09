@@ -6,6 +6,7 @@ import { CoreHttpService } from './services/core-http.service';
 import { GameRestrictionsService } from './services/game-restrictions.service';
 import { WalletsInternalService } from './services/wallets-internal.service';
 import { PlayersService } from './services/players.service';
+import { PlayerBlockedGuard } from './guards/player-blocked.guard';
 
 @Global()
 @Module({
@@ -16,6 +17,7 @@ import { PlayersService } from './services/players.service';
     CoreHttpService,
     GameRestrictionsService,
     WalletsInternalService,
+    PlayerBlockedGuard,
   ],
   providers: [
     PlayersService,
@@ -23,6 +25,7 @@ import { PlayersService } from './services/players.service';
     CoreHttpService,
     GameRestrictionsService,
     WalletsInternalService,
+    PlayerBlockedGuard,
   ],
 })
 export class CommonModule {}

@@ -24,13 +24,18 @@ import {
 } from '../types/betwin/rollback';
 import { FinishRoundRequest } from '../types/betwin/finish';
 import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
+import {
+  SkipPlayerBlockedGuard,
+  RequirePlayerBlockedCheck,
+} from '@common/decorators/skip-player-blocked-guard.decorator';
 
 @Controller('softswiss')
 @ApiTags('Softswiss Hooks')
 @UseGuards(SoftswissGuard)
 @ApiExcludeController()
+@SkipPlayerBlockedGuard()
 export class SessionsBetsController {
-  constructor(private sessionsBetsService: SessionsBetsService) { }
+  constructor(private sessionsBetsService: SessionsBetsService) {}
 
   @Post('/v2/a8r_casino.Player/Balance')
   @HttpCode(200)
@@ -45,6 +50,7 @@ export class SessionsBetsController {
 
   @Post('v2/a8r_casino.Round/BetWin')
   @HttpCode(200)
+  @RequirePlayerBlockedCheck('body')
   async betWin(
     @Body() body: BetWinRequest,
     @Req() request: Request,
@@ -52,22 +58,29 @@ export class SessionsBetsController {
     const IP = request.ip;
 
     const clientType = getClientDeviceType(request);
-    const betWinResponse = await this.sessionsBetsService.handleBetWin(body, IP, clientType);
-    return betWinResponse
+    const betWinResponse = await this.sessionsBetsService.handleBetWin(
+      body,
+      IP,
+      clientType,
+    );
+    return betWinResponse;
   }
 
   @Post('v2/a8r_casino.Round/Rollback')
   @HttpCode(200)
-  async rollbackBet(@Body() body: RollbackBetRequest): Promise<RollbackBetResponse> {
-    return this.sessionsBetsService.handleRollback(body)
+  async rollbackBet(
+    @Body() body: RollbackBetRequest,
+  ): Promise<RollbackBetResponse> {
+    return this.sessionsBetsService
+      .handleRollback(body)
       .then((response) => {
-        console.log('ROLLBACK RESPONSE', response)
-        return response
+        console.log('ROLLBACK RESPONSE', response);
+        return response;
       })
       .catch((error) => {
-        console.error('ROLLBACK ERROR', error)
-        throw error
-      })
+        console.error('ROLLBACK ERROR', error);
+        throw error;
+      });
   }
 
   @Post('v2/a8r_casino.Round/Finish')

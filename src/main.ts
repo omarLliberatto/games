@@ -9,6 +9,8 @@ import { GlobalErrorHandler } from './submodules/error-handler/filters/global-er
 import { Logger, ValidationPipe } from '@nestjs/common';
 
 import { Request, Response, json } from 'express';
+import { PlayerBlockedGuard } from './common/guards/player-blocked.guard';
+import { PlayersService } from './common/services/players.service';
 
 declare global {
   namespace Express {
@@ -52,6 +54,9 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
       transform: true,
     }),
+  );
+  app.useGlobalGuards(
+    new PlayerBlockedGuard(app.get(Reflector), app.get(PlayersService)),
   );
   app.enableCors({ origin: '*' });
 

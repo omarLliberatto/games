@@ -1,8 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 
 import { LiveGamesGrpcService } from '../services/live-games.service';
+import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
 @Controller()
+@SkipPlayerBlockedGuard()
 export class LiveGamesController {
   constructor(private liveGamesService: LiveGamesGrpcService) {}
 

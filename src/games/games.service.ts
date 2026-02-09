@@ -185,7 +185,6 @@ export class GamesService {
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
         map((response) => response.data),
         catchError((error) => {
-          console.log(JSON.stringify(error.response.data))
           const status = error.response?.status ?? 500;
           const message =
             error.response?.data?.message ??

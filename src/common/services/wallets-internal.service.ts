@@ -75,8 +75,6 @@ export class WalletsInternalService extends HttpService {
       gameId: internalGameId.id,
     }
 
-    console.log('SENDING TRANSACTION REQUEST', requestBody)
-
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
       'internal/transaction',
       requestBody,
@@ -94,7 +92,6 @@ export class WalletsInternalService extends HttpService {
   extractBalance(
     data: WalletBalanceResponse,
   ) {
-    console.log('EXTRACTING BALANCE FROM RESPONSE', data.balance);
     return new Decimal(data.balance).toFixed(12);
   }
 }

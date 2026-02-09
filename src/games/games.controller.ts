@@ -450,51 +450,25 @@ export class GamesController {
 
   private generatePlayerTransactionsCsv(transactions: any[]): string {
     const headers = [
+      'Id',
       'Fecha',
       'Juego',
-      'Categoria',
-      'Productor',
       'Tipo',
-      'Estado',
       'Moneda',
-      'Apuesta',
-      'Ganancia',
-      'Balance Antes',
-      'Balance Despues',
-      'Apuesta Cash',
-      'Apuesta Promo',
-      'Ganancia Cash',
-      'Ganancia Promo',
-      'Jackpot',
-      'Monto Jackpot',
-      'Round ID',
-      'External ID',
-      'Session ID',
-      'Player ID',
+      'Monto',
+      'Saldo antes',
+      'Saldo despues',
     ];
 
     const rows = transactions.map((transaction) => [
-      transaction.createdAt,
+      transaction.id,
+      this.formatCsvDateTime(transaction.createdAt),
       transaction.game?.title,
-      transaction.game?.category,
-      transaction.game?.producerName,
       transaction.type,
-      transaction.status,
       transaction.currency,
-      transaction.betAmount,
-      transaction.winAmount,
+      transaction.betAmount ?? transaction.winAmount,
       transaction.balanceBefore,
       transaction.balanceAfter,
-      transaction.betAmountCash,
-      transaction.betAmountPromo,
-      transaction.winAmountCash,
-      transaction.winAmountPromo,
-      transaction.isJackpot,
-      transaction.jackpotAmount,
-      transaction.roundId,
-      transaction.externalId,
-      transaction.sessionId,
-      transaction.playerId,
     ]);
 
     return this.buildCsv(headers, rows);
@@ -502,45 +476,23 @@ export class GamesController {
 
   private generatePlayerPromoTransactionsCsv(transactions: any[]): string {
     const headers = [
+      'ID',
       'Fecha',
       'Tipo',
-      'Estado',
-      'Moneda',
+      'Evento',
       'Monto',
-      'Prize Details',
-      'Event ID',
-      'Event Type',
-      'Balance Antes',
-      'Balance Despues',
-      'Proveedor',
-      'Proveedor Codigo',
-      'Juego',
-      'Categoria',
-      'Productor',
-      'External ID',
-      'Rollback ID',
       'Detalles',
+      'Estado',
     ];
 
     const rows = transactions.map((transaction) => [
-      transaction.processedAt,
+      transaction.id,
+      this.formatCsvDateTime(transaction.processedAt),
       transaction.type,
-      transaction.status,
-      transaction.currency,
+      this.formatPromoEvent(transaction.eventType, transaction.eventId),
       transaction.amount,
-      transaction.prizeDetails,
-      transaction.eventId,
-      transaction.eventType,
-      transaction.balanceBefore,
-      transaction.balanceAfter,
-      transaction.provider?.name,
-      transaction.provider?.code,
-      transaction.game?.title,
-      transaction.game?.category,
-      transaction.game?.producerName,
-      transaction.externalId,
-      transaction.rollbackId,
-      transaction.details,
+      transaction.prizeDetails ?? transaction.details,
+      transaction.status,
     ]);
 
     return this.buildCsv(headers, rows);
@@ -583,6 +535,26 @@ export class GamesController {
       row.map((value) => this.escapeCsv(this.formatCsvValue(value))).join(','),
     );
     return [headers.join(','), ...csvRows].join('\n');
+  }
+
+  private formatCsvDateTime(value: unknown): string {
+    if (!value) return '';
+    const date = value instanceof Date ? value : new Date(String(value));
+    if (Number.isNaN(date.getTime())) return '';
+    const day = String(date.getUTCDate()).padStart(2, '0');
+    const month = String(date.getUTCMonth() + 1).padStart(2, '0');
+    const year = String(date.getUTCFullYear());
+    const hours = String(date.getUTCHours()).padStart(2, '0');
+    const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+    return `${day}/${month}/${year} ${hours}:${minutes}`;
+  }
+
+  private formatPromoEvent(eventType?: string, eventId?: string): string {
+    if (!eventType && !eventId) return '';
+    if (eventType && eventId) {
+      return `${eventType} (${eventId})`;
+    }
+    return eventType ?? eventId ?? '';
   }
 
   private formatCsvValue(value: unknown): string {

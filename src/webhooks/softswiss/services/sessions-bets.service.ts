@@ -10,11 +10,14 @@ import {
   PlayerGameSession,
   SessionTransactionType,
 } from '@prisma/client';
-import { Decimal } from '@prisma/client/runtime/library';
 
 import { GamesRepository } from 'src/games/games.repository';
 
-import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
+import {
+  SessionsBetsRepository,
+  type HandledTransactionResult,
+  type RollbackTransactionResult,
+} from '../repositories/sessions-bets.repository';
 import { BetWinRequest } from '../types/betwin/bet-win';
 import { FinishRoundRequest } from '../types/betwin/finish';
 import { RollbackBetRequest } from '../types/betwin/rollback';
@@ -22,6 +25,7 @@ import {
   RoundFinishedEventPayload,
   RoundFinishedEventsService,
 } from './round-finished-events.service';
+import { RolloverEventsService } from './rollover-events.service';
 
 @Injectable()
 export class SessionsBetsService {
@@ -31,6 +35,7 @@ export class SessionsBetsService {
     private gamesRepository: GamesRepository,
     private sessionsBetsRepository: SessionsBetsRepository,
     private roundFinishedEvents: RoundFinishedEventsService,
+    private rolloverEvents: RolloverEventsService,
   ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
@@ -128,7 +133,7 @@ export class SessionsBetsService {
       let currentBalance = beforePlayerBalance;
 
       for (const transaction of data.transactions) {
-        let result: GameSessionTransaction | null = null;
+        let result: HandledTransactionResult | null = null;
         if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
           result = await this.sessionsBetsRepository.handleBet(
             data,
@@ -136,6 +141,22 @@ export class SessionsBetsService {
             linkedSession,
             currentBalance,
           );
+
+          if (result.created && result.transaction.status === 'OK') {
+            const payload =
+              await this.sessionsBetsRepository.buildRolloverEventPayload(
+                result.transaction,
+                'BET',
+              );
+
+            if (!payload) {
+              this.logger.warn(
+                `Rollover payload not found for bet ${result.transaction.externalId}`,
+              );
+            } else {
+              await this.rolloverEvents.publish(payload);
+            }
+          }
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
           result = await this.sessionsBetsRepository.handleWin(
@@ -147,8 +168,8 @@ export class SessionsBetsService {
         }
 
         if (result) {
-          handledTransactions.push(result);
-          currentBalance = result.balanceAfter.toFixed(12);
+          handledTransactions.push(result.transaction);
+          currentBalance = result.transaction.balanceAfter.toFixed(12);
         }
       }
       // No necesitamos volver a llamar al servicio de balances si ya tenemos el balance final
@@ -179,9 +200,29 @@ export class SessionsBetsService {
     const handledTransactions: GameSessionTransaction[] = [];
 
     for (const transaction of data.transactions) {
-      handledTransactions.push(
-        await this.sessionsBetsRepository.handleRollback(data, transaction),
-      );
+      const result: RollbackTransactionResult =
+        await this.sessionsBetsRepository.handleRollback(data, transaction);
+
+      handledTransactions.push(result.transaction);
+
+      if (
+        result.rollbackApplied &&
+        result.transaction.type === SessionTransactionType.BET
+      ) {
+        const payload =
+          await this.sessionsBetsRepository.buildRolloverEventPayload(
+            result.transaction,
+            'BET_REVERSAL',
+          );
+
+        if (!payload) {
+          this.logger.warn(
+            `Rollover payload not found for rollback ${result.transaction.externalId}`,
+          );
+        } else {
+          await this.rolloverEvents.publish(payload);
+        }
+      }
     }
     const lastBalance = await this.sessionsBetsRepository.getPlayerBalance(
       data.player_id,

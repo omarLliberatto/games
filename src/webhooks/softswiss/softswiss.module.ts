@@ -16,6 +16,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { FreespinsHooksController } from './controllers/freespins.controller'; 
 import { FreespinsService } from './services/freespins.service';
 import { RoundFinishedEventsService } from './services/round-finished-events.service';
+import { RolloverEventsService } from './services/rollover-events.service';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { RoundFinishedEventsService } from './services/round-finished-events.ser
     PromoRepository,
     FreespinsService,
     RoundFinishedEventsService,
+    RolloverEventsService,
   ],
 })
 export class SoftswissModule {}

@@ -1,6 +1,10 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
-import { PlayerGameSession, SessionTransactionType } from '@prisma/client';
+import {
+  GameSessionTransaction,
+  PlayerGameSession,
+  SessionTransactionType,
+} from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { endOfDay, startOfDay } from 'date-fns';
 
@@ -17,9 +21,19 @@ import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
 } from '../types/betwin/rollback';
-import { on } from 'events';
+import { RolloverEventPayload, RolloverEventType } from '../types/rollover-event';
 
 export const NOT_APPLICABLE_WALLET_KEY = 'NOT-APPLICABLE';
+
+export interface HandledTransactionResult {
+  transaction: GameSessionTransaction;
+  created: boolean;
+}
+
+export interface RollbackTransactionResult {
+  transaction: GameSessionTransaction;
+  rollbackApplied: boolean;
+}
 
 @Injectable()
 export class SessionsBetsRepository {
@@ -83,7 +97,7 @@ export class SessionsBetsRepository {
     type: SessionTransactionType,
     session: PlayerGameSession,
     currentBalance?: string,
-  ) {
+  ): Promise<HandledTransactionResult> {
     return this.prisma.$transaction(async (tx) => {
       const existingBet = await tx.gameSessionTransaction.findFirst({
         where: { externalId: transaction.id },
@@ -95,9 +109,10 @@ export class SessionsBetsRepository {
       };
 
       if (existingBet) {
-        if (existingBet.status !== 'TOMBSTONED') return existingBet;
+        if (existingBet.status !== 'TOMBSTONED')
+          return { transaction: existingBet, created: false };
         // When rollback comes before bet/win request
-        return this.prisma.gameSessionTransaction.update({
+        const updated = await tx.gameSessionTransaction.update({
           where: { id: existingBet.id },
           data: {
             type,
@@ -106,6 +121,7 @@ export class SessionsBetsRepository {
             roundFinished: !!payload.finished,
           },
         });
+        return { transaction: updated, created: false };
       }
       const beforeBalance =
         currentBalance ??
@@ -152,7 +168,7 @@ export class SessionsBetsRepository {
           balanceAfter: afterBalance,
         },
       });
-      return sessionBet;
+      return { transaction: sessionBet, created: true };
     });
   }
 
@@ -189,7 +205,7 @@ export class SessionsBetsRepository {
   async handleRollback(
     payload: RollbackBetRequest,
     transaction: RollbackBetRequestTransaction,
-  ) {
+  ): Promise<RollbackTransactionResult> {
     return this.prisma.$transaction(async (tx) => {
       let bet = await tx.gameSessionTransaction.findFirst({
         include: { session: true },
@@ -225,7 +241,7 @@ export class SessionsBetsRepository {
           payload.currency,
         );
 
-        return this.prisma.gameSessionTransaction.create({
+        const tombstoned = await this.prisma.gameSessionTransaction.create({
           data: {
             playerIp: sessionToUse.playerIp,
             playerCountry: sessionToUse.playerCountry,
@@ -246,10 +262,11 @@ export class SessionsBetsRepository {
             externalId: transaction.original_id,
           },
         });
+        return { transaction: tombstoned, rollbackApplied: false };
       }
 
       if (bet.status === 'ROLLED_BACK') {
-        return bet;
+        return { transaction: bet, rollbackApplied: false };
       }
 
       let updatedBet = await tx.gameSessionTransaction.update({
@@ -296,7 +313,7 @@ export class SessionsBetsRepository {
         })
       }
 
-      return updatedBet;
+      return { transaction: updatedBet, rollbackApplied: true };
     });
   }
 
@@ -309,6 +326,42 @@ export class SessionsBetsRepository {
       },
       data: { roundFinished: true },
     });
+  }
+
+  async buildRolloverEventPayload(
+    transaction: GameSessionTransaction,
+    type: RolloverEventType,
+  ): Promise<RolloverEventPayload | null> {
+    const session = await this.prisma.playerGameSession.findUnique({
+      where: { id: transaction.sessionId },
+      select: {
+        playerId: true,
+        tenantId: true,
+        gameId: true,
+        game: {
+          select: {
+            aggregatorId: true,
+          },
+        },
+      },
+    });
+
+    if (!session) {
+      return null;
+    }
+
+    return {
+      playerId: session.playerId,
+      tenantId: session.tenantId,
+      currency: transaction.currency,
+      gameId: session.gameId,
+      providerId: session.game?.aggregatorId ?? null,
+      roundId: transaction.roundId,
+      transactionId: transaction.externalId,
+      type,
+      amount: transaction.betAmount.toNumber(),
+      finishedAt: transaction.updatedAt.toISOString(),
+    };
   }
 
   async getRoundFinishEventData(

@@ -44,19 +44,6 @@ export class SessionsBetsRepository {
   ) { }
 
   async getPlayerBalance(playerId: string, currency: string) {
-    const lastTxBalanceResponse =
-      await this.walletsService.getLastTransactionBalance(
-        playerId,
-        currency,
-      );
-
-    const lastTxBalance =
-      this.walletsService.extractBalance(lastTxBalanceResponse);
-
-    if (lastTxBalance !== null) {
-      return lastTxBalance;
-    }
-
     const balanceResponse = await this.walletsService.getBalance(
       playerId,
       currency,
@@ -345,7 +332,7 @@ export class SessionsBetsRepository {
         },
       },
     });
-
+    console.log('session '+JSON.stringify(session))
     if (!session) {
       return null;
     }

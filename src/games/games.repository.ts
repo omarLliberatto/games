@@ -335,14 +335,14 @@ export class GamesRepository {
     await this.findById(data.gameId);
 
     const ipCountry = this.geolocation.getCountryFromIp(data.playerIp);
-
+    
     return this.prisma.playerGameSession.create({
       data: {
         gameId: data.gameId,
         playerIp: data.playerIp,
         clientType: data.clientType,
         playerId: data.playerId,
-        tenantId: '57761d22-05ac-4de8-951e-95f749fcc3b7',
+        tenantId:  data.tenantId,
         playerCountry: ipCountry,
       },
       include: {

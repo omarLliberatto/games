@@ -145,6 +145,7 @@ export class GamesService {
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
       playerId: player.id,
+      tenantId: tenantId,
     });
 
     // --- FIX: Mapear 'player' (del mock) a 'LaunchGamePlayer' ---

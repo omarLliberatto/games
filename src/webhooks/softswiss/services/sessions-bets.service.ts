@@ -26,6 +26,7 @@ import {
   RoundFinishedEventsService,
 } from './round-finished-events.service';
 import { RolloverEventsService } from './rollover-events.service';
+import { PlayersService } from '@common/services/players.service';
 
 @Injectable()
 export class SessionsBetsService {
@@ -36,6 +37,7 @@ export class SessionsBetsService {
     private sessionsBetsRepository: SessionsBetsRepository,
     private roundFinishedEvents: RoundFinishedEventsService,
     private rolloverEvents: RolloverEventsService,
+    private playersService: PlayersService,
   ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
@@ -45,6 +47,7 @@ export class SessionsBetsService {
     );
     if (balance === null)
       throw new NotFoundException('Received balance is null');
+    console.log(balance)
     return { balance: balance };
   }
 
@@ -58,7 +61,7 @@ export class SessionsBetsService {
         data.player_id,
         data.currency,
       );
-
+    console.log('Before player balance:', beforePlayerBalance);
     try {
       const totalBetAmount = data.transactions.reduce((acc, transaction) => {
         if (
@@ -97,11 +100,15 @@ export class SessionsBetsService {
           );
           if (!game) throw new NotFoundException('Game not found');
 
+          const playerData = await this.playersService.getPlayerData(data.player_id);
+          const tenantId = playerData.tenantId;
+
           const session = await this.gamesRepository.createSessionForPlayer({
             gameId: game.id,
             playerId: data.player_id,
             playerIp: playerIp,
             clientType: clientType,
+            tenantId: tenantId,
           });
           data.session_payload = session.id;
           linkedSession = session; // ASIGNACIÓN EN ESTA RAMA
@@ -141,6 +148,7 @@ export class SessionsBetsService {
             linkedSession,
             currentBalance,
           );
+          console.log(result)
 
           if (result.created && result.transaction.status === 'OK') {
             const payload =

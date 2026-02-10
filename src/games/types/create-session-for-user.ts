@@ -5,4 +5,5 @@ export interface CreateSessionForUserParams {
   playerIp: string;
   playerId: string;
   clientType: ClientType;
+  tenantId?: string;
 }

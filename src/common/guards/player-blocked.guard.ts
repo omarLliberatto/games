@@ -76,10 +76,9 @@ export class PlayerBlockedGuard implements CanActivate {
     }
 
     this.logger.log(`[BLOCKED GUARD] CHECKING PLAYER ID ${playerId}`)
-    const authToken = request.headers['authorization']
 
     try {
-      const playerData = await this.playersService.getPlayerData(playerId, authToken);
+      const playerData = await this.playersService.getPlayerData(playerId);
 
       this.logger.log(`[BLOCKED GUARD] PlayerData: ${JSON.stringify(playerData)}`)
 

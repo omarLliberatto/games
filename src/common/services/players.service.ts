@@ -25,12 +25,8 @@ export class PlayersService extends HttpService {
     );
   }
 
-  async getPlayerData(playerId: string, token: string) {
-    const { data } = await this.axiosRef.get<PlayerData>(`/players/${playerId}`, {
-      headers: {
-        Authorization: token
-      }
-    })
+  async getPlayerData(playerId: string) {
+    const { data } = await this.axiosRef.get<PlayerData>(`/players/${playerId}`)
     return data
   }
 
@@ -60,7 +56,7 @@ export class PlayersService extends HttpService {
         nickname: data.nickName ?? '',
         country: data.country ?? '',
         balance,
-        currency:balanceResponse.currency,
+        currency: balanceResponse.currency,
         createdAt: new Date(data.createdAt),
         updatedAt: new Date(data.updatedAt),
         date_of_birth: new Date(data.birthDate),

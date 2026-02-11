@@ -75,6 +75,8 @@ export class PlayerBlockedGuard implements CanActivate {
     try {
       const playerData = await this.playersService.getPlayerData(playerId);
 
+      this.logger.log(`[BLOCKED GUARD] PlayerData: ${JSON.stringify(playerData)}`)
+
       if (
         playerData.blocked === true ||
         playerData.isBlocked === true ||

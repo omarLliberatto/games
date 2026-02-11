@@ -9,6 +9,7 @@ import { WalletsInternalService } from './wallets-internal.service';
 import { Observable } from 'rxjs';
 
 import { RestrictedGame, RestrictedProducer } from '@common/dtos/player-restrictions.dto';
+import { PlayerData } from '@common/dtos/player-data.dto';
 
 @Injectable()
 export class PlayersService extends HttpService {
@@ -24,8 +25,12 @@ export class PlayersService extends HttpService {
     );
   }
 
-  async getPlayerData(playerId: string) {
-    const { data } = await this.axiosRef.get(`/players/${playerId}`)
+  async getPlayerData(playerId: string, token: string) {
+    const { data } = await this.axiosRef.get<PlayerData>(`/players/${playerId}`, {
+      headers: {
+        Authorization: token
+      }
+    })
     return data
   }
 
@@ -39,8 +44,6 @@ export class PlayersService extends HttpService {
           authorization: `Bearer ${authToken}`
         },
       });
-
-      console.log('[PLAYER SERVICE] player data', JSON.stringify(data) )
 
       const balanceResponse = await this.walletsService.getBalance(
         playerId,

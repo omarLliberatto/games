@@ -23,7 +23,7 @@ export class PlayerBlockedGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private playersService: PlayersService,
-  ) {}
+  ) { }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     this.logger.log('[BLOCKED GUARD] ENTER GUARD')
@@ -79,16 +79,18 @@ export class PlayerBlockedGuard implements CanActivate {
     const authToken = request.headers['authorization']
 
     try {
-      const playerData = await this.playersService.getPlayerData(playerId);
+      const playerData = await this.playersService.getPlayerData(playerId, authToken);
 
       this.logger.log(`[BLOCKED GUARD] PlayerData: ${JSON.stringify(playerData)}`)
 
       if (
-        playerData.blocked === true ||
-        playerData.isBlocked === true ||
-        playerData.status === 'BLOCKED'
+        playerData.status === 'BLOCKED' ||
+        playerData.status === 'SUSPENDED' ||
+        playerData.status === 'CLOSED' ||
+        playerData.status === 'INACTIVE' ||
+        playerData.status === 'BANNED'
       ) {
-        throw new ForbiddenException('Player is blocked');
+        throw new ForbiddenException(`Player is ${playerData.status}`);
       }
 
       return true;

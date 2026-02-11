@@ -26,6 +26,7 @@ import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
+import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 
 import { PlayersService } from '@common/services/players.service';
 
@@ -39,7 +40,7 @@ export class GamesRepository {
     private geolocation: GeolocationService,
     private httpService: HttpService,
     private playerResolver: PlayersService,
-  ) { }
+  ) {}
 
   private async getTenantProducerRestrictions(tenantId: string) {
     return this.prisma.producerExclusion.findMany({
@@ -63,13 +64,10 @@ export class GamesRepository {
         this.getGameRestrictionsFromCore(tenantId, deviceType),
         this.getTenantProducerRestrictions(tenantId),
         playerId
-          ?
-          this.playerResolver.getRestrictedGames(playerId, tenantId)
+          ? this.playerResolver.getRestrictedGames(playerId, tenantId)
           : Promise.resolve({ data: [] }),
         playerId
-          ?
-          this.playerResolver.getRestrictedProducers(playerId, tenantId)
-
+          ? this.playerResolver.getRestrictedProducers(playerId, tenantId)
           : Promise.resolve({ data: [] }),
       ]);
 
@@ -335,14 +333,14 @@ export class GamesRepository {
     await this.findById(data.gameId);
 
     const ipCountry = this.geolocation.getCountryFromIp(data.playerIp);
-    
+
     return this.prisma.playerGameSession.create({
       data: {
         gameId: data.gameId,
         playerIp: data.playerIp,
         clientType: data.clientType,
         playerId: data.playerId,
-        tenantId:  data.tenantId,
+        tenantId: data.tenantId,
         playerCountry: ipCountry,
       },
       include: {
@@ -527,6 +525,96 @@ export class GamesRepository {
     return this.mapPlayerGameSessions(sessions);
   }
 
+  async getLastPlayedGames(
+    playerId: string,
+    tenantId: string,
+    filters: GetLastPlayedGamesDto,
+    deviceType: 'desktop' | 'mobile',
+  ) {
+    const { limit = 20 } = filters;
+
+    // Obtener restricciones
+    const { restrictedGameIds, restrictedProducerIds } =
+      await this.getMergedRestrictions(tenantId, deviceType, playerId);
+
+    // Obtener las últimas sesiones del jugador con información del juego
+    const sessions = await this.prisma.playerGameSession.findMany({
+      where: {
+        playerId,
+        tenantId,
+      },
+      include: {
+        game: {
+          select: {
+            id: true,
+            title: true,
+            codeName: true,
+            externalId: true,
+            category: true,
+            producerId: true,
+            producer: {
+              select: {
+                name: true,
+              },
+            },
+            thumbnails: true,
+            live: true,
+            active: true,
+            devices: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: 100, // Tomamos más para poder filtrar y quedarnos con los únicos
+    });
+
+    // Filtrar juegos restringidos y mapear a estructura única por juego
+    const seenGames = new Set<string>();
+    const uniqueGames = [];
+
+    for (const session of sessions) {
+      if (!session.game || !session.game.active) continue;
+
+      // Verificar si el juego está restringido
+      if (restrictedGameIds.includes(session.game.id)) continue;
+
+      // Verificar si el productor está restringido
+      if (
+        session.game.producerId &&
+        restrictedProducerIds.includes(session.game.producerId)
+      ) {
+        continue;
+      }
+
+      // Solo agregar juegos únicos (el primero de cada juego es el más reciente)
+      if (!seenGames.has(session.game.id)) {
+        seenGames.add(session.game.id);
+        uniqueGames.push({
+          id: session.game.id,
+          title: session.game.title,
+          codeName: session.game.codeName,
+          externalId: session.game.externalId,
+          category: session.game.category,
+          producer: session.game.producer?.name,
+          producerId: session.game.producerId,
+          thumbnails: session.game.thumbnails,
+          live: session.game.live,
+          devices: session.game.devices,
+          lastPlayedAt: session.createdAt,
+        });
+
+        // Si alcanzamos el límite, detenemos
+        if (uniqueGames.length >= limit) {
+          break;
+        }
+      }
+    }
+
+    return uniqueGames;
+  }
+
   async getPlayerTransactionsExport(
     playerId: string,
     tenantId: string,
@@ -702,11 +790,11 @@ export class GamesRepository {
       playerId: transaction.session?.playerId,
       game: transaction.session?.game
         ? {
-          id: transaction.session.game.id,
-          title: transaction.session.game.title,
-          category: transaction.session.game.category,
-          producerName: transaction.session.game.producer?.name,
-        }
+            id: transaction.session.game.id,
+            title: transaction.session.game.title,
+            category: transaction.session.game.category,
+            producerName: transaction.session.game.producer?.name,
+          }
         : null,
       createdAt: transaction.createdAt,
       updatedAt: transaction.updatedAt,
@@ -725,11 +813,11 @@ export class GamesRepository {
       createdAt: session.createdAt,
       game: session.game
         ? {
-          id: session.game.id,
-          title: session.game.title,
-          category: session.game.category,
-          producerName: session.game.producer?.name,
-        }
+            id: session.game.id,
+            title: session.game.title,
+            category: session.game.category,
+            producerName: session.game.producer?.name,
+          }
         : null,
     }));
   }
@@ -812,11 +900,11 @@ export class GamesRepository {
       provider: transaction.provider,
       game: transaction.game
         ? {
-          id: transaction.game.id,
-          title: transaction.game.title,
-          category: transaction.game.category,
-          producerName: transaction.game.producer?.name,
-        }
+            id: transaction.game.id,
+            title: transaction.game.title,
+            category: transaction.game.category,
+            producerName: transaction.game.producer?.name,
+          }
         : null,
     }));
   }

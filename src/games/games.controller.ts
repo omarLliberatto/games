@@ -41,6 +41,7 @@ import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
+import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 import { Public } from 'src/submodules/sm-play-common';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
@@ -128,7 +129,10 @@ export class GamesController {
 
   @UseGuards(JwtGuard)
   @Post('launch')
-  @Header('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate')
+  @Header(
+    'Cache-Control',
+    'no-store, no-cache, must-revalidate, proxy-revalidate',
+  )
   @Header('Pragma', 'no-cache')
   @Header('Expires', '0')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
@@ -205,6 +209,28 @@ export class GamesController {
     @Query() filters: GetPlayerGameSessionsDto,
   ) {
     return this.gamesService.getPlayerGameSessions(playerId, tenantId, filters);
+  }
+
+  @Get('players/:playerId/last-played')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
+  @ApiResponse({
+    status: 200,
+    description: 'Returns the last games played by the player',
+  })
+  getLastPlayedGames(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Headers('x-tenant-id') tenantId: string,
+    @Query() filters: GetLastPlayedGamesDto,
+    @Req() request: Request,
+  ) {
+    const deviceType = getClientDeviceType(request);
+    return this.gamesService.getLastPlayedGames(
+      playerId,
+      tenantId,
+      filters,
+      deviceType,
+    );
   }
 
   @Get('players/:playerId/game-sessions/export-csv')

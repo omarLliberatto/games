@@ -25,6 +25,7 @@ import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
+import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -174,12 +175,12 @@ export class GamesService {
       player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
       locale: 'es',
       urls: {
-        return_url: process.env.GAMES_LIST_URL, 
+        return_url: process.env.GAMES_LIST_URL,
         deposit_url: process.env.GAMES_LIST_URL,
       },
       casino_id: this.env.softswiss.CASINO_ID,
     };
- 
+
     this.logger.log(`[LAUNCH REAL]: ${JSON.stringify(payload)} `);
 
     return lastValueFrom(
@@ -191,7 +192,7 @@ export class GamesService {
             error.response?.data?.message ??
             error.response?.data ??
             'Error launching real game';
-        
+
           throw new HttpException(message, status);
         }),
       ),
@@ -231,6 +232,20 @@ export class GamesService {
       playerId,
       tenantId,
       filters,
+    );
+  }
+
+  getLastPlayedGames(
+    playerId: string,
+    tenantId: string,
+    filters: GetLastPlayedGamesDto,
+    deviceType: 'desktop' | 'mobile',
+  ) {
+    return this.gamesRepository.getLastPlayedGames(
+      playerId,
+      tenantId,
+      filters,
+      deviceType,
     );
   }
 

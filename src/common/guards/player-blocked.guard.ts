@@ -6,6 +6,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import * as jwt from 'jsonwebtoken';
 
 import { PlayersService } from '../services/players.service';
 import { IS_PUBLIC_KEY } from '../../submodules/sm-play-common/decorators/public.decorator';
@@ -23,10 +24,10 @@ export class PlayerBlockedGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private playersService: PlayersService,
-  ) { }
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    this.logger.log('[BLOCKED GUARD] ENTER GUARD')
+    this.logger.log('[BLOCKED GUARD] ENTER GUARD');
 
     const skipGuard = this.reflector.getAllAndOverride<boolean>(
       SKIP_PLAYER_BLOCKED_GUARD_KEY,
@@ -62,6 +63,19 @@ export class PlayerBlockedGuard implements CanActivate {
       playerId = request.headers['x-player-id'];
     }
 
+    // If playerId not found in header/body, try to extract from JWT token
+    if (!playerId) {
+      const authHeader = request.headers.authorization;
+      if (authHeader?.startsWith('Bearer ')) {
+        try {
+          const token = authHeader.replace('Bearer ', '');
+          const payload = jwt.decode(token) as { sub: string };
+          playerId = payload?.sub;
+        } catch {
+          // If token decoding fails, continue without playerId
+        }
+      }
+    }
 
     if (isPublic && !playerId) {
       return true;
@@ -71,16 +85,18 @@ export class PlayerBlockedGuard implements CanActivate {
       const sourceMessage =
         playerIdSource === 'body'
           ? 'player_id is required in request body'
-          : 'x-player-id header is required';
+          : 'x-player-id header or valid JWT token is required';
       throw new ForbiddenException(sourceMessage);
     }
 
-    this.logger.log(`[BLOCKED GUARD] CHECKING PLAYER ID ${playerId}`)
+    this.logger.log(`[BLOCKED GUARD] CHECKING PLAYER ID ${playerId}`);
 
     try {
       const playerData = await this.playersService.getPlayerData(playerId);
 
-      this.logger.log(`[BLOCKED GUARD] PlayerData: ${JSON.stringify(playerData)}`)
+      this.logger.log(
+        `[BLOCKED GUARD] PlayerData: ${JSON.stringify(playerData)}`,
+      );
 
       if (
         playerData.status === 'BLOCKED' ||

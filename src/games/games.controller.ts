@@ -213,7 +213,7 @@ export class GamesController {
 
   @Get('players/:playerId/last-played')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   @ApiResponse({
     status: 200,
     description: 'Returns the last games played by the player',

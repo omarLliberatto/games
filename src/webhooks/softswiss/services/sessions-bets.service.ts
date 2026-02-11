@@ -47,7 +47,6 @@ export class SessionsBetsService {
     );
     if (balance === null)
       throw new NotFoundException('Received balance is null');
-    console.log(balance)
     return { balance: balance };
   }
 
@@ -61,7 +60,7 @@ export class SessionsBetsService {
         data.player_id,
         data.currency,
       );
-    console.log('Before player balance:', beforePlayerBalance);
+
     try {
       const totalBetAmount = data.transactions.reduce((acc, transaction) => {
         if (
@@ -148,7 +147,6 @@ export class SessionsBetsService {
             linkedSession,
             currentBalance,
           );
-          console.log(result)
 
           if (result.created && result.transaction.status === 'OK') {
             const payload =

@@ -159,7 +159,7 @@ export class GamesController {
 
   @Get('players/:playerId/transactions')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   getPlayerTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -269,7 +269,7 @@ export class GamesController {
 
   @Get('players/:playerId/promo-transactions')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   getPlayerPromoTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -373,7 +373,7 @@ export class GamesController {
   // --- Endpoints CRUD para Juegos favoritos de Jugador ---
   @Get('players/:playerId/favorite/games')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   getPlayerFavoriteGames(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Req() request: Request,
@@ -389,7 +389,7 @@ export class GamesController {
 
   @Get('players/favorite/games/:favoriteGameId')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   getPlayerFavoriteGame(
     @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
     @Req() request: Request,
@@ -418,7 +418,7 @@ export class GamesController {
   // NOTA: Mantuve estos endpoints "tenants/..." por si los usas para el panel de administración
   @Get('tenants/:tenantId/featured/games')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   getFeaturedGamesManagement(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Req() request: Request,
@@ -429,7 +429,7 @@ export class GamesController {
 
   @Get('tenants/featured/games/:featuredGameId')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('access-token')
   getFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
     @Req() request: Request,

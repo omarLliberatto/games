@@ -27,8 +27,6 @@ export class PlayerBlockedGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    this.logger.log('[BLOCKED GUARD] ENTER GUARD');
-
     const skipGuard = this.reflector.getAllAndOverride<boolean>(
       SKIP_PLAYER_BLOCKED_GUARD_KEY,
       [context.getHandler(), context.getClass()],
@@ -88,8 +86,6 @@ export class PlayerBlockedGuard implements CanActivate {
           : 'x-player-id header or valid JWT token is required';
       throw new ForbiddenException(sourceMessage);
     }
-
-    this.logger.log(`[BLOCKED GUARD] CHECKING PLAYER ID ${playerId}`);
 
     try {
       const playerData = await this.playersService.getPlayerData(playerId);

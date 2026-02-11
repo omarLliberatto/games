@@ -40,6 +40,8 @@ export class PlayersService extends HttpService {
         },
       });
 
+      console.log('[PLAYER SERVICE] player data', JSON.stringify(data) )
+
       const balanceResponse = await this.walletsService.getBalance(
         playerId,
       );

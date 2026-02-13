@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import * as jwt from 'jsonwebtoken';
@@ -104,6 +105,13 @@ export class PlayerBlockedGuard implements CanActivate {
     } catch (error) {
       if (error instanceof ForbiddenException) {
         throw error;
+      }
+
+      if (error instanceof NotFoundException) {
+        if (isPublic) {
+          return true;
+        }
+        throw new ForbiddenException('Player not found');
       }
 
       this.logger.error(

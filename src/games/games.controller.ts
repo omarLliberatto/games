@@ -484,6 +484,7 @@ export class GamesController {
       'Fecha',
       'Juego',
       'Tipo',
+      'Wallet Tipo',
       'Moneda',
       'Monto',
       'Saldo antes',
@@ -495,6 +496,7 @@ export class GamesController {
       this.formatCsvDateTime(transaction.createdAt),
       transaction.game?.title,
       transaction.type,
+      transaction.walletType,
       transaction.currency,
       transaction.betAmount ?? transaction.winAmount,
       transaction.balanceBefore,
@@ -541,6 +543,7 @@ export class GamesController {
       'Player ID',
       'Tenant ID',
       'Game ID',
+      'Wallet Tipo',
     ];
 
     const rows = sessions.map((session) => [
@@ -555,6 +558,7 @@ export class GamesController {
       session.playerId,
       session.tenantId,
       session.gameId,
+      session.walletType,
     ]);
 
     return this.buildCsv(headers, rows);

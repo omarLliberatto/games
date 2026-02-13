@@ -9,6 +9,13 @@ import { config } from 'src/config';
 
 export type WalletBalanceResponse = { balance?: string, currency?: string };
 export type WalletTransactionResponse = { balance: string, id: string };
+export type WalletDetailsResponse = {
+  id: string;
+  type: string;
+  currency: string;
+  playerId: string;
+  tenantId: string;
+};
 
 export type WalletTransactionType =
   | 'BET'
@@ -49,6 +56,15 @@ export class WalletsInternalService extends HttpService {
       `/internal/wallets/player/${playerId}/balance/${currency}`,
       { headers: this.getInternalHeaders() },
     );
+    return data;
+  }
+
+  async getWalletById(walletId: string) {
+    const { data } = await this.axiosRef.get<WalletDetailsResponse>(
+      `/internal/wallets/${walletId}`,
+      { headers: this.getInternalHeaders() },
+    );
+
     return data;
   }
 

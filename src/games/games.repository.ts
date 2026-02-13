@@ -29,6 +29,7 @@ import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 
 import { PlayersService } from '@common/services/players.service';
+import { WalletsInternalService } from '@common/services/wallets-internal.service';
 
 @Injectable()
 export class GamesRepository {
@@ -40,7 +41,8 @@ export class GamesRepository {
     private geolocation: GeolocationService,
     private httpService: HttpService,
     private playerResolver: PlayersService,
-  ) {}
+    private walletsService: WalletsInternalService,
+  ) { }
 
   private async getTenantProducerRestrictions(tenantId: string) {
     return this.prisma.producerExclusion.findMany({
@@ -376,8 +378,12 @@ export class GamesRepository {
       this.prisma.gameSessionTransaction.count({ where }),
     ]);
 
+    const walletTypesById = await this.getWalletTypesByIds(
+      transactions.map((transaction) => transaction.walletId),
+    );
+
     return {
-      data: this.mapPlayerTransactions(transactions),
+      data: this.mapPlayerTransactions(transactions, walletTypesById),
       total,
       page,
       limit,
@@ -495,8 +501,13 @@ export class GamesRepository {
       this.prisma.playerGameSession.count({ where }),
     ]);
 
+    const mappedSessions = this.mapPlayerGameSessions(sessions);
+    const walletTypeBySession = await this.getWalletTypeBySession(
+      mappedSessions.map((session) => session.id),
+    );
+
     return {
-      data: this.mapPlayerGameSessions(sessions),
+      data: this.attachWalletTypeToSessions(mappedSessions, walletTypeBySession),
       total,
       page,
       limit,
@@ -522,7 +533,12 @@ export class GamesRepository {
       },
     });
 
-    return this.mapPlayerGameSessions(sessions);
+    const mappedSessions = this.mapPlayerGameSessions(sessions);
+    const walletTypeBySession = await this.getWalletTypeBySession(
+      mappedSessions.map((session) => session.id),
+    );
+
+    return this.attachWalletTypeToSessions(mappedSessions, walletTypeBySession);
   }
 
   async getLastPlayedGames(
@@ -634,7 +650,11 @@ export class GamesRepository {
       },
     });
 
-    return this.mapPlayerTransactions(transactions);
+    const walletTypesById = await this.getWalletTypesByIds(
+      transactions.map((transaction) => transaction.walletId),
+    );
+
+    return this.mapPlayerTransactions(transactions, walletTypesById);
   }
 
   async getPlayerPromoTransactionsExport(
@@ -768,13 +788,18 @@ export class GamesRepository {
     };
   }
 
-  private mapPlayerTransactions(transactions: any[]) {
+  private mapPlayerTransactions(
+    transactions: any[],
+    walletTypesById?: Map<string, string>,
+  ) {
     return transactions.map((transaction) => ({
       id: transaction.id,
       roundId: transaction.roundId,
       externalId: transaction.externalId,
       type: transaction.type,
       status: transaction.status,
+      walletId: transaction.walletId,
+      walletType: walletTypesById?.get(transaction.walletId) ?? null,
       currency: transaction.currency,
       betAmount: transaction.betAmount,
       winAmount: transaction.winAmount,
@@ -811,6 +836,7 @@ export class GamesRepository {
       playerCountry: session.playerCountry,
       clientType: session.clientType,
       createdAt: session.createdAt,
+      walletType: null,
       game: session.game
         ? {
             id: session.game.id,
@@ -820,6 +846,98 @@ export class GamesRepository {
           }
         : null,
     }));
+  }
+
+  private async getWalletIdsBySession(sessionIds: string[]) {
+    if (sessionIds.length === 0) return new Map<string, string[]>();
+
+    const rows = await this.prisma.gameSessionTransaction.findMany({
+      where: { sessionId: { in: sessionIds } },
+      select: { sessionId: true, walletId: true },
+    });
+
+    const walletIdsBySession = new Map<string, Set<string>>();
+    for (const row of rows) {
+      if (!row.walletId) continue;
+      const existing = walletIdsBySession.get(row.sessionId);
+      if (existing) {
+        existing.add(row.walletId);
+      } else {
+        walletIdsBySession.set(row.sessionId, new Set([row.walletId]));
+      }
+    }
+
+    const normalized = new Map<string, string[]>();
+    for (const [sessionId, walletIds] of walletIdsBySession.entries()) {
+      normalized.set(sessionId, Array.from(walletIds).sort());
+    }
+
+    return normalized;
+  }
+
+  private async getWalletTypeBySession(sessionIds: string[]) {
+    const walletIdsBySession = await this.getWalletIdsBySession(sessionIds);
+    const walletIds = Array.from(walletIdsBySession.values()).flat();
+    const walletTypesById = await this.getWalletTypesByIds(walletIds);
+
+    const walletTypeBySession = new Map<string, string>();
+    for (const [sessionId, walletIdsForSession] of walletIdsBySession.entries()) {
+      let selectedType: string | undefined;
+      for (const walletId of walletIdsForSession) {
+        const type = walletTypesById.get(walletId);
+        if (type) {
+          selectedType = type;
+          break;
+        }
+      }
+      if (selectedType) {
+        walletTypeBySession.set(sessionId, selectedType);
+      }
+    }
+
+    return walletTypeBySession;
+  }
+
+  private attachWalletTypeToSessions(
+    sessions: Array<{ id: string } & Record<string, unknown>>,
+    walletTypeBySession: Map<string, string>,
+  ) {
+    return sessions.map((session) => ({
+      ...session,
+      walletType: walletTypeBySession.get(session.id) ?? null,
+    }));
+  }
+
+  private async getWalletTypesByIds(walletIds: string[]) {
+    const normalizedIds = Array.from(
+      new Set(walletIds.filter((walletId) => this.isValidWalletId(walletId))),
+    );
+
+    if (normalizedIds.length === 0) return new Map<string, string>();
+
+    const results = await Promise.all(
+      normalizedIds.map(async (walletId) => {
+        try {
+          const wallet = await this.walletsService.getWalletById(walletId);
+          return [walletId, wallet.type] as const;
+        } catch (error) {
+          const message =
+            error instanceof Error ? error.message : 'Unknown error';
+          this.logger.warn(
+            `Failed to resolve wallet type for wallet ${walletId}: ${message}`,
+          );
+          return [walletId, 'UNKNOWN'] as const;
+        }
+      }),
+    );
+
+    return new Map<string, string>(results);
+  }
+
+  private isValidWalletId(walletId?: string) {
+    if (!walletId) return false;
+    if (walletId === '-' || walletId === 'NOT-APPLICABLE') return false;
+    return true;
   }
 
   private buildPlayerPromoTransactionsWhere(

@@ -121,6 +121,7 @@ export class GamesController {
   // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
 
   @Get(':gameId')
+  @Public()
   @ApiResponse({ status: 200, type: GameListDto })
   @ApiResponse({ status: 404, description: 'Game not found' })
   getGameById(@Param('gameId', new ParseUUIDPipe()) gameId: string) {

@@ -1,5 +1,11 @@
 import { HttpService } from '@nestjs/axios';
-import { Inject, Injectable, InternalServerErrorException, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import axios, { AxiosResponse } from 'axios';
 
@@ -8,7 +14,10 @@ import { Player } from '@common/types/player';
 import { WalletsInternalService } from './wallets-internal.service';
 import { Observable } from 'rxjs';
 
-import { RestrictedGame, RestrictedProducer } from '@common/dtos/player-restrictions.dto';
+import {
+  RestrictedGame,
+  RestrictedProducer,
+} from '@common/dtos/player-restrictions.dto';
 import { PlayerData } from '@common/dtos/player-data.dto';
 
 @Injectable()
@@ -26,31 +35,40 @@ export class PlayersService extends HttpService {
   }
 
   async getPlayerData(playerId: string) {
-    const { data } = await this.axiosRef.get<PlayerData>(`/players/${playerId}`)
-    return data
+    try {
+      const { data } = await this.axiosRef.get<PlayerData>(
+        `/players/${playerId}`,
+      );
+      return data;
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 404) {
+        throw new NotFoundException('Player not found');
+      }
+      throw error;
+    }
   }
 
-  async getById(
-    playerId: string,
-    authToken?: string,
-  ): Promise<Player> {
+  async getById(playerId: string, authToken?: string): Promise<Player> {
     try {
       const { data } = await this.axiosRef.get(`/players/${playerId}`, {
         headers: {
-          authorization: `Bearer ${authToken}`
+          authorization: `Bearer ${authToken}`,
         },
       });
 
-      const balanceResponse = await this.walletsService.getBalance(
-        playerId,
-      );
+      const balanceResponse = await this.walletsService.getBalance(playerId);
 
-      const balance = this.walletsService.extractBalance(balanceResponse) ?? "0";
+      const balance =
+        this.walletsService.extractBalance(balanceResponse) ?? '0';
 
       return {
         id: data.id,
         username: data.username ?? data.email ?? '',
-        fullname: [data.firstName, data.lastName].filter(Boolean).join(' ').trim(),
+        fullname: [data.firstName, data.lastName]
+          .filter(Boolean)
+          .join(' ')
+          .trim(),
         firstname: data.firstName ?? '',
         lastname: data.lastName ?? '',
         nickname: data.nickName ?? '',
@@ -61,10 +79,10 @@ export class PlayersService extends HttpService {
         updatedAt: new Date(data.updatedAt),
         date_of_birth: new Date(data.birthDate),
         registered_at: new Date(data.registeredAt),
-      }
+      };
     } catch (error) {
       const status = error.response?.status;
-      console.error('ERROR RESPONSE', error.response.data)
+      console.error('ERROR RESPONSE', error.response.data);
       if (status === 404) {
         throw new NotFoundException('Player not found');
       }
@@ -79,10 +97,7 @@ export class PlayersService extends HttpService {
     }
   }
 
-  async getRestrictedGames(
-    playerId: string,
-    tenantId: string,
-  ) {
+  async getRestrictedGames(playerId: string, tenantId: string) {
     return this.axiosRef.get<RestrictedGame[]>(
       `/players/${playerId}/restrictions/games`,
       {
@@ -90,13 +105,10 @@ export class PlayersService extends HttpService {
           'x-tenant-id': tenantId,
         },
       },
-    )
+    );
   }
 
-  getRestrictedProducers(
-    playerId: string,
-    tenantId: string,
-  ) {
+  getRestrictedProducers(playerId: string, tenantId: string) {
     return this.axiosRef.get<RestrictedProducer[]>(
       `/players/${playerId}/restrictions/producers`,
       {

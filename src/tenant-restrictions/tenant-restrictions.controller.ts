@@ -22,6 +22,7 @@ import { GetTenantGameExclusionsQuery } from "./queries/impl/get-tenant-game-exc
 import { GetTenantProducerExclusionsQuery } from "./queries/impl/get-tenant-producer-exclusions.query";
 import { RemoveGameExclusionCommand } from "./commands/impl/remove-game-exclusion.command";
 import { RemoveProducerExclusionCommand } from "./commands/impl/remove-producer-exclusion.command";
+import { Public } from "src/submodules/sm-play-common";
 
 @UseGuards(JwtGuard)
 @Controller("games/tenant-restrictions")
@@ -57,6 +58,7 @@ export class TenantRestrictionsController {
   }
 
   @Get("producers")
+  @Public()
   async getProducerExclusions(
     @Query("tenantId", ParseUUIDPipe) tenantId: string,
   ) {

@@ -418,6 +418,7 @@ export class GamesController {
   // --- Endpoints CRUD para Juegos destacados de casino (Backoffice / Gestión) ---
   // NOTA: Mantuve estos endpoints "tenants/..." por si los usas para el panel de administración
   @Get('tenants/:tenantId/featured/games')
+  @Public()
   @UseGuards(JwtGuard)
   @ApiSecurity('access-token')
   getFeaturedGamesManagement(

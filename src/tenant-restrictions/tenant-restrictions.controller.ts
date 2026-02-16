@@ -70,9 +70,7 @@ export class TenantRestrictionsController {
   @Post("producers")
   @Public()
   @HttpCode(HttpStatus.CREATED)
-  async addProducerExclusion(
-    @Body(ValidationPipe) dto: AddProducerExclusionDto,
-  ) {
+  async addProducerExclusion( @Body(ValidationPipe) dto: AddProducerExclusionDto,) {
     return this.commandBus.execute(
       new AddProducerExclusionCommand(
         dto.tenantId,
@@ -83,6 +81,7 @@ export class TenantRestrictionsController {
   }
 
   @Delete("producers/:exclusionId")
+  @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeProducerExclusion(
     @Param("exclusionId", ParseUUIDPipe) exclusionId: string,

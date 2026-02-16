@@ -68,6 +68,7 @@ export class TenantRestrictionsController {
   }
 
   @Post("producers")
+  @Public()
   @HttpCode(HttpStatus.CREATED)
   async addProducerExclusion(
     @Body(ValidationPipe) dto: AddProducerExclusionDto,

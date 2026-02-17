@@ -42,13 +42,134 @@ export class GamesRepository {
     private httpService: HttpService,
     private playerResolver: PlayersService,
     private walletsService: WalletsInternalService,
-  ) { }
+  ) {}
 
   private async getTenantProducerRestrictions(tenantId: string) {
     return this.prisma.producerExclusion.findMany({
       select: { producerId: true },
       where: { tenantId },
     });
+  }
+
+  /**
+   * Verifica si un productor está excluido para un tenant específico
+   * @param producerId ID del productor
+   * @param tenantId ID del tenant
+   * @returns true si el productor está excluido, false en caso contrario
+   */
+  async isProducerExcludedForTenant(
+    producerId: string,
+    tenantId: string,
+  ): Promise<boolean> {
+    const exclusion = await this.prisma.producerExclusion.findUnique({
+      where: {
+        producerId_tenantId: { producerId, tenantId },
+      },
+    });
+    return !!exclusion;
+  }
+
+  /**
+   * Verifica si un juego está excluido para un tenant (por productor o juego directamente)
+   * @param gameId ID del juego (interno)
+   * @param tenantId ID del tenant
+   * @returns Objeto con isExcluded y reason
+   */
+  async isGameExcludedForTenant(
+    gameId: string,
+    tenantId: string,
+  ): Promise<{ isExcluded: boolean; reason?: string }> {
+    // Verificar si el juego está directamente excluido
+    const gameExclusion = await this.prisma.gameExclusion.findUnique({
+      where: {
+        gameId_tenantId: { gameId, tenantId },
+      },
+    });
+
+    if (gameExclusion) {
+      return {
+        isExcluded: true,
+        reason: gameExclusion.reason || 'Game is excluded for this tenant',
+      };
+    }
+
+    // Verificar si el productor del juego está excluido
+    const game = await this.prisma.game.findUnique({
+      where: { id: gameId },
+      select: { producerId: true },
+    });
+
+    if (game?.producerId) {
+      const producerExcluded = await this.isProducerExcludedForTenant(
+        game.producerId,
+        tenantId,
+      );
+      if (producerExcluded) {
+        return {
+          isExcluded: true,
+          reason: 'Game producer is excluded for this tenant',
+        };
+      }
+    }
+
+    return { isExcluded: false };
+  }
+
+  /**
+   * Verifica si un juego (por externalId) está excluido para un tenant
+   * @param externalId ID externo del juego
+   * @param tenantId ID del tenant
+   * @returns Objeto con isExcluded y reason
+   */
+  async isGameExcludedByExternalId(
+    externalId: string,
+    tenantId: string,
+  ): Promise<{ isExcluded: boolean; reason?: string }> {
+    const game = await this.prisma.game.findFirst({
+      where: { externalId },
+      select: { id: true, producerId: true },
+    });
+
+    if (!game) {
+      return { isExcluded: false };
+    }
+
+    return this.isGameExcludedForTenant(game.id, tenantId);
+  }
+
+  /**
+   * Verifica si un productor (por nombre) está excluido para un tenant
+   * @param producerName Nombre del productor
+   * @param tenantId ID del tenant
+   * @returns Objeto con isExcluded y reason
+   */
+  async isProducerExcludedByName(
+    producerName: string,
+    tenantId: string,
+  ): Promise<{ isExcluded: boolean; reason?: string }> {
+    const producer = await this.prisma.gameProducer.findFirst({
+      where: {
+        name: { equals: producerName, mode: 'insensitive' },
+      },
+      select: { id: true },
+    });
+
+    if (!producer) {
+      return { isExcluded: false };
+    }
+
+    const excluded = await this.isProducerExcludedForTenant(
+      producer.id,
+      tenantId,
+    );
+    if (excluded) {
+      return {
+        isExcluded: true,
+        reason: 'Game producer is excluded for this tenant',
+      };
+    }
+
+    return { isExcluded: false };
   }
 
   private async getMergedRestrictions(
@@ -507,7 +628,10 @@ export class GamesRepository {
     );
 
     return {
-      data: this.attachWalletTypeToSessions(mappedSessions, walletTypeBySession),
+      data: this.attachWalletTypeToSessions(
+        mappedSessions,
+        walletTypeBySession,
+      ),
       total,
       page,
       limit,
@@ -881,7 +1005,10 @@ export class GamesRepository {
     const walletTypesById = await this.getWalletTypesByIds(walletIds);
 
     const walletTypeBySession = new Map<string, string>();
-    for (const [sessionId, walletIdsForSession] of walletIdsBySession.entries()) {
+    for (const [
+      sessionId,
+      walletIdsForSession,
+    ] of walletIdsBySession.entries()) {
       let selectedType: string | undefined;
       for (const walletId of walletIdsForSession) {
         const type = walletTypesById.get(walletId);

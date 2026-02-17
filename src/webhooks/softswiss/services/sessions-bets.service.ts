@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -62,6 +63,82 @@ export class SessionsBetsService {
       );
 
     try {
+      // 1. Resolve the session first to get tenantId from session
+      let linkedSession: PlayerGameSession | null = null;
+
+      if (!data.session_payload) {
+        const lastSession =
+          await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
+            data.game_id,
+            data.player_id,
+          );
+
+        if (!lastSession) {
+          const game = await this.gamesRepository.findByExternalId(
+            data.game_id,
+          );
+          if (!game) throw new NotFoundException('Game not found');
+
+          // Get player data to get tenantId for creating the session
+          const playerData = await this.playersService.getPlayerData(
+            data.player_id,
+          );
+
+          const session = await this.gamesRepository.createSessionForPlayer({
+            gameId: game.id,
+            playerId: data.player_id,
+            playerIp: playerIp,
+            clientType: clientType,
+            tenantId: playerData.tenantId,
+          });
+          data.session_payload = session.id;
+          linkedSession = session;
+        } else {
+          linkedSession = lastSession;
+          data.session_payload = lastSession.id;
+        }
+      } else {
+        const sessionById = await this.sessionsBetsRepository.findSessionById(
+          data.session_payload,
+        );
+
+        // Si no se encuentra la sesión con el ID proporcionado, se lanza excepción.
+        if (!sessionById) {
+          throw new NotFoundException(
+            `Session not found with ID ${data.session_payload}`,
+          );
+        }
+        linkedSession = sessionById;
+      }
+
+      if (!linkedSession)
+        throw new NotFoundException(
+          `Not found session for game ${data.game_id}`,
+        );
+
+      // 2. Get tenantId from the session (not from header)
+      const tenantId = linkedSession.tenantId;
+
+      // 3. Check if game/producer is excluded for this tenant
+      const exclusionCheck =
+        await this.gamesRepository.isGameExcludedByExternalId(
+          data.game_id,
+          tenantId,
+        );
+
+      if (exclusionCheck.isExcluded) {
+        throw new ForbiddenException({
+          isRaw: true,
+          body: {
+            code: 'game_excluded',
+            msg: exclusionCheck.reason || 'Game is excluded for this tenant',
+            meta: {
+              api_code: '403',
+            },
+          },
+        });
+      }
+
       const totalBetAmount = data.transactions.reduce((acc, transaction) => {
         if (
           transaction.type.trim().toUpperCase() === SessionTransactionType.WIN
@@ -82,58 +159,6 @@ export class SessionsBetsService {
             },
           },
         });
-
-      // 1. Cambiado a inicialización con null para mejor tipado y claridad
-      let linkedSession: PlayerGameSession | null = null;
-
-      if (!data.session_payload) {
-        const lastSession =
-          await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
-            data.game_id,
-            data.player_id,
-          );
-
-        if (!lastSession) {
-          const game = await this.gamesRepository.findByExternalId(
-            data.game_id,
-          );
-          if (!game) throw new NotFoundException('Game not found');
-
-          const playerData = await this.playersService.getPlayerData(data.player_id);
-          const tenantId = playerData.tenantId;
-
-          const session = await this.gamesRepository.createSessionForPlayer({
-            gameId: game.id,
-            playerId: data.player_id,
-            playerIp: playerIp,
-            clientType: clientType,
-            tenantId: tenantId,
-          });
-          data.session_payload = session.id;
-          linkedSession = session; // ASIGNACIÓN EN ESTA RAMA
-        } else {
-          linkedSession = lastSession; // ASIGNACIÓN EN ESTA RAMA
-          data.session_payload = lastSession.id;
-        }
-      } else {
-        const sessionById = await this.sessionsBetsRepository.findSessionById(
-          data.session_payload,
-        );
-
-        // Si no se encuentra la sesión con el ID proporcionado, se lanza excepción.
-        if (!sessionById) {
-          throw new NotFoundException(
-            `Session not found with ID ${data.session_payload}`,
-          );
-        }
-        linkedSession = sessionById; 
-      }
-
-      // 3. Modificamos la comprobación a '!' ya que linkedSession ya no es '!'
-      if (!linkedSession)
-        throw new NotFoundException(
-          `Not found session for game ${data.game_id}`,
-        );
 
       const handledTransactions: GameSessionTransaction[] = [];
       let currentBalance = beforePlayerBalance;

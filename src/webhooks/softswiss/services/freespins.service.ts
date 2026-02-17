@@ -12,7 +12,7 @@ export class FreespinsService {
     private walletsService: WalletsInternalService,
     private playersService: PlayersService,
     private prisma: PrismaService,
-  ) { }
+  ) {}
 
   private get defaultCurrency() {
     return 'USD';
@@ -20,10 +20,12 @@ export class FreespinsService {
 
   async handleFreespinFinish(data: FreespinFinishRequest) {
     const freespin = await this.prisma.freespin.findUnique({
-      where: { id: data.issue_id }
-    })
+      where: { id: data.issue_id },
+    });
 
-    const playerData = await this.playersService.getPlayerData(freespin.playerId)
+    const playerData = await this.playersService.getPlayerData(
+      freespin.playerId,
+    );
 
     if (freespin.status === 'FINISHED') {
       const balanceResponse = await this.walletsService.getBalance(
@@ -31,15 +33,15 @@ export class FreespinsService {
         (data as any).currency ?? this.defaultCurrency,
       );
       const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
-      return { balance: balance.toString() }
+      return { balance: balance.toString() };
     }
 
     await this.prisma.freespin.update({
       where: { id: data.issue_id },
       data: {
-        status: 'FINISHED'
-      }
-    })
+        status: 'FINISHED',
+      },
+    });
 
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId,
@@ -51,6 +53,6 @@ export class FreespinsService {
       },
     );
     const balance = this.walletsService.extractBalance(walletTx) ?? 0;
-    return { balance: balance.toString() }
+    return { balance: balance.toString() };
   }
 }

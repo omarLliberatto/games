@@ -61,19 +61,12 @@ export class GamesRepository {
     producerId: string,
     tenantId: string,
   ): Promise<boolean> {
-    this.logger.log(
-      `[EXCLUSION DEBUG] Checking producer exclusion for producerId: ${producerId}, tenantId: ${tenantId}`,
-    );
     const exclusion = await this.prisma.producerExclusion.findUnique({
       where: {
         producerId_tenantId: { producerId, tenantId },
       },
     });
-    const isExcluded = !!exclusion;
-    this.logger.log(
-      `[EXCLUSION DEBUG] Producer exclusion result: ${isExcluded}`,
-    );
-    return isExcluded;
+    return !!exclusion;
   }
 
   /**
@@ -86,10 +79,6 @@ export class GamesRepository {
     gameId: string,
     tenantId: string,
   ): Promise<{ isExcluded: boolean; reason?: string }> {
-    this.logger.log(
-      `[EXCLUSION DEBUG] Checking game exclusion for gameId: ${gameId}, tenantId: ${tenantId}`,
-    );
-
     // Verificar si el juego está directamente excluido
     const gameExclusion = await this.prisma.gameExclusion.findUnique({
       where: {
@@ -98,9 +87,6 @@ export class GamesRepository {
     });
 
     if (gameExclusion) {
-      this.logger.log(
-        `[EXCLUSION DEBUG] Game directly excluded: ${gameExclusion.reason}`,
-      );
       return {
         isExcluded: true,
         reason: gameExclusion.reason || 'Game is excluded for this tenant',
@@ -113,15 +99,12 @@ export class GamesRepository {
       select: { producerId: true },
     });
 
-    this.logger.log(`[EXCLUSION DEBUG] Game producerId: ${game?.producerId}`);
-
     if (game?.producerId) {
       const producerExcluded = await this.isProducerExcludedForTenant(
         game.producerId,
         tenantId,
       );
       if (producerExcluded) {
-        this.logger.log(`[EXCLUSION DEBUG] Producer excluded for tenant`);
         return {
           isExcluded: true,
           reason: 'Game producer is excluded for this tenant',
@@ -129,7 +112,6 @@ export class GamesRepository {
       }
     }
 
-    this.logger.log(`[EXCLUSION DEBUG] Game not excluded`);
     return { isExcluded: false };
   }
 
@@ -1239,21 +1221,13 @@ export class GamesRepository {
     gameId: string,
     tenantId: string,
   ): Promise<{ hasAccess: boolean; reason?: string }> {
-    this.logger.log(
-      `[ACCESS DEBUG] checkAccessInGames called: playerId=${playerId}, gameId=${gameId}, tenantId=${tenantId}`,
-    );
-
     // 1. Verificar exclusiones a nivel de tenant (primero para bloquear antes que restricciones individuales)
     const tenantExclusion = await this.isGameExcludedForTenant(
       gameId,
       tenantId,
     );
-    this.logger.log(
-      `[ACCESS DEBUG] Tenant exclusion check result: isExcluded=${tenantExclusion.isExcluded}, reason=${tenantExclusion.reason}`,
-    );
 
     if (tenantExclusion.isExcluded) {
-      this.logger.log(`[ACCESS DEBUG] Access denied due to tenant exclusion`);
       return {
         hasAccess: false,
         reason: tenantExclusion.reason,
@@ -1303,9 +1277,6 @@ export class GamesRepository {
         });
 
       if (producerRestriction) {
-        this.logger.log(
-          `[ACCESS DEBUG] Access denied due to player producer restriction`,
-        );
         return {
           hasAccess: false,
           reason:
@@ -1315,7 +1286,6 @@ export class GamesRepository {
       }
     }
 
-    this.logger.log(`[ACCESS DEBUG] Access granted`);
     return { hasAccess: true };
   }
 

@@ -1,9 +1,11 @@
 import {
   HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
@@ -126,9 +128,7 @@ export class GamesService {
     );
 
     if (!accessCheck.allowed) {
-      throw new Error(
-        `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
-      );
+      throw new ForbiddenException(accessCheck.reason || 'Game is restricted');
     }
 
     const checkAccessInGames = await this.checkAccessInGames(
@@ -138,8 +138,8 @@ export class GamesService {
     );
 
     if (!checkAccessInGames.hasAccess) {
-      throw new Error(
-        `Access denied to game: ${checkAccessInGames.reason || 'Game is restricted'}`,
+      throw new ForbiddenException(
+        checkAccessInGames.reason || 'Game is restricted',
       );
     }
 

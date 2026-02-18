@@ -177,15 +177,23 @@ export class GamesRepository {
     deviceType?: 'desktop' | 'mobile',
     playerId?: string,
   ): Promise<{ restrictedGameIds: string[]; restrictedProducerIds: string[] }> {
+    // Always get local producer exclusions (these don't depend on external services)
+    const producerRestrictions =
+      await this.getTenantProducerRestrictions(tenantId);
+    const restrictedProducerIds = [
+      ...producerRestrictions.map((restriction) => restriction.producerId),
+    ];
+
+    let restrictedGameIds: string[] = [];
+
+    // Try to get restrictions from core service, but don't fail if it's unavailable
     try {
       const [
         gameRestrictions,
-        producerRestrictions,
         playerGameRestrictions,
         playerProducerRestrictions,
       ] = await Promise.all([
         this.getGameRestrictionsFromCore(tenantId, deviceType),
-        this.getTenantProducerRestrictions(tenantId),
         playerId
           ? this.playerResolver.getRestrictedGames(playerId, tenantId)
           : Promise.resolve({ data: [] }),
@@ -194,24 +202,24 @@ export class GamesRepository {
           : Promise.resolve({ data: [] }),
       ]);
 
-      const restrictedGameIds = [
+      restrictedGameIds = [
         ...gameRestrictions,
         ...playerGameRestrictions.data
           .filter((r) => r.isActive)
           .map((r) => r.gameId),
       ];
-      const restrictedProducerIds = [
-        ...producerRestrictions.map((restriction) => restriction.producerId),
-        ...playerProducerRestrictions.data
-          .filter((r) => r.isActive)
-          .map((r) => r.producerId),
-      ];
 
-      return { restrictedGameIds, restrictedProducerIds };
+      // Add player-level producer restrictions
+      const playerProducerIds = playerProducerRestrictions.data
+        .filter((r) => r.isActive)
+        .map((r) => r.producerId);
+      restrictedProducerIds.push(...playerProducerIds);
     } catch (error) {
       this.logger.error(`Error fetching merged restrictions: ${error.message}`);
-      return { restrictedGameIds: [], restrictedProducerIds: [] };
+      // Continue with local restrictions only (producer exclusions are already included)
     }
+
+    return { restrictedGameIds, restrictedProducerIds };
   }
 
   async findAll(

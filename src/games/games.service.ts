@@ -108,11 +108,18 @@ export class GamesService {
     authToken?: string,
     tenantId?: string,
   ) {
+    this.logger.log(
+      `[LAUNCH DEBUG] getRealLauncher called with playerId: ${params.playerId}, gameId: ${params.gameId}, tenantId: ${tenantId}`,
+    );
+
     const player = await this.playersService.getById(
       params.playerId,
       authToken,
     );
-    // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
+
+    this.logger.log(
+      `[LAUNCH DEBUG] Player fetched: ${player?.id}, tenantId from request: ${tenantId}`,
+    );
 
     // Validar acceso al juego usando el servicio de core
     const accessCheck = await this.gameRestrictionsService.checkGameAccess(
@@ -125,6 +132,10 @@ export class GamesService {
       authToken, // Pasar el token de autenticación
     );
 
+    this.logger.log(
+      `[LAUNCH DEBUG] Core access check: allowed=${accessCheck.allowed}, reason=${accessCheck.reason}`,
+    );
+
     if (!accessCheck.allowed) {
       throw new Error(
         `Access denied to game: ${accessCheck.reason || 'Game is restricted'}`,
@@ -135,6 +146,10 @@ export class GamesService {
       player.id,
       params.gameId,
       tenantId,
+    );
+
+    this.logger.log(
+      `[LAUNCH DEBUG] Local access check: hasAccess=${checkAccessInGames.hasAccess}, reason=${checkAccessInGames.reason}`,
     );
 
     if (!checkAccessInGames.hasAccess) {

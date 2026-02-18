@@ -138,10 +138,14 @@ export class GamesController {
   @Header('Expires', '0')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
-    console.log('LaunchGame Request Body:', JSON.stringify(body));
+    this.logger.log('[LAUNCH DEBUG] Request Body:', JSON.stringify(body));
     const IP = request.ip;
     const clientType = getClientDeviceType(request);
     const tenantId = request.user?.tenantId;
+
+    this.logger.log(
+      `[LAUNCH DEBUG] tenantId: ${tenantId}, playerId: ${body.playerId}, gameId: ${body.gameId}`,
+    );
 
     const authHeader = request.headers.authorization;
     const token = authHeader?.replace('Bearer ', '');

@@ -47,6 +47,7 @@ import { Public } from 'src/submodules/sm-play-common';
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
 @Controller('games')
+@Public()
 @ApiTags('Games')
 export class GamesController {
   private readonly logger = new Logger(GamesController.name);
@@ -321,6 +322,7 @@ export class GamesController {
   // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---
 
   @Get('internal/players/:playerId/restrictions/games')
+  @Public()
   getPlayerGameRestrictions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
@@ -329,6 +331,7 @@ export class GamesController {
   }
 
   @Post('internal/players/restrictions/games')
+  @Public()
   @HttpCode(HttpStatus.CREATED)
   addPlayerGameRestriction(
     @Body(new ValidationPipe()) dto: CreatePlayerGameRestrictionDto,
@@ -340,6 +343,7 @@ export class GamesController {
   }
 
   @Delete('internal/players/restrictions/games/:restrictionId')
+  @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   removePlayerGameRestriction(
     @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,

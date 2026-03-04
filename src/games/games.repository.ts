@@ -1142,6 +1142,12 @@ export class GamesRepository {
       status: transaction.status,
       currency: transaction.currency,
       amount: transaction.amount,
+      gain:
+        transaction.balanceAfter != null && transaction.balanceBefore != null
+          ? new Prisma.Decimal(transaction.balanceAfter).minus(
+              transaction.balanceBefore,
+            )
+          : null,
       prizeDetails: transaction.prizeDetails,
       eventId: transaction.eventId,
       eventType: transaction.eventType,

@@ -519,6 +519,7 @@ export class GamesController {
       'Tipo',
       'Evento',
       'Monto',
+      'Ganancia',
       'Detalles',
       'Estado',
     ];
@@ -529,6 +530,7 @@ export class GamesController {
       transaction.type,
       this.formatPromoEvent(transaction.eventType, transaction.eventId),
       transaction.amount,
+      transaction.gain,
       transaction.prizeDetails ?? transaction.details,
       transaction.status,
     ]);

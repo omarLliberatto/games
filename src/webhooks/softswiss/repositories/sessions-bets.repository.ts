@@ -2,7 +2,9 @@ import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import {
   GameSessionTransaction,
+  PendingGameWin,
   PlayerGameSession,
+  Prisma,
   SessionTransactionType,
 } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
@@ -28,11 +30,18 @@ export const NOT_APPLICABLE_WALLET_KEY = 'NOT-APPLICABLE';
 export interface HandledTransactionResult {
   transaction: GameSessionTransaction;
   created: boolean;
+  appliedWins?: GameSessionTransaction[];
+  finalBalance?: string;
 }
 
 export interface RollbackTransactionResult {
   transaction: GameSessionTransaction;
   rollbackApplied: boolean;
+}
+
+export interface PendingWinResult {
+  pending: true;
+  pendingWin: PendingGameWin;
 }
 
 @Injectable()
@@ -84,7 +93,7 @@ export class SessionsBetsRepository {
     type: SessionTransactionType,
     session: PlayerGameSession,
     currentBalance?: string,
-  ): Promise<HandledTransactionResult> {
+  ): Promise<HandledTransactionResult | PendingWinResult> {
     return this.prisma.$transaction(async (tx) => {
       const existingBet = await tx.gameSessionTransaction.findFirst({
         where: { externalId: transaction.id },
@@ -115,7 +124,26 @@ export class SessionsBetsRepository {
         (await this.getPlayerBalance(payload.player_id, payload.currency));
       const amount = transaction.amount;
       let afterBalance: string = beforeBalance;
-      let walletTx: WalletTransactionResponse;
+      let walletTx: WalletTransactionResponse | undefined;
+      let betWalletId: string | undefined;
+
+      if (type === 'WIN') {
+        betWalletId = await this.getBetWalletIdForRound(
+          tx,
+          payload.session_payload,
+          payload.round_id,
+        );
+
+        if (!betWalletId) {
+          const pendingWin = await this.enqueuePendingWin(
+            tx,
+            payload,
+            transaction,
+            session,
+          );
+          return { pending: true, pendingWin };
+        }
+      }
 
       if (type === 'WIN' || type === 'BET') {
         walletTx = await this.walletsService.transactionSimulate(
@@ -127,9 +155,9 @@ export class SessionsBetsRepository {
             referenceId: transaction.id,
             gameId: payload.game_id,
             roundId: payload.round_id,
+            ...(betWalletId ? { walletId: betWalletId } : {}),
           },
         );
-
 
         afterBalance =
           this.walletsService.extractBalance(walletTx) ?? beforeBalance;
@@ -141,7 +169,7 @@ export class SessionsBetsRepository {
           externalId: transaction.id,
           playerIp: session.playerIp,
           playerCountry: session.playerCountry,
-          walletId: walletTx.id,
+          walletId: walletTx?.id ?? NOT_APPLICABLE_WALLET_KEY,
           session: {
             connect: { id: payload.session_payload },
           },
@@ -155,7 +183,29 @@ export class SessionsBetsRepository {
           balanceAfter: afterBalance,
         },
       });
-      return { transaction: sessionBet, created: true };
+
+      if (type === 'WIN') {
+        await tx.pendingGameWin.deleteMany({
+          where: { externalId: transaction.id },
+        });
+      }
+
+      let appliedWins: GameSessionTransaction[] | undefined;
+      let finalBalance: string | undefined;
+
+      if (type === 'BET' && this.isValidWalletId(walletTx?.id)) {
+        const applyResult = await this.applyPendingWinsForRound(
+          tx,
+          payload,
+          session,
+          walletTx?.id,
+          afterBalance,
+        );
+        appliedWins = applyResult.appliedWins;
+        finalBalance = applyResult.finalBalance;
+      }
+
+      return { transaction: sessionBet, created: true, appliedWins, finalBalance };
     });
   }
 
@@ -165,13 +215,17 @@ export class SessionsBetsRepository {
     session: PlayerGameSession,
     currentBalance?: string,
   ) {
-    return this.handleTransaction(
+    const result = await this.handleTransaction(
       payload,
       transaction,
       SessionTransactionType.BET,
       session,
       currentBalance,
     );
+    if ('pending' in result) {
+      throw new NotFoundException('Unexpected pending win in BET handler');
+    }
+    return result;
   }
 
   async handleWin(
@@ -187,6 +241,144 @@ export class SessionsBetsRepository {
       session,
       currentBalance,
     );
+  }
+
+  private async getBetWalletIdForRound(
+    tx: Prisma.TransactionClient,
+    sessionId: string,
+    roundId: string,
+  ) {
+    const bet = await tx.gameSessionTransaction.findFirst({
+      where: {
+        sessionId,
+        roundId,
+        type: SessionTransactionType.BET,
+        status: 'OK',
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { walletId: true },
+    });
+
+    if (!this.isValidWalletId(bet?.walletId)) return null;
+    return bet?.walletId ?? null;
+  }
+
+  private isValidWalletId(walletId?: string) {
+    if (!walletId) return false;
+    if (walletId === '-' || walletId === NOT_APPLICABLE_WALLET_KEY) return false;
+    return true;
+  }
+
+  private async enqueuePendingWin(
+    tx: Prisma.TransactionClient,
+    payload: BetWinRequest,
+    transaction: RequestTransaction,
+    session: PlayerGameSession,
+  ) {
+    const existing = await tx.pendingGameWin.findUnique({
+      where: { externalId: transaction.id },
+    });
+    if (existing) return existing;
+
+    return tx.pendingGameWin.create({
+      data: {
+        externalId: transaction.id,
+        roundId: payload.round_id,
+        sessionId: payload.session_payload,
+        playerId: payload.player_id,
+        tenantId: session.tenantId,
+        currency: payload.currency,
+        amount: new Decimal(transaction.amount),
+        gameExternalId: payload.game_id,
+        roundFinished: !!payload.finished,
+      },
+    });
+  }
+
+  private async applyPendingWinsForRound(
+    tx: Prisma.TransactionClient,
+    payload: BetWinRequest,
+    session: PlayerGameSession,
+    walletId: string | undefined,
+    startingBalance: string,
+  ) {
+    const pendingWins = await tx.pendingGameWin.findMany({
+      where: {
+        sessionId: payload.session_payload,
+        roundId: payload.round_id,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (pendingWins.length === 0 || !walletId) {
+      return { appliedWins: [], finalBalance: startingBalance };
+    }
+
+    const roundAlreadyFinished = await tx.gameSessionTransaction.findFirst({
+      where: {
+        sessionId: payload.session_payload,
+        roundId: payload.round_id,
+        roundFinished: true,
+      },
+      select: { id: true },
+    });
+
+    let currentBalance = startingBalance;
+    const appliedWins: GameSessionTransaction[] = [];
+
+    for (const pending of pendingWins) {
+      const existing = await tx.gameSessionTransaction.findFirst({
+        where: { externalId: pending.externalId },
+      });
+      if (existing) {
+        await tx.pendingGameWin.delete({ where: { id: pending.id } });
+        continue;
+      }
+
+      const walletTx = await this.walletsService.transactionSimulate(
+        session.tenantId,
+        {
+          playerId: pending.playerId,
+          amount: pending.amount.toFixed(12),
+          type: 'WIN',
+          referenceId: pending.externalId,
+          gameId: pending.gameExternalId,
+          roundId: pending.roundId,
+          walletId,
+        },
+      );
+
+      const afterBalance =
+        this.walletsService.extractBalance(walletTx) ?? currentBalance;
+
+      const winTx = await tx.gameSessionTransaction.create({
+        data: {
+          roundId: pending.roundId,
+          externalId: pending.externalId,
+          playerIp: session.playerIp,
+          playerCountry: session.playerCountry,
+          walletId: walletTx.id,
+          session: {
+            connect: { id: pending.sessionId },
+          },
+          roundFinished: pending.roundFinished || !!roundAlreadyFinished,
+          type: SessionTransactionType.WIN,
+          betAmount: '0',
+          winAmount: pending.amount.toFixed(12),
+          status: 'OK',
+          currency: pending.currency,
+          balanceBefore: currentBalance,
+          balanceAfter: afterBalance,
+        },
+      });
+
+      appliedWins.push(winTx);
+      currentBalance = afterBalance;
+
+      await tx.pendingGameWin.delete({ where: { id: pending.id } });
+    }
+
+    return { appliedWins, finalBalance: currentBalance };
   }
 
   async handleRollback(

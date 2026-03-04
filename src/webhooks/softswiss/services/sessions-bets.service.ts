@@ -17,6 +17,7 @@ import { GamesRepository } from 'src/games/games.repository';
 import {
   SessionsBetsRepository,
   type HandledTransactionResult,
+  type PendingWinResult,
   type RollbackTransactionResult,
 } from '../repositories/sessions-bets.repository';
 import { BetWinRequest } from '../types/betwin/bet-win';
@@ -161,9 +162,27 @@ export class SessionsBetsService {
         });
 
       const handledTransactions: GameSessionTransaction[] = [];
+      const pendingWins: PendingWinResult[] = [];
       let currentBalance = beforePlayerBalance;
 
+      const bets: BetWinRequest['transactions'] = [];
+      const wins: BetWinRequest['transactions'] = [];
+      const others: BetWinRequest['transactions'] = [];
+
       for (const transaction of data.transactions) {
+        const type = transaction.type?.toUpperCase();
+        if (type === SessionTransactionType.BET) {
+          bets.push(transaction);
+        } else if (type === SessionTransactionType.WIN) {
+          wins.push(transaction);
+        } else {
+          others.push(transaction);
+        }
+      }
+
+      const orderedTransactions = [...bets, ...wins, ...others];
+
+      for (const transaction of orderedTransactions) {
         let result: HandledTransactionResult | null = null;
         if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
           result = await this.sessionsBetsRepository.handleBet(
@@ -188,19 +207,26 @@ export class SessionsBetsService {
               await this.rolloverEvents.publish(payload);
             }
           }
+
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
-          result = await this.sessionsBetsRepository.handleWin(
+          const winResult = await this.sessionsBetsRepository.handleWin(
             data,
             transaction,
             linkedSession,
             currentBalance,
           );
+          if ('pending' in winResult) {
+            pendingWins.push(winResult);
+          } else {
+            result = winResult;
+          }
         }
 
         if (result) {
           handledTransactions.push(result.transaction);
-          currentBalance = result.transaction.balanceAfter.toFixed(12);
+          currentBalance =
+            result.finalBalance ?? result.transaction.balanceAfter.toFixed(12);
         }
       }
       // No necesitamos volver a llamar al servicio de balances si ya tenemos el balance final
@@ -209,17 +235,27 @@ export class SessionsBetsService {
       return {
         balance: finalBalance,
         round_id_casino: data.round_id,
-        transactions: handledTransactions.map((bet) => {
-          return {
-            id: bet.externalId,
-            id_casino: bet.id,
-            processed_at: bet.createdAt.toISOString(),
-            bonus_amount:
-              bet.type === 'BET'
-                ? bet.betAmount.toFixed(12)
-                : bet.winAmount.toFixed(12),
-          };
-        }),
+        transactions: [
+          ...handledTransactions.map((bet) => {
+            return {
+              id: bet.externalId,
+              id_casino: bet.id,
+              processed_at: bet.createdAt.toISOString(),
+              bonus_amount:
+                bet.type === 'BET'
+                  ? bet.betAmount.toFixed(12)
+                  : bet.winAmount.toFixed(12),
+            };
+          }),
+          ...pendingWins.map((pending) => {
+            return {
+              id: pending.pendingWin.externalId,
+              id_casino: pending.pendingWin.id,
+              processed_at: pending.pendingWin.createdAt.toISOString(),
+              bonus_amount: pending.pendingWin.amount.toFixed(12),
+            };
+          }),
+        ],
       };
     } catch (error) {
       console.error(error.response?.data);

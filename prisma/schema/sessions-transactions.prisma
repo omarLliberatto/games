@@ -11,6 +11,7 @@ model PlayerGameSession {
 
   game         Game                     @relation(fields: [gameId], references: [id])
   transactions GameSessionTransaction[]
+  pendingWins  PendingGameWin[]
 
   @@map("player_game_sessions")
 }
@@ -53,6 +54,26 @@ model GameSessionTransaction {
 
   @@index([sessionId, createdAt])
   @@map("game_session_transactions")
+}
+
+model PendingGameWin {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  externalId     String   @unique @map("external_id")
+  roundId        String   @map("round_id")
+  sessionId      String   @map("session_id") @db.Uuid
+  playerId       String   @map("player_id")
+  tenantId       String   @map("tenant_id")
+  currency       String
+  amount         Decimal  @db.Decimal(28, 12)
+  gameExternalId String   @map("game_external_id")
+  roundFinished  Boolean  @default(false) @map("round_finished")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  session PlayerGameSession @relation(fields: [sessionId], references: [id])
+
+  @@index([sessionId, roundId])
+  @@map("pending_game_wins")
 }
 
 model GLIGameReport {

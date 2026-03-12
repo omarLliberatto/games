@@ -1,7 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { CoreHttpService } from './core-http.service';
 import { firstValueFrom } from 'rxjs';
 import { ClientType } from '@prisma/client';
+
+import { CoreHttpService } from './core-http.service';
 
 export interface CheckGameAccessRequest {
   gameId: string;
@@ -12,6 +13,10 @@ export interface CheckGameAccessRequest {
 export interface CheckGameAccessResponse {
   allowed: boolean;
   reason?: string;
+}
+
+export interface TenantGlobalStatusResponse {
+  allGamesBlocked: boolean;
 }
 
 @Injectable()
@@ -47,6 +52,33 @@ export class GameRestrictionsService {
       return {
         allowed: false,
         reason: 'Service unavailable - denying access by default',
+      };
+    }
+  }
+
+  async getTenantGlobalStatus(
+    tenantId: string,
+  ): Promise<TenantGlobalStatusResponse> {
+    try {
+      const response = await firstValueFrom(
+        this.coreHttpService.get<TenantGlobalStatusResponse>(
+          '/game-restrictions/global-status',
+          {
+            headers: {
+              'x-tenant-id': tenantId,
+            },
+          },
+        ),
+      );
+
+      return response.data;
+    } catch (error) {
+      this.logger.error(error.stack);
+
+      // Fail closed to avoid accepting bets when the tenant status
+      // cannot be verified.
+      return {
+        allGamesBlocked: true,
       };
     }
   }

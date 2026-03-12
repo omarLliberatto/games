@@ -1,0 +1,222 @@
+import { ForbiddenException } from '@nestjs/common';
+import {
+  ClientType,
+  SessionTransactionType,
+  type GameSessionTransaction,
+  type PlayerGameSession,
+} from '@prisma/client';
+import { Decimal } from '@prisma/client/runtime/library';
+
+import { GameRestrictionsService } from '@common/services/game-restrictions.service';
+import { PlayersService } from '@common/services/players.service';
+import { GamesRepository } from 'src/games/games.repository';
+
+import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
+import { BetWinRequest } from '../types/betwin/bet-win';
+import { RoundFinishedEventsService } from './round-finished-events.service';
+import { RolloverEventsService } from './rollover-events.service';
+import { SessionsBetsService } from './sessions-bets.service';
+
+describe('SessionsBetsService', () => {
+  let service: SessionsBetsService;
+
+  const gamesRepository = {
+    createSessionForPlayer: jest.fn(),
+    findByExternalId: jest.fn(),
+    isGameExcludedByExternalId: jest.fn(),
+  } as unknown as GamesRepository;
+
+  const sessionsBetsRepository = {
+    buildRolloverEventPayload: jest.fn(),
+    findSessionById: jest.fn(),
+    getLastTodayPlayerSessionForGame: jest.fn(),
+    getPlayerBalance: jest.fn(),
+    handleBet: jest.fn(),
+    handleWin: jest.fn(),
+  } as unknown as SessionsBetsRepository;
+
+  const roundFinishedEvents = {} as RoundFinishedEventsService;
+
+  const rolloverEvents = {
+    publish: jest.fn(),
+  } as unknown as RolloverEventsService;
+
+  const gameRestrictionsService = {
+    getTenantGlobalStatus: jest.fn(),
+  } as unknown as GameRestrictionsService;
+
+  const playersService = {
+    getPlayerData: jest.fn(),
+  } as unknown as PlayersService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    service = new SessionsBetsService(
+      gamesRepository,
+      sessionsBetsRepository,
+      roundFinishedEvents,
+      rolloverEvents,
+      gameRestrictionsService,
+      playersService,
+    );
+  });
+
+  it('rejects BetWin with BET when tenant has all games blocked and session already exists', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+
+    sessionsBetsRepository.findSessionById = jest.fn().mockResolvedValue(session);
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    gameRestrictionsService.getTenantGlobalStatus = jest
+      .fn()
+      .mockResolvedValue({ allGamesBlocked: true });
+
+    await expect(
+      service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
+    ).rejects.toMatchObject({
+      response: {
+        isRaw: true,
+        body: {
+          code: 'all_games_blocked',
+          meta: {
+            api_code: '403',
+          },
+        },
+      },
+    });
+
+    expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
+    expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
+    expect(gamesRepository.createSessionForPlayer).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current BetWin flow when tenant is not blocked', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+    const betTransaction = buildGameSessionTransaction();
+
+    sessionsBetsRepository.findSessionById = jest.fn().mockResolvedValue(session);
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    gameRestrictionsService.getTenantGlobalStatus = jest
+      .fn()
+      .mockResolvedValue({ allGamesBlocked: false });
+    sessionsBetsRepository.getPlayerBalance = jest
+      .fn()
+      .mockResolvedValue('100.000000000000');
+    sessionsBetsRepository.handleBet = jest.fn().mockResolvedValue({
+      created: true,
+      finalBalance: '90.000000000000',
+      transaction: betTransaction,
+    });
+    sessionsBetsRepository.buildRolloverEventPayload = jest
+      .fn()
+      .mockResolvedValue(null);
+
+    await expect(
+      service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
+    ).resolves.toEqual({
+      balance: '90.000000000000',
+      round_id_casino: request.round_id,
+      transactions: [
+        {
+          id: betTransaction.externalId,
+          id_casino: betTransaction.id,
+          processed_at: betTransaction.createdAt.toISOString(),
+          bonus_amount: betTransaction.betAmount.toFixed(12),
+        },
+      ],
+    });
+
+    expect(gameRestrictionsService.getTenantGlobalStatus).toHaveBeenCalledWith(
+      session.tenantId,
+    );
+    expect(sessionsBetsRepository.getPlayerBalance).toHaveBeenCalledWith(
+      request.player_id,
+      request.currency,
+    );
+    expect(sessionsBetsRepository.handleBet).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not call wallet-related balance retrieval when blocked tenant sends a BET', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+
+    sessionsBetsRepository.findSessionById = jest.fn().mockResolvedValue(session);
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    gameRestrictionsService.getTenantGlobalStatus = jest
+      .fn()
+      .mockResolvedValue({ allGamesBlocked: true });
+
+    await expect(
+      service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
+  });
+});
+
+function buildBetWinRequest(): BetWinRequest {
+  return {
+    currency: 'USD',
+    game_id: 'game-ext-1',
+    player_id: 'player-1',
+    round_id: 'round-1',
+    session_payload: 'session-1',
+    transactions: [
+      {
+        amount: '10.000000000000',
+        bet_type: SessionTransactionType.BET,
+        id: 'bet-1',
+        jackpot_details: {
+          total_contribution: '0',
+          total_win: '0',
+        },
+        type: SessionTransactionType.BET,
+      },
+    ],
+  };
+}
+
+function buildSession(): PlayerGameSession {
+  return {
+    clientType: ClientType.desktop,
+    createdAt: new Date('2026-03-12T10:00:00.000Z'),
+    gameId: 'game-1',
+    id: 'session-1',
+    playerCountry: 'PY',
+    playerId: 'player-1',
+    playerIp: '127.0.0.1',
+    tenantId: 'tenant-1',
+    updatedAt: new Date('2026-03-12T10:00:00.000Z'),
+  } as PlayerGameSession;
+}
+
+function buildGameSessionTransaction(): GameSessionTransaction {
+  return {
+    balanceAfter: new Decimal('90.000000000000'),
+    balanceBefore: new Decimal('100.000000000000'),
+    betAmount: new Decimal('10.000000000000'),
+    createdAt: new Date('2026-03-12T10:01:00.000Z'),
+    currency: 'USD',
+    externalId: 'bet-1',
+    id: 'tx-1',
+    playerCountry: 'PY',
+    playerIp: '127.0.0.1',
+    rollbackId: null,
+    roundFinished: false,
+    roundId: 'round-1',
+    sessionId: 'session-1',
+    status: 'OK',
+    type: SessionTransactionType.BET,
+    updatedAt: new Date('2026-03-12T10:01:00.000Z'),
+    walletId: 'wallet-1',
+    winAmount: new Decimal('0'),
+  } as GameSessionTransaction;
+}

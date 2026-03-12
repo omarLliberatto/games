@@ -12,6 +12,8 @@ import {
   SessionTransactionType,
 } from '@prisma/client';
 
+import { GameRestrictionsService } from '@common/services/game-restrictions.service';
+import { PlayersService } from '@common/services/players.service';
 import { GamesRepository } from 'src/games/games.repository';
 
 import {
@@ -28,7 +30,6 @@ import {
   RoundFinishedEventsService,
 } from './round-finished-events.service';
 import { RolloverEventsService } from './rollover-events.service';
-import { PlayersService } from '@common/services/players.service';
 
 @Injectable()
 export class SessionsBetsService {
@@ -39,6 +40,7 @@ export class SessionsBetsService {
     private sessionsBetsRepository: SessionsBetsRepository,
     private roundFinishedEvents: RoundFinishedEventsService,
     private rolloverEvents: RolloverEventsService,
+    private gameRestrictionsService: GameRestrictionsService,
     private playersService: PlayersService,
   ) {}
 
@@ -57,15 +59,11 @@ export class SessionsBetsService {
     playerIp: string,
     clientType: ClientType,
   ) {
-    const beforePlayerBalance =
-      await this.sessionsBetsRepository.getPlayerBalance(
-        data.player_id,
-        data.currency,
-      );
-
     try {
-      // 1. Resolve the session first to get tenantId from session
       let linkedSession: PlayerGameSession | null = null;
+      let tenantId: string | null = null;
+      let pendingSessionCreation: { gameId: string; tenantId: string } | null =
+        null;
 
       if (!data.session_payload) {
         const lastSession =
@@ -80,23 +78,17 @@ export class SessionsBetsService {
           );
           if (!game) throw new NotFoundException('Game not found');
 
-          // Get player data to get tenantId for creating the session
           const playerData = await this.playersService.getPlayerData(
             data.player_id,
           );
-
-          const session = await this.gamesRepository.createSessionForPlayer({
+          tenantId = playerData.tenantId;
+          pendingSessionCreation = {
             gameId: game.id,
-            playerId: data.player_id,
-            playerIp: playerIp,
-            clientType: clientType,
             tenantId: playerData.tenantId,
-          });
-          data.session_payload = session.id;
-          linkedSession = session;
+          };
         } else {
           linkedSession = lastSession;
-          data.session_payload = lastSession.id;
+          tenantId = lastSession.tenantId;
         }
       } else {
         const sessionById = await this.sessionsBetsRepository.findSessionById(
@@ -110,17 +102,15 @@ export class SessionsBetsService {
           );
         }
         linkedSession = sessionById;
+        tenantId = sessionById.tenantId;
       }
 
-      if (!linkedSession)
+      if (!tenantId) {
         throw new NotFoundException(
           `Not found session for game ${data.game_id}`,
         );
+      }
 
-      // 2. Get tenantId from the session (not from header)
-      const tenantId = linkedSession.tenantId;
-
-      // 3. Check if game/producer is excluded for this tenant
       const exclusionCheck =
         await this.gamesRepository.isGameExcludedByExternalId(
           data.game_id,
@@ -139,6 +129,39 @@ export class SessionsBetsService {
           },
         });
       }
+
+      if (this.hasBetTransactions(data)) {
+        const globalStatus =
+          await this.gameRestrictionsService.getTenantGlobalStatus(tenantId);
+
+        if (globalStatus.allGamesBlocked) {
+          throw this.buildAllGamesBlockedException();
+        }
+      }
+
+      if (!linkedSession && pendingSessionCreation) {
+        linkedSession = await this.gamesRepository.createSessionForPlayer({
+          gameId: pendingSessionCreation.gameId,
+          playerId: data.player_id,
+          playerIp: playerIp,
+          clientType: clientType,
+          tenantId: pendingSessionCreation.tenantId,
+        });
+      }
+
+      if (!linkedSession) {
+        throw new NotFoundException(
+          `Not found session for game ${data.game_id}`,
+        );
+      }
+
+      data.session_payload = linkedSession.id;
+
+      const beforePlayerBalance =
+        await this.sessionsBetsRepository.getPlayerBalance(
+          data.player_id,
+          data.currency,
+        );
 
       const totalBetAmount = data.transactions.reduce((acc, transaction) => {
         if (
@@ -258,8 +281,10 @@ export class SessionsBetsService {
         ],
       };
     } catch (error) {
-      console.error(error.response?.data);
-      throw error; // Recomiendo re-lanzar el error para que sea manejado por NestJS
+      if (error?.response?.data) {
+        console.error(error.response.data);
+      }
+      throw error;
     }
   }
 
@@ -348,5 +373,25 @@ export class SessionsBetsService {
     }
 
     return await this.getPlayerBalance(data.player_id, data.currency);
+  }
+
+  private hasBetTransactions(data: BetWinRequest) {
+    return data.transactions.some(
+      (transaction) =>
+        transaction.type?.trim().toUpperCase() === SessionTransactionType.BET,
+    );
+  }
+
+  private buildAllGamesBlockedException() {
+    return new ForbiddenException({
+      isRaw: true,
+      body: {
+        code: 'all_games_blocked',
+        msg: 'All games are blocked for this tenant',
+        meta: {
+          api_code: '403',
+        },
+      },
+    });
   }
 }

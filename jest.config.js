@@ -9,6 +9,7 @@ module.exports = {
   coverageDirectory: './coverage',
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@common/(.*)$': '<rootDir>/src/common/$1',
     '^@shared/(.*)$': '<rootDir>/src/shared/$1',
     '^@modules/(.*)$': '<rootDir>/src/modules/$1',
     '^@db/(.*)$': '<rootDir>/src/database/$1',

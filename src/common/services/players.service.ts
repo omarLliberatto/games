@@ -34,11 +34,13 @@ export class PlayersService extends HttpService {
     );
   }
 
-  async getPlayerData(playerId: string) {
+  async getPlayerData(playerId: string, authToken?: string) {
     try {
-      const { data } = await this.axiosRef.get<PlayerData>(
-        `/players/${playerId}`,
-      );
+      const { data } = await this.axiosRef.get<PlayerData>(`/players/${playerId}`, {
+        headers: {
+          ...(authToken && { authorization: `Bearer ${authToken}` }),
+        },
+      });
       return data;
     } catch (error) {
       const status = error.response?.status;

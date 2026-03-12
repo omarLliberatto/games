@@ -18,6 +18,7 @@ const config = registerAs('config', () => {
       HOST: process.env.SOFTSWISS_HOST,
     },
     players: {
+      INTERNAL_SECRET: process.env.INTERNAL_API_SECRET,
       SERVICE_URL: process.env.PLAYERS_SERVICE_URL,
     },
     core: {

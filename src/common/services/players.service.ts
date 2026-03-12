@@ -37,7 +37,12 @@ export class PlayersService extends HttpService {
   async getPlayerData(playerId: string) {
     try {
       const { data } = await this.axiosRef.get<PlayerData>(
-        `/players/${playerId}`,
+        `/players/internal/player/${playerId}`,
+        {
+          headers: {
+            'x-internal-secret': this.env.players.INTERNAL_SECRET,
+          },
+        },
       );
       return data;
     } catch (error) {

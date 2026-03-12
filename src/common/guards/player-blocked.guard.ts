@@ -54,8 +54,6 @@ export class PlayerBlockedGuard implements CanActivate {
     ]);
 
     const request = context.switchToHttp().getRequest();
-    const authHeader = request.headers.authorization;
-    const authToken = this.extractBearerToken(authHeader);
     let playerId: string | undefined;
 
     if (playerIdSource === 'body') {
@@ -66,9 +64,11 @@ export class PlayerBlockedGuard implements CanActivate {
 
     // If playerId not found in header/body, try to extract from JWT token
     if (!playerId) {
-      if (authToken) {
+      const authHeader = request.headers.authorization;
+      if (authHeader?.startsWith('Bearer ')) {
         try {
-          const payload = jwt.decode(authToken) as { sub: string };
+          const token = authHeader.replace('Bearer ', '');
+          const payload = jwt.decode(token) as { sub: string };
           playerId = payload?.sub;
         } catch {
           // If token decoding fails, continue without playerId
@@ -89,10 +89,7 @@ export class PlayerBlockedGuard implements CanActivate {
     }
 
     try {
-      const playerData = await this.playersService.getPlayerData(
-        playerId,
-        authToken,
-      );
+      const playerData = await this.playersService.getPlayerData(playerId);
 
       if (
         playerData.status === 'BLOCKED' ||
@@ -122,13 +119,5 @@ export class PlayerBlockedGuard implements CanActivate {
       );
       throw new ForbiddenException('Unable to verify player status');
     }
-  }
-
-  private extractBearerToken(authHeader?: string): string | undefined {
-    if (!authHeader || !/^\s*bearer\s+/i.test(authHeader)) {
-      return undefined;
-    }
-
-    return authHeader.replace(/^\s*bearer\s+/i, '');
   }
 }

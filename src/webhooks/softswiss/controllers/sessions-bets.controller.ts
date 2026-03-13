@@ -57,7 +57,7 @@ export class SessionsBetsController {
   ): Promise<BetWinResponse> {
     const IP = request.ip;
 
-    const clientType = getClientDeviceType(request);
+    const clientType = getClientDeviceType(request, 'softswiss.betWinWebhook');
     const betWinResponse = await this.sessionsBetsService.handleBetWin(
       body,
       IP,

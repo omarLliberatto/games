@@ -147,16 +147,29 @@ export class SessionsBetsService {
           throw this.buildAllGamesBlockedException();
         }
 
+        const resolvedRestrictionDeviceType = this.resolveRestrictionDeviceType(
+          linkedSession,
+          pendingSessionCreation,
+        );
+
+        this.logger.log(
+          `[BET ACCESS CHECK] player=${data.player_id} game=${linkedSession?.gameId ?? pendingSessionCreation?.gameId} ` +
+            `session=${linkedSession?.id ?? 'pending'} restrictionDeviceType=${resolvedRestrictionDeviceType}`,
+        );
+
         const accessCheck = await this.gameRestrictionsService.checkGameAccess(
           tenantId,
           {
             gameId: linkedSession?.gameId ?? pendingSessionCreation?.gameId,
             playerId: data.player_id,
-            deviceType: this.resolveRestrictionDeviceType(
-              linkedSession,
-              pendingSessionCreation,
-            ),
+            deviceType: resolvedRestrictionDeviceType,
           },
+        );
+
+        this.logger.log(
+          `[BET ACCESS RESULT] player=${data.player_id} game=${linkedSession?.gameId ?? pendingSessionCreation?.gameId} ` +
+            `session=${linkedSession?.id ?? 'pending'} allowed=${accessCheck.allowed} ` +
+            `reason="${accessCheck.reason || 'n/a'}"`,
         );
 
         if (!accessCheck.allowed) {

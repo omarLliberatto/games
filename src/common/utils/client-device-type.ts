@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Request } from 'express';
 import { ClientType } from '@prisma/client';
 import { UAParser } from 'ua-parser-js';
@@ -7,12 +8,20 @@ import {
   type RestrictionDeviceType,
 } from '@common/types/device-type';
 
-export function getClientDeviceContext(request: Request): {
+const logger = new Logger('ClientDeviceType');
+
+export function getClientDeviceContext(
+  request: Request,
+  source?: string,
+): {
   clientType: ClientType;
   restrictionDeviceType: RestrictionDeviceType;
 } {
   const userAgent = request.headers['user-agent'];
-  const parser = new UAParser(userAgent);
+  const normalizedUserAgent = Array.isArray(userAgent)
+    ? userAgent.join(' | ')
+    : userAgent;
+  const parser = new UAParser(normalizedUserAgent);
   const result = parser.getResult();
   const parsedDeviceType = result.device.type;
 
@@ -24,16 +33,26 @@ export function getClientDeviceContext(request: Request): {
     restrictionDeviceType = 'mobile';
   }
 
+  const clientType = mapRestrictionDeviceTypeToClientType(
+    restrictionDeviceType,
+  );
+
+  logger.log(
+    `[${source || 'unknown'}] user-agent="${normalizedUserAgent || 'n/a'}" ` +
+      `parsedDeviceType="${parsedDeviceType || 'unknown'}" ` +
+      `clientType="${clientType}" restrictionDeviceType="${restrictionDeviceType}"`,
+  );
+
   return {
-    clientType: mapRestrictionDeviceTypeToClientType(restrictionDeviceType),
+    clientType,
     restrictionDeviceType,
   };
 }
 
-export function getClientDeviceType(request: Request) {
-  return getClientDeviceContext(request).clientType;
+export function getClientDeviceType(request: Request, source?: string) {
+  return getClientDeviceContext(request, source).clientType;
 }
 
-export function getRestrictionDeviceType(request: Request) {
-  return getClientDeviceContext(request).restrictionDeviceType;
+export function getRestrictionDeviceType(request: Request, source?: string) {
+  return getClientDeviceContext(request, source).restrictionDeviceType;
 }

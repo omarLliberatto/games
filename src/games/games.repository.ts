@@ -29,6 +29,7 @@ import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 
 import { PlayersService } from '@common/services/players.service';
+import { type RestrictionDeviceType } from '@common/types/device-type';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
 
 @Injectable()
@@ -174,7 +175,7 @@ export class GamesRepository {
 
   private async getMergedRestrictions(
     tenantId: string,
-    deviceType?: 'desktop' | 'mobile',
+    deviceType?: RestrictionDeviceType,
     playerId?: string,
   ): Promise<{ restrictedGameIds: string[]; restrictedProducerIds: string[] }> {
     // Always get local producer exclusions (these don't depend on external services)
@@ -225,7 +226,7 @@ export class GamesRepository {
   async findAll(
     params: PaginatedGamesDto,
     excludeFeaturedFromList: boolean,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
     tenantId?: string,
     playerId?: string,
   ): Promise<PaginateResult<GameListDto>> {
@@ -321,7 +322,7 @@ export class GamesRepository {
    */
   private async getGameRestrictionsFromCore(
     tenantId: string,
-    restrictedDevice?: 'tablet' | 'desktop' | 'mobile',
+    restrictedDevice?: RestrictionDeviceType,
   ): Promise<string[]> {
     try {
       const url = `${this.env.core.SERVICE_URL}/game-restrictions`;
@@ -470,6 +471,7 @@ export class GamesRepository {
         gameId: data.gameId,
         playerIp: data.playerIp,
         clientType: data.clientType,
+        restrictionDeviceType: data.restrictionDeviceType,
         playerId: data.playerId,
         tenantId: data.tenantId,
         playerCountry: ipCountry,
@@ -677,7 +679,7 @@ export class GamesRepository {
     playerId: string,
     tenantId: string,
     filters: GetLastPlayedGamesDto,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
   ) {
     const { limit = 20 } = filters;
 
@@ -1346,7 +1348,7 @@ export class GamesRepository {
   // --- Player Favorite Games ---
   async getPlayerFavoritegames(
     playerId: string,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
     tenantId?: string,
   ) {
     const favoriteGames = await this.prisma.playerFavoriteGames.findMany({
@@ -1467,7 +1469,7 @@ export class GamesRepository {
 
   async getFeaturedGames(
     tenantId: string,
-    deviceType?: 'desktop' | 'mobile',
+    deviceType?: RestrictionDeviceType,
     playerId?: string,
   ) {
     // 1. Obtener restricciones

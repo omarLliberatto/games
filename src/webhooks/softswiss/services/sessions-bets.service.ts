@@ -14,6 +14,10 @@ import {
 
 import { GameRestrictionsService } from '@common/services/game-restrictions.service';
 import { PlayersService } from '@common/services/players.service';
+import {
+  mapClientTypeToRestrictionDeviceType,
+  type RestrictionDeviceType,
+} from '@common/types/device-type';
 import { GamesRepository } from 'src/games/games.repository';
 
 import {
@@ -62,8 +66,11 @@ export class SessionsBetsService {
     try {
       let linkedSession: PlayerGameSession | null = null;
       let tenantId: string | null = null;
-      let pendingSessionCreation: { gameId: string; tenantId: string } | null =
-        null;
+      let pendingSessionCreation: {
+        gameId: string;
+        tenantId: string;
+        restrictionDeviceType: RestrictionDeviceType;
+      } | null = null;
 
       if (!data.session_payload) {
         const lastSession =
@@ -85,6 +92,8 @@ export class SessionsBetsService {
           pendingSessionCreation = {
             gameId: game.id,
             tenantId: playerData.tenantId,
+            restrictionDeviceType:
+              mapClientTypeToRestrictionDeviceType(clientType),
           };
         } else {
           linkedSession = lastSession;
@@ -137,6 +146,22 @@ export class SessionsBetsService {
         if (globalStatus.allGamesBlocked) {
           throw this.buildAllGamesBlockedException();
         }
+
+        const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+          tenantId,
+          {
+            gameId: linkedSession?.gameId ?? pendingSessionCreation?.gameId,
+            playerId: data.player_id,
+            deviceType: this.resolveRestrictionDeviceType(
+              linkedSession,
+              pendingSessionCreation,
+            ),
+          },
+        );
+
+        if (!accessCheck.allowed) {
+          throw this.buildGameRestrictedException(accessCheck.reason);
+        }
       }
 
       if (!linkedSession && pendingSessionCreation) {
@@ -145,6 +170,7 @@ export class SessionsBetsService {
           playerId: data.player_id,
           playerIp: playerIp,
           clientType: clientType,
+          restrictionDeviceType: pendingSessionCreation.restrictionDeviceType,
           tenantId: pendingSessionCreation.tenantId,
         });
       }
@@ -230,7 +256,6 @@ export class SessionsBetsService {
               await this.rolloverEvents.publish(payload);
             }
           }
-
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
           const winResult = await this.sessionsBetsRepository.handleWin(
@@ -388,6 +413,42 @@ export class SessionsBetsService {
       body: {
         code: 'all_games_blocked',
         msg: 'All games are blocked for this tenant',
+        meta: {
+          api_code: '403',
+        },
+      },
+    });
+  }
+
+  private resolveRestrictionDeviceType(
+    linkedSession: PlayerGameSession | null,
+    pendingSessionCreation: {
+      gameId: string;
+      tenantId: string;
+      restrictionDeviceType: RestrictionDeviceType;
+    } | null,
+  ): RestrictionDeviceType {
+    if (linkedSession?.restrictionDeviceType) {
+      return linkedSession.restrictionDeviceType;
+    }
+
+    if (pendingSessionCreation?.restrictionDeviceType) {
+      return pendingSessionCreation.restrictionDeviceType;
+    }
+
+    if (linkedSession) {
+      return mapClientTypeToRestrictionDeviceType(linkedSession.clientType);
+    }
+
+    return 'desktop';
+  }
+
+  private buildGameRestrictedException(reason?: string) {
+    return new ForbiddenException({
+      isRaw: true,
+      body: {
+        code: 'game_restricted',
+        msg: reason || 'Game is restricted',
         meta: {
           api_code: '403',
         },

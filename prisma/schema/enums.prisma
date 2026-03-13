@@ -7,6 +7,12 @@ enum ClientType {
   mobile
 }
 
+enum RestrictionDeviceType {
+  desktop
+  mobile
+  tablet
+}
+
 enum SessionTransactionType {
   BET
   WIN

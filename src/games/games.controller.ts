@@ -23,7 +23,10 @@ import { Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
 
 import { GamesService } from './games.service';
-import { getClientDeviceType } from '@common/utils/client-device-type';
+import {
+  getClientDeviceContext,
+  getRestrictionDeviceType,
+} from '@common/utils/client-device-type';
 
 import { GameListDto } from './dtos/game.response';
 import { LaunchGameDto, LaunchGameResponseDto } from './dtos/launch-game.dto';
@@ -86,7 +89,7 @@ export class GamesController {
 
     // Prioridad: Tenant del usuario autenticado (si hay guard) > Header explicito > undefined
     const tenantId = request.user?.tenantId || tenantIdHeader;
-    const deviceType = getClientDeviceType(request);
+    const deviceType = getRestrictionDeviceType(request);
 
     return this.gamesService.findAll(params, deviceType, tenantId, playerId);
   }
@@ -116,7 +119,7 @@ export class GamesController {
     }
 
     // Llama al método del repositorio que ya tienes
-    const deviceType = getClientDeviceType(request);
+    const deviceType = getRestrictionDeviceType(request);
     return this.gamesService.getFeaturedGames(tenantId, deviceType, playerId);
   }
   // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
@@ -141,7 +144,8 @@ export class GamesController {
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     console.log('LaunchGame Request Body:', JSON.stringify(body));
     const IP = request.ip;
-    const clientType = getClientDeviceType(request);
+    const { clientType, restrictionDeviceType } =
+      getClientDeviceContext(request);
     const tenantId = request.user?.tenantId;
 
     const authHeader = request.headers.authorization;
@@ -153,6 +157,7 @@ export class GamesController {
         playerIp: IP,
         gameId: body.gameId,
         playerId: body.playerId,
+        restrictionDeviceType,
       },
       token,
       tenantId,
@@ -226,7 +231,7 @@ export class GamesController {
     @Query() filters: GetLastPlayedGamesDto,
     @Req() request: Request,
   ) {
-    const deviceType = getClientDeviceType(request);
+    const deviceType = getRestrictionDeviceType(request);
     return this.gamesService.getLastPlayedGames(
       playerId,
       tenantId,
@@ -384,7 +389,7 @@ export class GamesController {
     @Req() request: Request,
   ) {
     const tenantId = request.user?.tenantId;
-    const deviceType = getClientDeviceType(request);
+    const deviceType = getRestrictionDeviceType(request);
     return this.gamesService.getPlayerFavoriteGames(
       playerId,
       deviceType,
@@ -429,7 +434,7 @@ export class GamesController {
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Req() request: Request,
   ) {
-    const deviceType = getClientDeviceType(request);
+    const deviceType = getRestrictionDeviceType(request);
     return this.gamesService.getFeaturedGames(tenantId, deviceType);
   }
 

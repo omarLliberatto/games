@@ -1,8 +1,9 @@
 model PlayerGameSession {
-  id            String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  playerIp      String     @map("player_ip")
-  playerCountry String     @map("player_country")
-  clientType    ClientType @map("client_type")
+  id                    String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  playerIp              String                 @map("player_ip")
+  playerCountry         String                 @map("player_country")
+  clientType            ClientType             @map("client_type")
+  restrictionDeviceType RestrictionDeviceType? @map("restriction_device_type")
 
   gameId    String   @map("game_id") @db.Uuid
   tenantId  String   @map("tenant_id")

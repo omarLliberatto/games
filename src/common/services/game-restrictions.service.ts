@@ -1,13 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { firstValueFrom } from 'rxjs';
-import { ClientType } from '@prisma/client';
+
+import { type RestrictionDeviceType } from '@common/types/device-type';
 
 import { CoreHttpService } from './core-http.service';
 
 export interface CheckGameAccessRequest {
   gameId: string;
   playerId?: string;
-  deviceType?: ClientType;
+  deviceType?: RestrictionDeviceType;
 }
 
 export interface CheckGameAccessResponse {

@@ -42,6 +42,7 @@ describe('SessionsBetsService', () => {
   } as unknown as RolloverEventsService;
 
   const gameRestrictionsService = {
+    checkGameAccess: jest.fn(),
     getTenantGlobalStatus: jest.fn(),
   } as unknown as GameRestrictionsService;
 
@@ -66,7 +67,9 @@ describe('SessionsBetsService', () => {
     const request = buildBetWinRequest();
     const session = buildSession();
 
-    sessionsBetsRepository.findSessionById = jest.fn().mockResolvedValue(session);
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
@@ -98,13 +101,18 @@ describe('SessionsBetsService', () => {
     const session = buildSession();
     const betTransaction = buildGameSessionTransaction();
 
-    sessionsBetsRepository.findSessionById = jest.fn().mockResolvedValue(session);
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
     gameRestrictionsService.getTenantGlobalStatus = jest
       .fn()
       .mockResolvedValue({ allGamesBlocked: false });
+    gameRestrictionsService.checkGameAccess = jest.fn().mockResolvedValue({
+      allowed: true,
+    });
     sessionsBetsRepository.getPlayerBalance = jest
       .fn()
       .mockResolvedValue('100.000000000000');
@@ -135,6 +143,14 @@ describe('SessionsBetsService', () => {
     expect(gameRestrictionsService.getTenantGlobalStatus).toHaveBeenCalledWith(
       session.tenantId,
     );
+    expect(gameRestrictionsService.checkGameAccess).toHaveBeenCalledWith(
+      session.tenantId,
+      {
+        deviceType: 'mobile',
+        gameId: session.gameId,
+        playerId: request.player_id,
+      },
+    );
     expect(sessionsBetsRepository.getPlayerBalance).toHaveBeenCalledWith(
       request.player_id,
       request.currency,
@@ -146,7 +162,9 @@ describe('SessionsBetsService', () => {
     const request = buildBetWinRequest();
     const session = buildSession();
 
-    sessionsBetsRepository.findSessionById = jest.fn().mockResolvedValue(session);
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
@@ -159,6 +177,43 @@ describe('SessionsBetsService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
+  });
+
+  it('rejects BetWin with BET when the game becomes restricted for the active session device', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    gameRestrictionsService.getTenantGlobalStatus = jest
+      .fn()
+      .mockResolvedValue({ allGamesBlocked: false });
+    gameRestrictionsService.checkGameAccess = jest.fn().mockResolvedValue({
+      allowed: false,
+      reason: 'Game is blocked for this device',
+    });
+
+    await expect(
+      service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
+    ).rejects.toMatchObject({
+      response: {
+        isRaw: true,
+        body: {
+          code: 'game_restricted',
+          msg: 'Game is blocked for this device',
+          meta: {
+            api_code: '403',
+          },
+        },
+      },
+    });
+
+    expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
+    expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
   });
 });
 
@@ -186,13 +241,14 @@ function buildBetWinRequest(): BetWinRequest {
 
 function buildSession(): PlayerGameSession {
   return {
-    clientType: ClientType.desktop,
+    clientType: ClientType.mobile,
     createdAt: new Date('2026-03-12T10:00:00.000Z'),
     gameId: 'game-1',
     id: 'session-1',
     playerCountry: 'PY',
     playerId: 'player-1',
     playerIp: '127.0.0.1',
+    restrictionDeviceType: 'mobile',
     tenantId: 'tenant-1',
     updatedAt: new Date('2026-03-12T10:00:00.000Z'),
   } as PlayerGameSession;

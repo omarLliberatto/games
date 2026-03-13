@@ -14,6 +14,7 @@ import { config } from 'src/config';
 import { PlayersService } from '@common/services/players.service';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 import { GameRestrictionsService } from '@common/services/game-restrictions.service';
+import { type RestrictionDeviceType } from '@common/types/device-type';
 
 import { GamesRepository } from './games.repository';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
@@ -55,7 +56,7 @@ export class GamesService {
 
   findAll(
     params: PaginatedGamesDto,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
     tenantId?: string,
     playerId?: string,
   ) {
@@ -122,7 +123,7 @@ export class GamesService {
       {
         gameId: params.gameId,
         playerId: player.id,
-        deviceType: params.clientType,
+        deviceType: params.restrictionDeviceType,
       },
       authToken, // Pasar el token de autenticación
     );
@@ -239,7 +240,7 @@ export class GamesService {
     playerId: string,
     tenantId: string,
     filters: GetLastPlayedGamesDto,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
   ) {
     return this.gamesRepository.getLastPlayedGames(
       playerId,
@@ -401,7 +402,7 @@ export class GamesService {
 
   getPlayerFavoriteGames(
     playerId: string,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
     tenantId?: string,
   ) {
     return this.gamesRepository.getPlayerFavoritegames(
@@ -425,7 +426,7 @@ export class GamesService {
 
   getFeaturedGames(
     tenantId: string,
-    deviceType: 'desktop' | 'mobile',
+    deviceType: RestrictionDeviceType,
     playerId?: string,
   ) {
     return this.gamesRepository.getFeaturedGames(

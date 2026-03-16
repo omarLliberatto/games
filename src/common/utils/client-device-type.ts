@@ -1,4 +1,3 @@
-import { Logger } from '@nestjs/common';
 import { Request } from 'express';
 import { ClientType } from '@prisma/client';
 import { UAParser } from 'ua-parser-js';
@@ -7,8 +6,6 @@ import {
   mapRestrictionDeviceTypeToClientType,
   type RestrictionDeviceType,
 } from '@common/types/device-type';
-
-const logger = new Logger('ClientDeviceType');
 
 export function getClientDeviceContext(
   request: Request,
@@ -35,12 +32,6 @@ export function getClientDeviceContext(
 
   const clientType = mapRestrictionDeviceTypeToClientType(
     restrictionDeviceType,
-  );
-
-  logger.log(
-    `[${source || 'unknown'}] user-agent="${normalizedUserAgent || 'n/a'}" ` +
-      `parsedDeviceType="${parsedDeviceType || 'unknown'}" ` +
-      `clientType="${clientType}" restrictionDeviceType="${restrictionDeviceType}"`,
   );
 
   return {

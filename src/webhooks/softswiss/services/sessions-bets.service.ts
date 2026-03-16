@@ -159,11 +159,6 @@ export class SessionsBetsService {
           pendingSessionCreation,
         );
 
-        this.logger.log(
-          `[BET ACCESS CHECK] player=${data.player_id} game=${linkedSession?.gameId ?? pendingSessionCreation?.gameId} ` +
-            `session=${linkedSession?.id ?? 'pending'} restrictionDeviceType=${resolvedRestrictionDeviceType}`,
-        );
-
         const accessCheck = await this.gameRestrictionsService.checkGameAccess(
           tenantId,
           {

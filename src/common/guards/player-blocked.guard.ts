@@ -10,11 +10,13 @@ import { Reflector } from '@nestjs/core';
 import * as jwt from 'jsonwebtoken';
 
 import { PlayersService } from '../services/players.service';
+import { TenantConfigService } from '../services/tenant-config.service';
 import { IS_PUBLIC_KEY } from '../../submodules/sm-play-common/decorators/public.decorator';
 
 export const SKIP_PLAYER_BLOCKED_GUARD_KEY = 'skipPlayerBlockedGuard';
 export const REQUIRE_PLAYER_BLOCKED_CHECK_KEY = 'requirePlayerBlockedCheck';
 export const PLAYER_ID_SOURCE_KEY = 'playerIdSource';
+export const REQUIRE_KYC_LEVEL_ONE_CHECK_KEY = 'requireKycLevelOneCheck';
 
 export type PlayerIdSource = 'header' | 'body';
 
@@ -25,6 +27,7 @@ export class PlayerBlockedGuard implements CanActivate {
   constructor(
     private reflector: Reflector,
     private playersService: PlayersService,
+    private tenantConfigService: TenantConfigService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,6 +40,11 @@ export class PlayerBlockedGuard implements CanActivate {
       REQUIRE_PLAYER_BLOCKED_CHECK_KEY,
       [context.getHandler(), context.getClass()],
     );
+    const requireKycLevelOneCheck =
+      this.reflector.getAllAndOverride<boolean>(
+        REQUIRE_KYC_LEVEL_ONE_CHECK_KEY,
+        [context.getHandler(), context.getClass()],
+      );
 
     const playerIdSource =
       this.reflector.getAllAndOverride<PlayerIdSource>(PLAYER_ID_SOURCE_KEY, [
@@ -44,7 +52,7 @@ export class PlayerBlockedGuard implements CanActivate {
         context.getClass(),
       ]) ?? 'header';
 
-    if (skipGuard && !requireCheck) {
+    if (skipGuard && !requireCheck && !requireKycLevelOneCheck) {
       return true;
     }
 
@@ -101,6 +109,22 @@ export class PlayerBlockedGuard implements CanActivate {
         throw new ForbiddenException(`Player is ${playerData.status}`);
       }
 
+      if (requireKycLevelOneCheck) {
+        const requiresIdentityVerification =
+          await this.tenantConfigService.isIdentityVerificationRequiredBeforeBetting(
+            playerData.tenantId,
+          );
+
+        if (
+          requiresIdentityVerification &&
+          this.parseKycLevel(playerData.verificationLevel) < 1
+        ) {
+          throw new ForbiddenException(
+            'KYC Level 1 approval is required before betting',
+          );
+        }
+      }
+
       return true;
     } catch (error) {
       if (error instanceof ForbiddenException) {
@@ -119,5 +143,15 @@ export class PlayerBlockedGuard implements CanActivate {
       );
       throw new ForbiddenException('Unable to verify player status');
     }
+  }
+
+  private parseKycLevel(level: string | null | undefined): number {
+    const match = level?.match(/LEVEL_(\d+)/);
+
+    if (!match) {
+      return 0;
+    }
+
+    return Number(match[1]) || 0;
   }
 }

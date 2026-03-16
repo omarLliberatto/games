@@ -25,6 +25,7 @@ import {
 import { FinishRoundRequest } from '../types/betwin/finish';
 import { BetWinRequest, BetWinResponse } from '../types/betwin/bet-win';
 import {
+  RequireKycLevelOneCheck,
   SkipPlayerBlockedGuard,
   RequirePlayerBlockedCheck,
 } from '@common/decorators/skip-player-blocked-guard.decorator';
@@ -51,6 +52,7 @@ export class SessionsBetsController {
   @Post('v2/a8r_casino.Round/BetWin')
   @HttpCode(200)
   @RequirePlayerBlockedCheck('body')
+  @RequireKycLevelOneCheck()
   async betWin(
     @Body() body: BetWinRequest,
     @Req() request: Request,

@@ -46,6 +46,7 @@ import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 import { Public } from 'src/submodules/sm-play-common';
+import { RequireKycLevelOneCheck } from '@common/decorators/skip-player-blocked-guard.decorator';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -141,6 +142,7 @@ export class GamesController {
   @Header('Pragma', 'no-cache')
   @Header('Expires', '0')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
+  @RequireKycLevelOneCheck()
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     console.log('LaunchGame Request Body:', JSON.stringify(body));
     const IP = request.ip;

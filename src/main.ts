@@ -1,7 +1,7 @@
 // 1. FORZAR UTC PARA GLI 2.2.1
 process.env.TZ = 'UTC';
 
-import { HttpAdapterHost, NestFactory, Reflector } from '@nestjs/core';
+import { HttpAdapterHost, NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
@@ -10,7 +10,6 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 
 import { Request, Response, json } from 'express';
 import { PlayerBlockedGuard } from './common/guards/player-blocked.guard';
-import { PlayersService } from './common/services/players.service';
 
 declare global {
   namespace Express {
@@ -55,9 +54,7 @@ async function bootstrap() {
       transform: true,
     }),
   );
-  app.useGlobalGuards(
-    new PlayerBlockedGuard(app.get(Reflector), app.get(PlayersService)),
-  );
+  app.useGlobalGuards(app.get(PlayerBlockedGuard));
   app.enableCors({ origin: '*' });
 
   const config = new DocumentBuilder()

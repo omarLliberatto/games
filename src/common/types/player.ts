@@ -8,6 +8,7 @@ export interface Player {
   country: string;
   balance: string;
   currency: string;
+  verificationLevel: string;
   createdAt: Date;
   updatedAt: Date;
   date_of_birth: Date;

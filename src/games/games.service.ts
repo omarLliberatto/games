@@ -115,6 +115,7 @@ export class GamesService {
       params.playerId,
       authToken,
     );
+    this.playersService.assertKycLevelOneApproved(player.verificationLevel);
     // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
 
     // Validar acceso al juego usando el servicio de core

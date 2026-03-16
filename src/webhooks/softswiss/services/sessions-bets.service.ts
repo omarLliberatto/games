@@ -140,6 +140,13 @@ export class SessionsBetsService {
       }
 
       if (this.hasBetTransactions(data)) {
+        const playerData = await this.playersService.getPlayerData(
+          data.player_id,
+        );
+        this.playersService.assertKycLevelOneApproved(
+          playerData.verificationLevel,
+        );
+
         const globalStatus =
           await this.gameRestrictionsService.getTenantGlobalStatus(tenantId);
 

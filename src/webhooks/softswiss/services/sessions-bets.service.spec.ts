@@ -48,10 +48,20 @@ describe('SessionsBetsService', () => {
 
   const playersService = {
     getPlayerData: jest.fn(),
+    assertKycLevelOneApproved: jest.fn(),
   } as unknown as PlayersService;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (playersService.assertKycLevelOneApproved as jest.Mock).mockImplementation(
+      (verificationLevel: string) => {
+        if (verificationLevel === 'LEVEL_0') {
+          throw new ForbiddenException(
+            'KYC Level 1 approval is required before betting',
+          );
+        }
+      },
+    );
 
     service = new SessionsBetsService(
       gamesRepository,
@@ -70,6 +80,9 @@ describe('SessionsBetsService', () => {
     sessionsBetsRepository.findSessionById = jest
       .fn()
       .mockResolvedValue(session);
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      verificationLevel: 'LEVEL_1',
+    });
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
@@ -104,6 +117,9 @@ describe('SessionsBetsService', () => {
     sessionsBetsRepository.findSessionById = jest
       .fn()
       .mockResolvedValue(session);
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      verificationLevel: 'LEVEL_1',
+    });
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
@@ -165,6 +181,9 @@ describe('SessionsBetsService', () => {
     sessionsBetsRepository.findSessionById = jest
       .fn()
       .mockResolvedValue(session);
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      verificationLevel: 'LEVEL_1',
+    });
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
@@ -186,6 +205,9 @@ describe('SessionsBetsService', () => {
     sessionsBetsRepository.findSessionById = jest
       .fn()
       .mockResolvedValue(session);
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      verificationLevel: 'LEVEL_1',
+    });
     gamesRepository.isGameExcludedByExternalId = jest
       .fn()
       .mockResolvedValue({ isExcluded: false });
@@ -212,6 +234,29 @@ describe('SessionsBetsService', () => {
       },
     });
 
+    expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
+    expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
+  });
+
+  it('rejects BetWin with BET when the player is LEVEL_0', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      verificationLevel: 'LEVEL_0',
+    });
+
+    await expect(
+      service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
+    ).rejects.toThrow('KYC Level 1 approval is required before betting');
+
+    expect(gameRestrictionsService.getTenantGlobalStatus).not.toHaveBeenCalled();
     expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
     expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
   });

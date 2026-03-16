@@ -7,7 +7,6 @@ import { GameRestrictionsService } from './services/game-restrictions.service';
 import { WalletsInternalService } from './services/wallets-internal.service';
 import { PlayersService } from './services/players.service';
 import { PlayerBlockedGuard } from './guards/player-blocked.guard';
-import { TenantConfigService } from './services/tenant-config.service';
 
 @Global()
 @Module({
@@ -18,7 +17,6 @@ import { TenantConfigService } from './services/tenant-config.service';
     CoreHttpService,
     GameRestrictionsService,
     WalletsInternalService,
-    TenantConfigService,
     PlayerBlockedGuard,
   ],
   providers: [
@@ -27,7 +25,6 @@ import { TenantConfigService } from './services/tenant-config.service';
     CoreHttpService,
     GameRestrictionsService,
     WalletsInternalService,
-    TenantConfigService,
     PlayerBlockedGuard,
   ],
 })

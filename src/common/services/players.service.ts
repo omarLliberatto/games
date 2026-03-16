@@ -1,5 +1,6 @@
 import { HttpService } from '@nestjs/axios';
 import {
+  ForbiddenException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -80,6 +81,7 @@ export class PlayersService extends HttpService {
         country: data.country ?? '',
         balance,
         currency: balanceResponse.currency,
+        verificationLevel: data.verificationLevel ?? 'LEVEL_0',
         createdAt: new Date(data.createdAt),
         updatedAt: new Date(data.updatedAt),
         date_of_birth: new Date(data.birthDate),
@@ -122,5 +124,23 @@ export class PlayersService extends HttpService {
         },
       },
     );
+  }
+
+  assertKycLevelOneApproved(verificationLevel: string | null | undefined) {
+    if (this.parseKycLevel(verificationLevel) < 1) {
+      throw new ForbiddenException(
+        'KYC Level 1 approval is required before betting',
+      );
+    }
+  }
+
+  private parseKycLevel(level: string | null | undefined): number {
+    const match = level?.match(/LEVEL_(\d+)/);
+
+    if (!match) {
+      return 0;
+    }
+
+    return Number(match[1]) || 0;
   }
 }

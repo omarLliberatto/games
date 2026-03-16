@@ -36,6 +36,9 @@ export class PromoService {
 
   async handleBet(data: PromoBetRequest) {
     const playerData = await this.playersService.getPlayerData(data.player_id);
+    this.playersService.assertKycLevelOneApproved(
+      playerData.verificationLevel,
+    );
     const tenantId = playerData.tenantId;
 
     // Check if producer is excluded for this tenant

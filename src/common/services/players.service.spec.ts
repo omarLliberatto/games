@@ -27,4 +27,21 @@ describe('PlayersService', () => {
       },
     });
   });
+
+  it('rejects players below KYC Level 1 for betting', () => {
+    const service = new PlayersService(
+      {
+        players: {
+          INTERNAL_SECRET: 'internal-secret',
+          SERVICE_URL: 'https://players.test',
+        },
+      } as any,
+      {} as any,
+    );
+
+    expect(() => service.assertKycLevelOneApproved('LEVEL_0')).toThrow(
+      'KYC Level 1 approval is required before betting',
+    );
+    expect(() => service.assertKycLevelOneApproved('LEVEL_1')).not.toThrow();
+  });
 });

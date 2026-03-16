@@ -1,4 +1,4 @@
-import { ExecutionContext } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
 import {
@@ -8,7 +8,6 @@ import {
   REQUIRE_PLAYER_BLOCKED_CHECK_KEY,
 } from './player-blocked.guard';
 import { PlayersService } from '../services/players.service';
-import { TenantConfigService } from '../services/tenant-config.service';
 
 describe('PlayerBlockedGuard', () => {
   let guard: PlayerBlockedGuard;
@@ -19,20 +18,23 @@ describe('PlayerBlockedGuard', () => {
 
   const playersService = {
     getPlayerData: jest.fn(),
+    assertKycLevelOneApproved: jest.fn(),
   } as unknown as PlayersService;
-
-  const tenantConfigService = {
-    isIdentityVerificationRequiredBeforeBetting: jest.fn(),
-  } as unknown as TenantConfigService;
 
   beforeEach(() => {
     jest.clearAllMocks();
 
-    guard = new PlayerBlockedGuard(
-      reflector,
-      playersService,
-      tenantConfigService,
+    (playersService.assertKycLevelOneApproved as jest.Mock).mockImplementation(
+      (verificationLevel: string) => {
+        if (verificationLevel === 'LEVEL_0') {
+          throw new ForbiddenException(
+            'KYC Level 1 approval is required before betting',
+          );
+        }
+      },
     );
+
+    guard = new PlayerBlockedGuard(reflector, playersService);
   });
 
   it('blocks a player with LEVEL_0 when KYC Level 1 is required', async () => {
@@ -47,10 +49,6 @@ describe('PlayerBlockedGuard', () => {
         verificationLevel: 'LEVEL_0',
       }),
     );
-    (
-      tenantConfigService.isIdentityVerificationRequiredBeforeBetting as jest.Mock
-    ).mockResolvedValue(true);
-
     await expect(guard.canActivate(buildContext())).rejects.toThrow(
       'KYC Level 1 approval is required before betting',
     );
@@ -68,14 +66,10 @@ describe('PlayerBlockedGuard', () => {
         verificationLevel: 'LEVEL_1',
       }),
     );
-    (
-      tenantConfigService.isIdentityVerificationRequiredBeforeBetting as jest.Mock
-    ).mockResolvedValue(true);
-
     await expect(guard.canActivate(buildContext())).resolves.toBe(true);
   });
 
-  it('allows a player with LEVEL_0 when the tenant does not require KYC before betting', async () => {
+  it('delegates the KYC validation when the endpoint requires it', async () => {
     mockReflector(reflector, {
       playerIdSource: 'body',
       requireKycLevelOneCheck: true,
@@ -84,14 +78,14 @@ describe('PlayerBlockedGuard', () => {
     (playersService.getPlayerData as jest.Mock).mockResolvedValue(
       buildPlayerData({
         tenantId: 'tenant-1',
-        verificationLevel: 'LEVEL_0',
+        verificationLevel: 'LEVEL_1',
       }),
     );
-    (
-      tenantConfigService.isIdentityVerificationRequiredBeforeBetting as jest.Mock
-    ).mockResolvedValue(false);
 
     await expect(guard.canActivate(buildContext())).resolves.toBe(true);
+    expect(playersService.assertKycLevelOneApproved).toHaveBeenCalledWith(
+      'LEVEL_1',
+    );
   });
 });
 

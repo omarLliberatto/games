@@ -13,6 +13,7 @@ import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import { SoftswissGuard } from '../softswiss.guard';
 import { PromoService } from '../services/promo.service';
 import {
+  RequireKycLevelOneCheck,
   SkipPlayerBlockedGuard,
   RequirePlayerBlockedCheck,
 } from '@common/decorators/skip-player-blocked-guard.decorator';
@@ -27,6 +28,8 @@ export class PromoController {
 
   @Post('/v2/a8r_casino.Promo/Bet')
   @HttpCode(200)
+  @RequirePlayerBlockedCheck('body')
+  @RequireKycLevelOneCheck()
   PromoBet(
     @Body() body: PromoBetRequest,
   ): Promise<PromoBet_Win_RollbackResponse> {

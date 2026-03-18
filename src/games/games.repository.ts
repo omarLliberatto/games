@@ -191,10 +191,12 @@ export class GamesRepository {
     try {
       const [
         gameRestrictions,
+        coreProducerRestrictions,
         playerGameRestrictions,
         playerProducerRestrictions,
       ] = await Promise.all([
         this.getGameRestrictionsFromCore(tenantId, deviceType),
+        this.getProducerRestrictionsFromCore(tenantId),
         playerId
           ? this.playerResolver.getRestrictedGames(playerId, tenantId)
           : Promise.resolve({ data: [] }),
@@ -210,6 +212,8 @@ export class GamesRepository {
           .map((r) => r.gameId),
       ];
 
+      restrictedProducerIds.push(...coreProducerRestrictions);
+
       // Add player-level producer restrictions
       const playerProducerIds = playerProducerRestrictions.data
         .filter((r) => r.isActive)
@@ -220,7 +224,21 @@ export class GamesRepository {
       // Continue with local restrictions only (producer exclusions are already included)
     }
 
-    return { restrictedGameIds, restrictedProducerIds };
+    return {
+      restrictedGameIds: [...new Set(restrictedGameIds)],
+      restrictedProducerIds: [...new Set(restrictedProducerIds)],
+    };
+  }
+
+  private restrictionMatchesDevice(
+    restrictionDevice: unknown,
+    requestedDevice?: RestrictionDeviceType,
+  ): boolean {
+    if (!requestedDevice) {
+      return true;
+    }
+
+    return !restrictionDevice || restrictionDevice === requestedDevice;
   }
 
   async findAll(
@@ -347,7 +365,10 @@ export class GamesRepository {
           (restriction: any) =>
             restriction.is_active &&
             restriction.game_id &&
-            restriction.device_type === restrictedDevice,
+            this.restrictionMatchesDevice(
+              restriction.device_type,
+              restrictedDevice,
+            ),
         )
         .map((restriction: any) => restriction.game_id);
 

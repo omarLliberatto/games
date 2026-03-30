@@ -1,12 +1,14 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
   ClientType,
+  Game,
   GameSessionTransaction,
   PlayerGameSession,
   SessionTransactionType,
@@ -19,6 +21,8 @@ import {
   type RestrictionDeviceType,
 } from '@common/types/device-type';
 import { GamesRepository } from 'src/games/games.repository';
+import { EventPublisherService } from 'src/submodules/sm-play-common/services/event-publisher.service';
+import { SqsEventTypes } from 'src/submodules/sm-play-common/types/sqs-event-types';
 
 import {
   SessionsBetsRepository,
@@ -44,6 +48,7 @@ export class SessionsBetsService {
     private sessionsBetsRepository: SessionsBetsRepository,
     private roundFinishedEvents: RoundFinishedEventsService,
     private rolloverEvents: RolloverEventsService,
+    private eventPublisher: EventPublisherService,
     private gameRestrictionsService: GameRestrictionsService,
     private playersService: PlayersService,
   ) {}
@@ -65,6 +70,7 @@ export class SessionsBetsService {
   ) {
     try {
       let linkedSession: PlayerGameSession | null = null;
+      let resolvedGame: Game | null = null;
       let tenantId: string | null = null;
       let pendingSessionCreation: {
         gameId: string;
@@ -80,17 +86,17 @@ export class SessionsBetsService {
           );
 
         if (!lastSession) {
-          const game = await this.gamesRepository.findByExternalId(
+          resolvedGame = await this.gamesRepository.findByExternalId(
             data.game_id,
           );
-          if (!game) throw new NotFoundException('Game not found');
+          if (!resolvedGame) throw new NotFoundException('Game not found');
 
           const playerData = await this.playersService.getPlayerData(
             data.player_id,
           );
           tenantId = playerData.tenantId;
           pendingSessionCreation = {
-            gameId: game.id,
+            gameId: resolvedGame.id,
             tenantId: playerData.tenantId,
             restrictionDeviceType:
               mapClientTypeToRestrictionDeviceType(clientType),
@@ -118,6 +124,14 @@ export class SessionsBetsService {
         throw new NotFoundException(
           `Not found session for game ${data.game_id}`,
         );
+      }
+
+      if (!resolvedGame) {
+        resolvedGame = await this.gamesRepository.findByExternalId(data.game_id);
+      }
+
+      if (!resolvedGame) {
+        throw new NotFoundException('Game not found');
       }
 
       const exclusionCheck =
@@ -249,11 +263,24 @@ export class SessionsBetsService {
       for (const transaction of orderedTransactions) {
         let result: HandledTransactionResult | null = null;
         if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
-          result = await this.sessionsBetsRepository.handleBet(
-            data,
-            transaction,
-            linkedSession,
-            currentBalance,
+          result = await this.executePlayerGameTransaction(
+            () =>
+              this.sessionsBetsRepository.handleBet(
+                data,
+                transaction,
+                linkedSession,
+                currentBalance,
+              ),
+            {
+              playerId: data.player_id,
+              tenantId: linkedSession.tenantId,
+              gameId: resolvedGame.id,
+              gameName: resolvedGame.title,
+              roundId: data.round_id,
+              sessionId: linkedSession.id,
+              provider: 'softswiss',
+              providerTransactionId: transaction.id,
+            },
           );
 
           if (result.created && result.transaction.status === 'OK') {
@@ -273,11 +300,24 @@ export class SessionsBetsService {
           }
         }
         if (transaction.type.toUpperCase() === SessionTransactionType.WIN) {
-          const winResult = await this.sessionsBetsRepository.handleWin(
-            data,
-            transaction,
-            linkedSession,
-            currentBalance,
+          const winResult = await this.executePlayerGameTransaction(
+            () =>
+              this.sessionsBetsRepository.handleWin(
+                data,
+                transaction,
+                linkedSession,
+                currentBalance,
+              ),
+            {
+              playerId: data.player_id,
+              tenantId: linkedSession.tenantId,
+              gameId: resolvedGame.id,
+              gameName: resolvedGame.title,
+              roundId: data.round_id,
+              sessionId: linkedSession.id,
+              provider: 'softswiss',
+              providerTransactionId: transaction.id,
+            },
           );
           if ('pending' in winResult) {
             pendingWins.push(winResult);
@@ -321,7 +361,14 @@ export class SessionsBetsService {
         ],
       };
     } catch (error) {
-      if (error?.response?.data) {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'response' in error &&
+        error.response &&
+        typeof error.response === 'object' &&
+        'data' in error.response
+      ) {
         console.error(error.response.data);
       }
       throw error;
@@ -330,10 +377,32 @@ export class SessionsBetsService {
 
   async handleRollback(data: RollbackBetRequest) {
     const handledTransactions: GameSessionTransaction[] = [];
+    const resolvedGame = await this.gamesRepository.findByExternalId(
+      data.game_id,
+    );
+    const session = await this.sessionsBetsRepository.findSessionById(
+      data.session_payload,
+    );
+
+    if (!resolvedGame) {
+      throw new NotFoundException('Game not found');
+    }
 
     for (const transaction of data.transactions) {
       const result: RollbackTransactionResult =
-        await this.sessionsBetsRepository.handleRollback(data, transaction);
+        await this.executePlayerGameTransaction(
+          () => this.sessionsBetsRepository.handleRollback(data, transaction),
+          {
+            playerId: data.player_id,
+            tenantId: session?.tenantId ?? '',
+            gameId: resolvedGame.id,
+            gameName: resolvedGame.title,
+            roundId: data.round_id,
+            sessionId: data.session_payload,
+            provider: 'softswiss',
+            providerTransactionId: transaction.id,
+          },
+        );
 
       handledTransactions.push(result.transaction);
 
@@ -469,5 +538,118 @@ export class SessionsBetsService {
         },
       },
     });
+  }
+
+  private async executePlayerGameTransaction<T>(
+    operation: () => Promise<T>,
+    context: {
+      playerId: string;
+      tenantId: string;
+      gameId: string;
+      gameName: string;
+      roundId: string;
+      sessionId?: string;
+      provider: string;
+      providerTransactionId?: string;
+    },
+  ) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (this.shouldPublishPlayerTransactionError(error)) {
+        await this.publishPlayerGameTransactionError(context, error);
+      }
+
+      throw error;
+    }
+  }
+
+  private shouldPublishPlayerTransactionError(error: unknown) {
+    if (!(error instanceof Error)) {
+      return false;
+    }
+
+    if (!(error instanceof HttpException)) {
+      return true;
+    }
+
+    const status = error.getStatus();
+    return status >= 400 && status < 500;
+  }
+
+  private getTransactionErrorReason(error: unknown) {
+    if (!(error instanceof Error)) {
+      return 'Unknown transaction processing error';
+    }
+
+    if (error instanceof HttpException) {
+      const response = error.getResponse();
+
+      if (typeof response === 'string') {
+        return response;
+      }
+
+      if (response && typeof response === 'object') {
+        const responseBody = response as Record<string, unknown>;
+
+        if (typeof responseBody.message === 'string') {
+          return responseBody.message;
+        }
+
+        if (typeof responseBody.msg === 'string') {
+          return responseBody.msg;
+        }
+
+        if (
+          responseBody.body &&
+          typeof responseBody.body === 'object' &&
+          typeof (responseBody.body as Record<string, unknown>).msg === 'string'
+        ) {
+          return (responseBody.body as Record<string, string>).msg;
+        }
+      }
+    }
+
+    return error.message;
+  }
+
+  private async publishPlayerGameTransactionError(
+    context: {
+      playerId: string;
+      tenantId: string;
+      gameId: string;
+      gameName: string;
+      roundId: string;
+      sessionId?: string;
+      provider: string;
+      providerTransactionId?: string;
+    },
+    error: unknown,
+  ) {
+    if (!context.playerId || !context.tenantId || !context.gameId) {
+      return;
+    }
+
+    await this.eventPublisher.publish(
+      SqsEventTypes.PLAYER_GAME_TRANSACTION_ERROR,
+      context.playerId,
+      {
+        tenantId: context.tenantId,
+        category: 'GAME',
+        severity: 'WARNING',
+        title: 'Error en transacción de juego',
+        message: 'Ocurrió un error al procesar una transacción de juego.',
+        sourceService: 'games-ms',
+        metadata: {
+          gameId: context.gameId,
+          gameName: context.gameName,
+          roundId: context.roundId,
+          sessionId: context.sessionId,
+          reason: this.getTransactionErrorReason(error),
+          provider: context.provider,
+          providerTransactionId: context.providerTransactionId,
+        },
+      },
+    );
   }
 }

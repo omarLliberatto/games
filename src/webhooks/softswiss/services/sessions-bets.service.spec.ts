@@ -10,6 +10,7 @@ import { Decimal } from '@prisma/client/runtime/library';
 import { GameRestrictionsService } from '@common/services/game-restrictions.service';
 import { PlayersService } from '@common/services/players.service';
 import { GamesRepository } from 'src/games/games.repository';
+import { EventPublisherService } from 'src/submodules/sm-play-common/services/event-publisher.service';
 
 import { SessionsBetsRepository } from '../repositories/sessions-bets.repository';
 import { BetWinRequest } from '../types/betwin/bet-win';
@@ -41,6 +42,10 @@ describe('SessionsBetsService', () => {
     publish: jest.fn(),
   } as unknown as RolloverEventsService;
 
+  const eventPublisher = {
+    publish: jest.fn(),
+  } as unknown as EventPublisherService;
+
   const gameRestrictionsService = {
     checkGameAccess: jest.fn(),
     getTenantGlobalStatus: jest.fn(),
@@ -68,6 +73,7 @@ describe('SessionsBetsService', () => {
       sessionsBetsRepository,
       roundFinishedEvents,
       rolloverEvents,
+      eventPublisher,
       gameRestrictionsService,
       playersService,
     );

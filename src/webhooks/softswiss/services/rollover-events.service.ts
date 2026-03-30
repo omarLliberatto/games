@@ -13,7 +13,11 @@ export class RolloverEventsService {
   constructor(private readonly eventPublisher: EventPublisherService) {}
 
   async publish(payload: RolloverEventPayload) {
-    await this.eventPublisher.publish(ROLLOVER_EVENT, payload);
+    await this.eventPublisher.publish(
+      ROLLOVER_EVENT,
+      payload.playerId,
+      payload,
+    );
     this.logger.log(
       `Rollover event published: ${payload.transactionId} (${payload.type})`,
     );

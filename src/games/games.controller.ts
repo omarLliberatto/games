@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -186,6 +187,23 @@ export class GamesController {
           role?: string | string[];
         }
       | undefined;
+
+    if (!tenantId) {
+      this.logger.warn(
+        `[getPlayerTransactions] missing x-tenant-id ${JSON.stringify({
+          playerId,
+          jwtUserId: requestUser?.sub,
+          jwtTenantId: requestUser?.tenantId ?? requestUser?.tenant_id,
+          username: requestUser?.username,
+          roles: requestUser?.role,
+          filters,
+          rawHeadersTenantId: request.headers['x-tenant-id'],
+          rawQuery: request.query,
+        })}`,
+      );
+
+      throw new BadRequestException('x-tenant-id header is required');
+    }
 
     this.logger.log(
       `[getPlayerTransactions] incoming ${JSON.stringify({

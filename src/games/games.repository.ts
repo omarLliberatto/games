@@ -517,18 +517,6 @@ export class GamesRepository {
 
     const skip = (page - 1) * limit;
 
-    this.logger.log(
-      `[getPlayerTransactions] query ${JSON.stringify({
-        playerId,
-        tenantId,
-        filters,
-        where,
-        page,
-        limit,
-        skip,
-      })}`,
-    );
-
     const [transactions, total] = await this.prisma.$transaction([
       this.prisma.gameSessionTransaction.findMany({
         where,
@@ -544,27 +532,6 @@ export class GamesRepository {
 
     const walletTypesById = await this.getWalletTypesByIds(
       transactions.map((transaction) => transaction.walletId),
-    );
-
-    this.logger.log(
-      `[getPlayerTransactions] result ${JSON.stringify({
-        playerId,
-        tenantId,
-        total,
-        page,
-        limit,
-        returned: transactions.length,
-        sampleTransactions: transactions.slice(0, 3).map((transaction) => ({
-          id: transaction.id,
-          sessionId: transaction.sessionId,
-          type: transaction.type,
-          status: transaction.status,
-          currency: transaction.currency,
-          sessionPlayerId: transaction.session?.playerId,
-          sessionGameId: transaction.session?.gameId,
-          createdAt: transaction.createdAt,
-        })),
-      })}`,
     );
 
     return {

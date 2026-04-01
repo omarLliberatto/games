@@ -171,12 +171,61 @@ export class GamesController {
   @Get('players/:playerId/transactions')
   @UseGuards(JwtGuard)
   @ApiSecurity('access-token')
-  getPlayerTransactions(
+  async getPlayerTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
     @Query() filters: GetPlayerTransactionsDto,
+    @Req() request: Request,
   ) {
-    return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
+    const requestUser = request.user as
+      | {
+          sub?: string;
+          tenantId?: string;
+          tenant_id?: string;
+          username?: string;
+          role?: string | string[];
+        }
+      | undefined;
+
+    this.logger.log(
+      `[getPlayerTransactions] incoming ${JSON.stringify({
+        playerId,
+        tenantIdHeader: tenantId,
+        jwtUserId: requestUser?.sub,
+        jwtTenantId: requestUser?.tenantId ?? requestUser?.tenant_id,
+        username: requestUser?.username,
+        roles: requestUser?.role,
+        filters,
+      })}`,
+    );
+
+    const result = await this.gamesService.getPlayerTransactions(
+      playerId,
+      tenantId,
+      filters,
+    );
+
+    this.logger.log(
+      `[getPlayerTransactions] outgoing ${JSON.stringify({
+        playerId,
+        tenantIdHeader: tenantId,
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        dataLength: result.data.length,
+        sampleTransactions: result.data.slice(0, 3).map((transaction) => ({
+          id: transaction.id,
+          sessionId: transaction.sessionId,
+          type: transaction.type,
+          status: transaction.status,
+          currency: transaction.currency,
+          gameId: transaction.game?.id ?? null,
+          createdAt: transaction.createdAt,
+        })),
+      })}`,
+    );
+
+    return result;
   }
 
   @Get('players/:playerId/transactions/export-csv')

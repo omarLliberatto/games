@@ -18,6 +18,7 @@ import {
   Res,
   ValidationPipe,
 } from '@nestjs/common';
+import { Decimal } from '@prisma/client/runtime/library';
 import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import * as jwt from 'jsonwebtoken';
@@ -179,36 +180,47 @@ export class GamesController {
     return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
   }
 
-  @Get('players/:playerId/transactions/export-csv')
-  @Header('Content-Type', 'text/csv')
+  @Get('players/:playerId/transactions/export/csv')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('access-token')
   async exportPlayerTransactionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
     @Query() filters: GetPlayerTransactionsDto,
-    @Req() request: Request,
     @Res() res: Response,
   ) {
-    const hasLimit = Object.prototype.hasOwnProperty.call(
-      request.query,
-      'limit',
-    );
-    const hasPage = Object.prototype.hasOwnProperty.call(request.query, 'page');
-    const exportFilters: GetPlayerTransactionsDto = {
-      ...filters,
-      page: hasPage ? filters.page : 1,
-      limit: hasLimit ? filters.limit : 1000,
-    };
+    return this.sendPlayerTransactionsCsv(playerId, tenantId, filters, res);
+  }
+
+  @Get('players/:playerId/transactions/export-csv')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('access-token')
+  async exportPlayerTransactionsCsvLegacy(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Headers('x-tenant-id') tenantId: string,
+    @Query() filters: GetPlayerTransactionsDto,
+    @Res() res: Response,
+  ) {
+    return this.sendPlayerTransactionsCsv(playerId, tenantId, filters, res);
+  }
+
+  private async sendPlayerTransactionsCsv(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerTransactionsDto,
+    res: Response,
+  ) {
     const transactions = await this.gamesService.getPlayerTransactionsExport(
       playerId,
       tenantId,
-      exportFilters,
+      filters,
     );
-    const csv = this.generatePlayerTransactionsCsv(transactions);
-    const filename = this.buildExportFilename(
-      `player-${playerId}-transactions`,
-      exportFilters.dateFrom,
-      exportFilters.dateTo,
+    const csv = this.generatePlayerTransactionsCsv(transactions, tenantId);
+    const filename = this.buildDatedExportFilename(
+      `player-casino-transactions-${playerId}`,
+      new Date(),
     );
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csv);
   }
@@ -496,29 +508,32 @@ export class GamesController {
     return this.gamesService.getPublicFeaturedGames(tenantId, device, playerId);
   }
 
-  private generatePlayerTransactionsCsv(transactions: any[]): string {
+  private generatePlayerTransactionsCsv(
+    transactions: any[],
+    tenantId: string,
+  ): string {
     const headers = [
-      'Id',
-      'Fecha',
+      'Fecha/Hora',
+      'Tenant',
       'Juego',
-      'Tipo',
-      'Wallet Tipo',
-      'Moneda',
-      'Monto',
-      'Saldo antes',
+      'Apuesta',
+      'Ganancia total',
+      'Ganancias',
+      'Saldo Antes',
       'Saldo despues',
+      'Moneda',
     ];
 
     const rows = transactions.map((transaction) => [
-      transaction.id,
       this.formatCsvDateTime(transaction.createdAt),
+      tenantId,
       transaction.game?.title,
-      transaction.type,
-      transaction.walletType,
-      transaction.currency,
-      transaction.betAmount ?? transaction.winAmount,
-      transaction.balanceBefore,
-      transaction.balanceAfter,
+      this.toDecimal(transaction.betAmount).toString(),
+      this.getCasinoTransactionTotalWin(transaction),
+      this.getCasinoTransactionNetWin(transaction),
+      this.toDecimal(transaction.balanceBefore).toString(),
+      this.toDecimal(transaction.balanceAfter).toString(),
+      transaction.currency ?? '',
     ]);
 
     return this.buildCsv(headers, rows);
@@ -618,6 +633,53 @@ export class GamesController {
     return String(value);
   }
 
+  private getCasinoTransactionTotalWin(transaction: {
+    jackpotAmount?: unknown;
+    type?: string;
+    winAmount?: unknown;
+  }): string {
+    if (transaction.type !== 'WIN') {
+      return '0';
+    }
+
+    return this.toDecimal(transaction.winAmount)
+      .plus(this.toDecimal(transaction.jackpotAmount))
+      .toString();
+  }
+
+  private getCasinoTransactionNetWin(transaction: {
+    betAmount?: unknown;
+    type?: string;
+    winAmount?: unknown;
+  }): string {
+    if (transaction.type === 'WIN') {
+      return this.toDecimal(transaction.winAmount).toString();
+    }
+
+    return this.toDecimal(transaction.betAmount).negated().toString();
+  }
+
+  private toDecimal(value: unknown): Decimal {
+    if (value === null || value === undefined || value === '') {
+      return new Decimal(0);
+    }
+
+    if (value instanceof Decimal) {
+      return value;
+    }
+
+    if (
+      typeof value === 'object' &&
+      value !== null &&
+      'toString' in value &&
+      typeof value.toString === 'function'
+    ) {
+      return new Decimal(value.toString());
+    }
+
+    return new Decimal(String(value));
+  }
+
   private escapeCsv(value: string): string {
     if (value.includes(',') || value.includes('"') || value.includes('\n')) {
       return `"${value.replace(/"/g, '""')}"`;
@@ -636,6 +698,10 @@ export class GamesController {
       return `${prefix}-all.csv`;
     }
     return `${prefix}-${from}-to-${to}.csv`;
+  }
+
+  private buildDatedExportFilename(prefix: string, date: Date): string {
+    return `${prefix}-${this.formatFilenameDate(date)}.csv`;
   }
 
   private formatFilenameDate(value?: Date): string {

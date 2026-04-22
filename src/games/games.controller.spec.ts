@@ -12,7 +12,13 @@ describe('GamesController', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-04-22T12:00:00.000Z'));
     controller = new GamesController(gamesService);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('exports casino transactions using playerId from path and tenantId from header', async () => {
@@ -68,7 +74,7 @@ describe('GamesController', () => {
     );
     expect(res.setHeader).toHaveBeenCalledWith(
       'Content-Disposition',
-      'attachment; filename="player-casino-transactions-58c8277e-ef0f-4ea9-b36d-48a58e5b7677-2026-04-01.csv"',
+      'attachment; filename="player-casino-transactions-58c8277e-ef0f-4ea9-b36d-48a58e5b7677-2026-04-22.csv"',
     );
     expect(res.send).toHaveBeenCalledWith(
       [

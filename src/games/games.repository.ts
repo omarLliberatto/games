@@ -35,6 +35,12 @@ import { WalletsInternalService } from '@common/services/wallets-internal.servic
 @Injectable()
 export class GamesRepository {
   private logger = new Logger(GamesRepository.name);
+  private static readonly ALL_GAMES_BLOCKED_REASON =
+    'All games are blocked for this tenant';
+  private static readonly GAME_RESTRICTED_REASON =
+    'Game is restricted for this tenant';
+  private static readonly PRODUCER_RESTRICTED_REASON =
+    'Game producer is restricted for this tenant';
 
   constructor(
     private prisma: PrismaService,
@@ -45,11 +51,50 @@ export class GamesRepository {
     private walletsService: WalletsInternalService,
   ) {}
 
+  private async getTenantGameRestrictions(tenantId: string) {
+    return this.prisma.gameExclusion.findMany({
+      select: { gameId: true },
+      where: { tenantId },
+    });
+  }
+
   private async getTenantProducerRestrictions(tenantId: string) {
     return this.prisma.producerExclusion.findMany({
       select: { producerId: true },
       where: { tenantId },
     });
+  }
+
+  private isGameFiltered(
+    game:
+      | {
+          id: string;
+          producerId?: string | null;
+        }
+      | null
+      | undefined,
+    restrictions: {
+      allGamesBlocked: boolean;
+      restrictedGameIds: string[];
+      restrictedProducerIds: string[];
+    },
+  ): boolean {
+    if (!game) {
+      return true;
+    }
+
+    if (restrictions.allGamesBlocked) {
+      return true;
+    }
+
+    if (restrictions.restrictedGameIds.includes(game.id)) {
+      return true;
+    }
+
+    return !!(
+      game.producerId &&
+      restrictions.restrictedProducerIds.includes(game.producerId)
+    );
   }
 
   /**
@@ -177,68 +222,97 @@ export class GamesRepository {
     tenantId: string,
     deviceType?: RestrictionDeviceType,
     playerId?: string,
-  ): Promise<{ restrictedGameIds: string[]; restrictedProducerIds: string[] }> {
-    // Always get local producer exclusions (these don't depend on external services)
-    const producerRestrictions =
-      await this.getTenantProducerRestrictions(tenantId);
+  ): Promise<{
+    allGamesBlocked: boolean;
+    restrictedGameIds: string[];
+    restrictedProducerIds: string[];
+  }> {
+    const [gameRestrictions, producerRestrictions] = await Promise.all([
+      this.getTenantGameRestrictions(tenantId),
+      this.getTenantProducerRestrictions(tenantId),
+    ]);
+
+    const restrictedGameIds = [
+      ...gameRestrictions.map((restriction) => restriction.gameId),
+    ];
     const restrictedProducerIds = [
       ...producerRestrictions.map((restriction) => restriction.producerId),
     ];
 
-    let restrictedGameIds: string[] = [];
+    let allGamesBlocked = false;
 
-    // Try to get restrictions from core service, but don't fail if it's unavailable
     try {
       const [
-        gameRestrictions,
-        coreProducerRestrictions,
+        effectiveRestrictions,
         playerGameRestrictions,
         playerProducerRestrictions,
+        localPlayerGameRestrictions,
+        localPlayerProducerRestrictions,
       ] = await Promise.all([
-        this.getGameRestrictionsFromCore(tenantId, deviceType),
-        this.getProducerRestrictionsFromCore(tenantId),
+        this.getEffectiveRestrictionsFromCore(tenantId, deviceType, playerId),
         playerId
           ? this.playerResolver.getRestrictedGames(playerId, tenantId)
           : Promise.resolve({ data: [] }),
         playerId
           ? this.playerResolver.getRestrictedProducers(playerId, tenantId)
           : Promise.resolve({ data: [] }),
+        playerId
+          ? this.prisma.playerGameRestriction.findMany({
+              where: {
+                playerId,
+                tenantId,
+                isActive: true,
+              },
+              select: {
+                gameId: true,
+              },
+            })
+          : Promise.resolve([]),
+        playerId
+          ? this.prisma.playerProducerRestriction.findMany({
+              where: {
+                playerId,
+                tenantId,
+                isActive: true,
+              },
+              select: {
+                producerId: true,
+              },
+            })
+          : Promise.resolve([]),
       ]);
 
-      restrictedGameIds = [
-        ...gameRestrictions,
+      allGamesBlocked = effectiveRestrictions.allGamesBlocked;
+
+      restrictedGameIds.push(
+        ...effectiveRestrictions.restrictedGameIds,
         ...playerGameRestrictions.data
           .filter((r) => r.isActive)
           .map((r) => r.gameId),
-      ];
+        ...localPlayerGameRestrictions.map((r) => r.gameId),
+      );
 
-      restrictedProducerIds.push(...coreProducerRestrictions);
+      restrictedProducerIds.push(
+        ...effectiveRestrictions.restrictedProducerIds,
+      );
 
-      // Add player-level producer restrictions
       const playerProducerIds = playerProducerRestrictions.data
         .filter((r) => r.isActive)
         .map((r) => r.producerId);
-      restrictedProducerIds.push(...playerProducerIds);
+      restrictedProducerIds.push(
+        ...playerProducerIds,
+        ...localPlayerProducerRestrictions.map((r) => r.producerId),
+      );
     } catch (error) {
       this.logger.error(`Error fetching merged restrictions: ${error.message}`);
       // Continue with local restrictions only (producer exclusions are already included)
     }
 
     return {
+      allGamesBlocked,
       restrictedGameIds: [...new Set(restrictedGameIds)],
       restrictedProducerIds: [...new Set(restrictedProducerIds)],
     };
-  }
-
-  private restrictionMatchesDevice(
-    restrictionDevice: unknown,
-    requestedDevice?: RestrictionDeviceType,
-  ): boolean {
-    if (!requestedDevice) {
-      return true;
-    }
-
-    return !restrictionDevice || restrictionDevice === requestedDevice;
   }
 
   async findAll(
@@ -270,6 +344,12 @@ export class GamesRepository {
         deviceType,
         playerId,
       );
+      if (restrictions.allGamesBlocked) {
+        return {
+          data: [],
+          nextCursor: null,
+        };
+      }
       restrictedGameIds = restrictions.restrictedGameIds;
       restrictedProducerIds = restrictions.restrictedProducerIds;
 
@@ -333,89 +413,49 @@ export class GamesRepository {
     });
   }
 
-  /**
-   * Obtiene las restricciones de juegos del microservicio core
-   * @param tenantId ID del tenant
-   * @returns Array de IDs de juegos restringidos
-   */
-  private async getGameRestrictionsFromCore(
+  private async getEffectiveRestrictionsFromCore(
     tenantId: string,
     restrictedDevice?: RestrictionDeviceType,
-  ): Promise<string[]> {
+    playerId?: string,
+  ): Promise<{
+    allGamesBlocked: boolean;
+    restrictedGameIds: string[];
+    restrictedProducerIds: string[];
+  }> {
     try {
-      const url = `${this.env.core.SERVICE_URL}/game-restrictions`;
+      const url = `${this.env.core.SERVICE_URL}/game-restrictions/effective`;
       const response = await firstValueFrom(
         this.httpService.get<any>(url, {
           headers: {
             'x-tenant-id': tenantId,
           },
-        }),
-      );
-
-      // La respuesta de core tiene estructura paginada: { data: [], total, page, limit }
-      const restrictions = Array.isArray(response.data.data)
-        ? response.data.data
-        : Array.isArray(response.data)
-          ? response.data
-          : [];
-
-      // Filtrar solo los juegos que están activamente restringidos
-      const restrictedIds = restrictions
-        .filter(
-          (restriction: any) =>
-            restriction.is_active &&
-            restriction.game_id &&
-            this.restrictionMatchesDevice(
-              restriction.device_type,
-              restrictedDevice,
-            ),
-        )
-        .map((restriction: any) => restriction.game_id);
-
-      return restrictedIds;
-    } catch (error) {
-      console.error(`Error calling core game-restrictions: ${error.message}`);
-      return [];
-    }
-  }
-
-  /**
-   * Obtiene las restricciones de productores del microservicio core
-   * @param tenantId ID del tenant
-   * @returns Array de IDs de productores restringidos
-   */
-  private async getProducerRestrictionsFromCore(
-    tenantId: string,
-  ): Promise<string[]> {
-    try {
-      const url = `${this.env.core.SERVICE_URL}/producer-restrictions`;
-      const response = await firstValueFrom(
-        this.httpService.get<any>(url, {
-          headers: {
-            'x-tenant-id': tenantId,
+          params: {
+            ...(restrictedDevice && { deviceType: restrictedDevice }),
+            ...(playerId && { playerId }),
           },
         }),
       );
 
-      // La respuesta de core tiene estructura paginada: { data: [], total, page, limit }
-      const restrictions = Array.isArray(response.data.data)
-        ? response.data.data
-        : Array.isArray(response.data)
-          ? response.data
-          : [];
-
-      // Filtrar solo los productores que están activamente restringidos
-      const restrictedIds = restrictions
-        .filter(
-          (restriction) => restriction.is_active && restriction.provider_id,
+      return {
+        allGamesBlocked: response.data?.allGamesBlocked === true,
+        restrictedGameIds: Array.isArray(response.data?.restrictedGameIds)
+          ? response.data.restrictedGameIds
+          : [],
+        restrictedProducerIds: Array.isArray(
+          response.data?.restrictedProducerIds,
         )
-        .map((restriction) => restriction.provider_id);
-      return restrictedIds;
+          ? response.data.restrictedProducerIds
+          : [],
+      };
     } catch (error) {
       console.error(
-        `Error calling core producer-restrictions: ${error.message}`,
+        `Error calling core effective game-restrictions: ${error.message}`,
       );
-      return [];
+      return {
+        allGamesBlocked: false,
+        restrictedGameIds: [],
+        restrictedProducerIds: [],
+      };
     }
   }
 
@@ -704,9 +744,15 @@ export class GamesRepository {
   ) {
     const { limit = 20 } = filters;
 
-    // Obtener restricciones
-    const { restrictedGameIds, restrictedProducerIds } =
-      await this.getMergedRestrictions(tenantId, deviceType, playerId);
+    const restrictions = await this.getMergedRestrictions(
+      tenantId,
+      deviceType,
+      playerId,
+    );
+
+    if (restrictions.allGamesBlocked) {
+      return [];
+    }
 
     // Obtener las últimas sesiones del jugador con información del juego
     const sessions = await this.prisma.playerGameSession.findMany({
@@ -748,14 +794,7 @@ export class GamesRepository {
     for (const session of sessions) {
       if (!session.game || !session.game.active) continue;
 
-      // Verificar si el juego está restringido
-      if (restrictedGameIds.includes(session.game.id)) continue;
-
-      // Verificar si el productor está restringido
-      if (
-        session.game.producerId &&
-        restrictedProducerIds.includes(session.game.producerId)
-      ) {
+      if (this.isGameFiltered(session.game, restrictions)) {
         continue;
       }
 
@@ -1257,70 +1296,48 @@ export class GamesRepository {
     playerId: string,
     gameId: string,
     tenantId: string,
+    deviceType?: RestrictionDeviceType,
   ): Promise<{ hasAccess: boolean; reason?: string }> {
-    // 1. Verificar exclusiones a nivel de tenant (primero para bloquear antes que restricciones individuales)
-    const tenantExclusion = await this.isGameExcludedForTenant(
-      gameId,
-      tenantId,
-    );
-
-    if (tenantExclusion.isExcluded) {
-      return {
-        hasAccess: false,
-        reason: tenantExclusion.reason,
-      };
-    }
-
-    // 2. Verificar si existe una restricción activa para este jugador y juego
-    const restriction = await this.prisma.playerGameRestriction.findFirst({
-      where: {
-        playerId,
-        gameId,
-        tenantId,
-        isActive: true,
-      },
-      select: {
-        id: true,
-        reason: true,
-      },
-    });
-
-    if (restriction) {
-      return {
-        hasAccess: false,
-        reason: restriction.reason || 'Game is restricted for this player',
-      };
-    }
-
-    // 3. Verificar si el productor del juego está restringido para este jugador
     const game = await this.prisma.game.findUnique({
       where: { id: gameId },
-      select: { producerId: true },
+      select: { id: true, producerId: true },
     });
 
-    if (game?.producerId) {
-      const producerRestriction =
-        await this.prisma.playerProducerRestriction.findFirst({
-          where: {
-            playerId,
-            producerId: game.producerId,
-            tenantId,
-            isActive: true,
-          },
-          select: {
-            id: true,
-            reason: true,
-          },
-        });
+    if (!game) {
+      return {
+        hasAccess: false,
+        reason: 'Game not found',
+      };
+    }
 
-      if (producerRestriction) {
-        return {
-          hasAccess: false,
-          reason:
-            producerRestriction.reason ||
-            'Game producer is restricted for this player',
-        };
-      }
+    const restrictions = await this.getMergedRestrictions(
+      tenantId,
+      deviceType,
+      playerId,
+    );
+
+    if (restrictions.allGamesBlocked) {
+      return {
+        hasAccess: false,
+        reason: GamesRepository.ALL_GAMES_BLOCKED_REASON,
+      };
+    }
+
+    if (restrictions.restrictedGameIds.includes(gameId)) {
+      return {
+        hasAccess: false,
+        reason: GamesRepository.GAME_RESTRICTED_REASON,
+      };
+    }
+
+    if (
+      game.producerId &&
+      restrictions.restrictedProducerIds.includes(game.producerId)
+    ) {
+      return {
+        hasAccess: false,
+        reason: GamesRepository.PRODUCER_RESTRICTED_REASON,
+      };
     }
 
     return { hasAccess: true };
@@ -1398,25 +1415,18 @@ export class GamesRepository {
       return favoriteGames;
     }
 
-    // Obtener restricciones y filtrar
-    const { restrictedGameIds, restrictedProducerIds } =
-      await this.getMergedRestrictions(tenantId, deviceType, playerId);
+    const restrictions = await this.getMergedRestrictions(
+      tenantId,
+      deviceType,
+      playerId,
+    );
+
+    if (restrictions.allGamesBlocked) {
+      return [];
+    }
 
     return favoriteGames.filter((fg) => {
-      if (!fg.game) return false;
-
-      // Verificar si el juego está restringido
-      if (restrictedGameIds.includes(fg.game.id)) return false;
-
-      // Verificar si el productor está restringido
-      if (
-        fg.game.producerId &&
-        restrictedProducerIds.includes(fg.game.producerId)
-      ) {
-        return false;
-      }
-
-      return true;
+      return !this.isGameFiltered(fg.game, restrictions);
     });
   }
 
@@ -1446,34 +1456,17 @@ export class GamesRepository {
       return favoriteGame;
     }
 
-    // Verificar restricciones
-    try {
-      const [gameRestrictions, producerRestrictions] = await Promise.all([
-        this.getGameRestrictionsFromCore(tenantId),
-        this.getProducerRestrictionsFromCore(tenantId),
-      ]);
+    const restrictions = await this.getMergedRestrictions(
+      tenantId,
+      undefined,
+      favoriteGame.playerId,
+    );
 
-      // Verificar si el juego está restringido
-      if (gameRestrictions.includes(favoriteGame.game.id)) {
-        return null;
-      }
-
-      // Verificar si el productor está restringido
-      if (
-        favoriteGame.game.producerId &&
-        producerRestrictions.includes(favoriteGame.game.producerId)
-      ) {
-        return null;
-      }
-
-      return favoriteGame;
-    } catch (error) {
-      console.error(
-        'Error checking restrictions for favorite game:',
-        error.message,
-      );
-      return favoriteGame;
+    if (this.isGameFiltered(favoriteGame.game, restrictions)) {
+      return null;
     }
+
+    return favoriteGame;
   }
 
   addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
@@ -1493,17 +1486,14 @@ export class GamesRepository {
     deviceType?: RestrictionDeviceType,
     playerId?: string,
   ) {
-    // 1. Obtener restricciones
-    let restrictedGameIds: string[] = [];
-    let restrictedProducerIds: string[] = [];
-
     const restrictions = await this.getMergedRestrictions(
       tenantId,
       deviceType,
       playerId,
     );
-    restrictedGameIds = restrictions.restrictedGameIds;
-    restrictedProducerIds = restrictions.restrictedProducerIds;
+    if (restrictions.allGamesBlocked) {
+      return [];
+    }
 
     // 2. Buscar en BD incluyendo los campos nuevos (thumbnails, devices, category)
     const featuredGames = await this.prisma.featuredGame.findMany({
@@ -1532,17 +1522,7 @@ export class GamesRepository {
 
     // 3. Filtrar restringidos (igual que antes)
     return featuredGames.filter((fg) => {
-      if (!fg.game) return false;
-
-      if (restrictedGameIds.includes(fg.game.id)) return false;
-
-      if (
-        fg.game.producerId &&
-        restrictedProducerIds.includes(fg.game.producerId)
-      )
-        return false;
-
-      return true;
+      return !this.isGameFiltered(fg.game, restrictions);
     });
   }
 

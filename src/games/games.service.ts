@@ -1,6 +1,5 @@
 import {
   HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -137,6 +136,7 @@ export class GamesService {
       player.id,
       params.gameId,
       tenantId,
+      params.restrictionDeviceType,
     );
 
     if (!checkAccessInGames.hasAccess) {
@@ -376,8 +376,18 @@ export class GamesService {
    * @param tenantId ID del tenant
    * @returns Objeto con hasAccess y reason opcional
    */
-  checkAccessInGames(playerId: string, gameId: string, tenantId: string) {
-    return this.gamesRepository.checkAccessInGames(playerId, gameId, tenantId);
+  checkAccessInGames(
+    playerId: string,
+    gameId: string,
+    tenantId: string,
+    deviceType?: RestrictionDeviceType,
+  ) {
+    return this.gamesRepository.checkAccessInGames(
+      playerId,
+      gameId,
+      tenantId,
+      deviceType,
+    );
   }
 
   // Producer Restrictions

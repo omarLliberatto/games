@@ -1,8 +1,8 @@
-import { CommandHandler, ICommandHandler } from "@nestjs/cqrs";
-import { AddProducerExclusionCommand } from "../impl/add-producer-exclusion.command";
-import { PrismaService } from "src/prisma/prisma.service";
-import { ConflictException } from "@nestjs/common";
-import { PlayersService } from "src/common/services/players.service";
+import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { AddProducerExclusionCommand } from '../impl/add-producer-exclusion.command';
+import { PrismaService } from 'src/prisma/prisma.service';
+import { ConflictException } from '@nestjs/common';
+import { PlayersService } from 'src/common/services/players.service';
 
 @CommandHandler(AddProducerExclusionCommand)
 export class AddProducerExclusionHandler
@@ -15,6 +15,7 @@ export class AddProducerExclusionHandler
 
   async execute(command: AddProducerExclusionCommand) {
     const { tenantId, producerId, reason } = command;
+    const normalizedReason = reason?.trim() || undefined;
 
     const existingExclusion = await this.prisma.producerExclusion.findUnique({
       where: {
@@ -24,7 +25,7 @@ export class AddProducerExclusionHandler
 
     if (existingExclusion) {
       throw new ConflictException(
-        "Este productor ya está excluido para este casino.",
+        'Este productor ya está excluido para este casino.',
       );
     }
 
@@ -32,17 +33,17 @@ export class AddProducerExclusionHandler
       data: {
         tenantId,
         producerId,
-        reason,
+        reason: normalizedReason,
       },
     });
 
     await this.playersService.terminateGameSessions({
       tenantId,
-      scope: "PROVIDER_TENANT",
+      scope: 'PROVIDER_TENANT',
       providerId: producerId,
-      reason: reason ?? "Proveedor bloqueado para el casino.",
+      reason: normalizedReason ?? 'Proveedor bloqueado para el casino.',
       message:
-        "La sesión de juego ha finalizado debido a que el contenido ya no se encuentra disponible.",
+        'La sesión de juego ha finalizado debido a que el contenido ya no se encuentra disponible.',
       syncBalanceBeforeClose: true,
     });
 

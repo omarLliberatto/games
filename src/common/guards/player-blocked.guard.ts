@@ -9,6 +9,11 @@ import {
 import { Reflector } from '@nestjs/core';
 import * as jwt from 'jsonwebtoken';
 
+import {
+  buildResponsibleGamingRestrictedException,
+  getResponsibleGamingRestriction,
+} from '@common/utils/responsible-gaming-restriction';
+
 import { PlayersService } from '../services/players.service';
 import { IS_PUBLIC_KEY } from '../../submodules/sm-play-common/decorators/public.decorator';
 
@@ -38,11 +43,10 @@ export class PlayerBlockedGuard implements CanActivate {
       REQUIRE_PLAYER_BLOCKED_CHECK_KEY,
       [context.getHandler(), context.getClass()],
     );
-    const requireKycLevelOneCheck =
-      this.reflector.getAllAndOverride<boolean>(
-        REQUIRE_KYC_LEVEL_ONE_CHECK_KEY,
-        [context.getHandler(), context.getClass()],
-      );
+    const requireKycLevelOneCheck = this.reflector.getAllAndOverride<boolean>(
+      REQUIRE_KYC_LEVEL_ONE_CHECK_KEY,
+      [context.getHandler(), context.getClass()],
+    );
 
     const playerIdSource =
       this.reflector.getAllAndOverride<PlayerIdSource>(PLAYER_ID_SOURCE_KEY, [
@@ -96,6 +100,14 @@ export class PlayerBlockedGuard implements CanActivate {
 
     try {
       const playerData = await this.playersService.getPlayerData(playerId);
+      const responsibleGamingRestriction =
+        getResponsibleGamingRestriction(playerData);
+
+      if (responsibleGamingRestriction) {
+        throw buildResponsibleGamingRestrictedException(
+          responsibleGamingRestriction,
+        );
+      }
 
       if (
         playerData.status === 'BLOCKED' ||

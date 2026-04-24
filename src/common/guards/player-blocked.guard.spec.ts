@@ -87,6 +87,57 @@ describe('PlayerBlockedGuard', () => {
       'LEVEL_1',
     );
   });
+
+  it('blocks self-excluded players with the responsible gaming error contract', async () => {
+    mockReflector(reflector, {
+      playerIdSource: 'body',
+      requireKycLevelOneCheck: false,
+      requirePlayerBlockedCheck: true,
+    });
+    (playersService.getPlayerData as jest.Mock).mockResolvedValue(
+      buildPlayerData({
+        exclusion_end_date: null,
+        status: 'SELF_EXCLUDED',
+      }),
+    );
+
+    await expect(guard.canActivate(buildContext())).rejects.toMatchObject({
+      response: {
+        isRaw: true,
+        body: {
+          code: 'RESPONSIBLE_GAMING_RESTRICTED',
+          message: 'Cuenta restringida por Autoexclusión o Periodo de Descanso',
+          restrictionEndsAt: null,
+          restrictionType: 'SELF_EXCLUDED',
+        },
+      },
+    });
+  });
+
+  it('blocks timed-out players using the canonical TIMEOUT restriction type', async () => {
+    mockReflector(reflector, {
+      playerIdSource: 'body',
+      requireKycLevelOneCheck: false,
+      requirePlayerBlockedCheck: true,
+    });
+    (playersService.getPlayerData as jest.Mock).mockResolvedValue(
+      buildPlayerData({
+        exclusion_end_date: '2026-05-01T00:00:00.000Z',
+        status: 'TIMED_OUT',
+      }),
+    );
+
+    await expect(guard.canActivate(buildContext())).rejects.toMatchObject({
+      response: {
+        isRaw: true,
+        body: {
+          code: 'RESPONSIBLE_GAMING_RESTRICTED',
+          restrictionEndsAt: '2026-05-01T00:00:00.000Z',
+          restrictionType: 'TIMEOUT',
+        },
+      },
+    });
+  });
 });
 
 function buildContext(): ExecutionContext {
@@ -117,14 +168,14 @@ function buildPlayerData(overrides: Record<string, unknown>) {
 function mockReflector(
   reflector: Reflector,
   {
-  playerIdSource,
-  requireKycLevelOneCheck,
-  requirePlayerBlockedCheck,
-}: {
-  playerIdSource: 'body' | 'header';
-  requireKycLevelOneCheck: boolean;
-  requirePlayerBlockedCheck: boolean;
-},
+    playerIdSource,
+    requireKycLevelOneCheck,
+    requirePlayerBlockedCheck,
+  }: {
+    playerIdSource: 'body' | 'header';
+    requireKycLevelOneCheck: boolean;
+    requirePlayerBlockedCheck: boolean;
+  },
 ) {
   (reflector.getAllAndOverride as jest.Mock).mockImplementation((key) => {
     switch (key) {

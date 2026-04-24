@@ -7,7 +7,8 @@ export enum PlayerStatus {
   SELF_EXCLUDED = 'SELF_EXCLUDED',
   BLOCKED = 'BLOCKED',
   BANNED = 'BANNED',
-  TIMED_OUT = 'TIMED_OUT'
+  TIMED_OUT = 'TIMED_OUT',
+  TIMEOUT = 'TIMEOUT',
 }
 
 export interface PlayerData {
@@ -19,17 +20,23 @@ export interface PlayerData {
   firstName: string;
   lastName: string;
   nickName: string;
-  birthDate: string; 
+  birthDate: string;
   registeredAt: string;
   registrationIpAddress: string | null;
   placeOfBirth: string | null;
   residentialAddress: string | null;
   city: string | null;
   postalCode: string | null;
-  country: string; 
+  country: string;
   phone: string;
   status: PlayerStatus; // <--- Ahora tipado con el Enum
-  verificationLevel: string; 
+  status_type?: PlayerStatus | 'TIMEOUT' | null;
+  statusType?: PlayerStatus | 'TIMEOUT' | null;
+  exclusion_end_date?: string | null;
+  exclusionEndDate?: string | null;
+  restriction_ends_at?: string | null;
+  restrictionEndsAt?: string | null;
+  verificationLevel: string;
   assignedCashierId: string;
   createdAt: string;
   updatedAt: string;

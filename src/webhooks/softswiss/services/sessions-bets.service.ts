@@ -20,6 +20,10 @@ import {
   mapClientTypeToRestrictionDeviceType,
   type RestrictionDeviceType,
 } from '@common/types/device-type';
+import {
+  buildResponsibleGamingRestrictedException,
+  getResponsibleGamingRestriction,
+} from '@common/utils/responsible-gaming-restriction';
 import { GamesRepository } from 'src/games/games.repository';
 import { EventPublisherService } from 'src/submodules/sm-play-common/services/event-publisher.service';
 import { SqsEventTypes } from 'src/submodules/sm-play-common/types/sqs-event-types';
@@ -127,7 +131,9 @@ export class SessionsBetsService {
       }
 
       if (!resolvedGame) {
-        resolvedGame = await this.gamesRepository.findByExternalId(data.game_id);
+        resolvedGame = await this.gamesRepository.findByExternalId(
+          data.game_id,
+        );
       }
 
       if (!resolvedGame) {
@@ -157,6 +163,15 @@ export class SessionsBetsService {
         const playerData = await this.playersService.getPlayerData(
           data.player_id,
         );
+        const responsibleGamingRestriction =
+          getResponsibleGamingRestriction(playerData);
+
+        if (responsibleGamingRestriction) {
+          throw buildResponsibleGamingRestrictedException(
+            responsibleGamingRestriction,
+          );
+        }
+
         this.playersService.assertKycLevelOneApproved(
           playerData.verificationLevel,
         );

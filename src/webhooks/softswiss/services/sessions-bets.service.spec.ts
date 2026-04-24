@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import {
   ClientType,
+  type Game,
   SessionTransactionType,
   type GameSessionTransaction,
   type PlayerGameSession,
@@ -58,10 +59,7 @@ describe('SessionsBetsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    (gamesRepository.findByExternalId as jest.Mock).mockResolvedValue({
-      id: 'game-1',
-      title: 'Game 1',
-    });
+    gamesRepository.findByExternalId = jest.fn().mockResolvedValue(buildGame());
     (playersService.assertKycLevelOneApproved as jest.Mock).mockImplementation(
       (verificationLevel: string) => {
         if (verificationLevel === 'LEVEL_0') {
@@ -272,6 +270,43 @@ describe('SessionsBetsService', () => {
     expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
     expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
   });
+
+  it('rejects BetWin with BET when the player is responsible gaming restricted', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      exclusion_end_date: '2026-05-01T00:00:00.000Z',
+      status_type: 'TIMEOUT',
+      verificationLevel: 'LEVEL_1',
+    });
+
+    await expect(
+      service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
+    ).rejects.toMatchObject({
+      response: {
+        isRaw: true,
+        body: {
+          code: 'RESPONSIBLE_GAMING_RESTRICTED',
+          message: 'Cuenta restringida por Autoexclusión o Periodo de Descanso',
+          restrictionEndsAt: '2026-05-01T00:00:00.000Z',
+          restrictionType: 'TIMEOUT',
+        },
+      },
+    });
+
+    expect(
+      gameRestrictionsService.getTenantGlobalStatus,
+    ).not.toHaveBeenCalled();
+    expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
+    expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
+  });
 });
 
 function buildBetWinRequest(): BetWinRequest {
@@ -309,6 +344,30 @@ function buildSession(): PlayerGameSession {
     tenantId: 'tenant-1',
     updatedAt: new Date('2026-03-12T10:00:00.000Z'),
   } as PlayerGameSession;
+}
+
+function buildGame(): Game {
+  return {
+    category: 'slots',
+    createdAt: new Date('2026-03-12T10:00:00.000Z'),
+    demo: true,
+    devices: ['desktop', 'mobile'],
+    externalId: 'game-ext-1',
+    featureGroup: null,
+    hasFreespins: false,
+    id: 'game-1',
+    licences: ['EE'],
+    payout: null,
+    producerId: 'producer-1',
+    producerName: 'Provider',
+    releasedAt: null,
+    restrictions: null,
+    status: 'ACTIVE',
+    theme: null,
+    title: 'Game',
+    updatedAt: new Date('2026-03-12T10:00:00.000Z'),
+    volatilityRating: null,
+  } as unknown as Game;
 }
 
 function buildGameSessionTransaction(): GameSessionTransaction {

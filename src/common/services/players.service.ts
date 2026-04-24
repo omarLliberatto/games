@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -21,8 +22,21 @@ import {
 } from '@common/dtos/player-restrictions.dto';
 import { PlayerData } from '@common/dtos/player-data.dto';
 
+export interface TerminateGameSessionsPayload {
+  tenantId: string;
+  scope: 'PROVIDER_PLAYER' | 'PROVIDER_TENANT' | 'GAME_GLOBAL';
+  reason: string;
+  message: string;
+  playerId?: string;
+  providerId?: string;
+  gameId?: string;
+  syncBalanceBeforeClose: boolean;
+}
+
 @Injectable()
 export class PlayersService extends HttpService {
+  private readonly logger = new Logger(PlayersService.name);
+
   constructor(
     @Inject(config.KEY) private env: ConfigType<typeof config>,
     private walletsService: WalletsInternalService,
@@ -33,6 +47,28 @@ export class PlayersService extends HttpService {
         timeout: 10000,
       }),
     );
+  }
+
+  async terminateGameSessions(payload: TerminateGameSessionsPayload) {
+    try {
+      const { data } = await this.axiosRef.post(
+        '/players/internal/game-sessions/terminate',
+        payload,
+        {
+          headers: {
+            'x-internal-secret': this.env.players.INTERNAL_SECRET,
+          },
+        },
+      );
+      return data;
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error(
+        `Error terminating game sessions (${payload.scope}): ${errorMessage}`,
+      );
+      return null;
+    }
   }
 
   async getPlayerData(playerId: string) {

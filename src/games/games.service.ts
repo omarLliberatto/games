@@ -68,8 +68,18 @@ export class GamesService {
     );
   }
 
-  findById(gameId: string) {
-    return this.gamesRepository.findByIdBBlocked(gameId);
+  findById(
+    gameId: string,
+    tenantId?: string,
+    deviceType?: RestrictionDeviceType,
+    playerId?: string,
+  ) {
+    return this.gamesRepository.findByIdBBlocked(
+      gameId,
+      tenantId,
+      deviceType,
+      playerId,
+    );
   }
 
   searchInternal(term: string) {
@@ -482,7 +492,11 @@ export class GamesService {
 
     // 2. Mapeamos para limpiar la estructura (Flatten)
     let games = featured.map((f) => {
-      const g = f.game;
+      const g = f.game as typeof f.game & {
+        isBlocked: boolean;
+        blockReason?: string;
+        restrictionType?: string;
+      };
       return {
         id: g.id,
         title: g.title,
@@ -490,6 +504,9 @@ export class GamesService {
         image: g.thumbnails, // Pasamos las imágenes
         category: g.category,
         devices: g.devices || [], // Array ej: ['mobile', 'desktop']
+        isBlocked: g.isBlocked,
+        blockReason: g.blockReason,
+        restrictionType: g.restrictionType,
       };
     });
 

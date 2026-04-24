@@ -18,11 +18,15 @@ describe('PlayerBlockedGuard', () => {
 
   const playersService = {
     getPlayerData: jest.fn(),
+    getResponsibleGamingEffectiveStatus: jest.fn(),
     assertKycLevelOneApproved: jest.fn(),
   } as unknown as PlayersService;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (
+      playersService.getResponsibleGamingEffectiveStatus as jest.Mock
+    ).mockResolvedValue({ active: false, statusType: 'ACTIVE' });
 
     (playersService.assertKycLevelOneApproved as jest.Mock).mockImplementation(
       (verificationLevel: string) => {
@@ -95,11 +99,15 @@ describe('PlayerBlockedGuard', () => {
       requirePlayerBlockedCheck: true,
     });
     (playersService.getPlayerData as jest.Mock).mockResolvedValue(
-      buildPlayerData({
-        exclusion_end_date: null,
-        status: 'SELF_EXCLUDED',
-      }),
+      buildPlayerData({ status: 'SELF_EXCLUDED' }),
     );
+    (
+      playersService.getResponsibleGamingEffectiveStatus as jest.Mock
+    ).mockResolvedValue({
+      active: true,
+      restrictionType: 'SELF_EXCLUDED',
+      restrictionEndsAt: null,
+    });
 
     await expect(guard.canActivate(buildContext())).rejects.toMatchObject({
       response: {
@@ -121,11 +129,15 @@ describe('PlayerBlockedGuard', () => {
       requirePlayerBlockedCheck: true,
     });
     (playersService.getPlayerData as jest.Mock).mockResolvedValue(
-      buildPlayerData({
-        exclusion_end_date: '2026-05-01T00:00:00.000Z',
-        status: 'TIMED_OUT',
-      }),
+      buildPlayerData({ status: 'TIMED_OUT' }),
     );
+    (
+      playersService.getResponsibleGamingEffectiveStatus as jest.Mock
+    ).mockResolvedValue({
+      active: true,
+      restrictionType: 'TIMEOUT',
+      restrictionEndsAt: '2026-05-01T00:00:00.000Z',
+    });
 
     await expect(guard.canActivate(buildContext())).rejects.toMatchObject({
       response: {
@@ -137,6 +149,22 @@ describe('PlayerBlockedGuard', () => {
         },
       },
     });
+  });
+
+  it('does not block a stale TIMED_OUT player status when the effective restriction is inactive', async () => {
+    mockReflector(reflector, {
+      playerIdSource: 'body',
+      requireKycLevelOneCheck: false,
+      requirePlayerBlockedCheck: true,
+    });
+    (playersService.getPlayerData as jest.Mock).mockResolvedValue(
+      buildPlayerData({ status: 'TIMED_OUT' }),
+    );
+    (
+      playersService.getResponsibleGamingEffectiveStatus as jest.Mock
+    ).mockResolvedValue({ active: false, statusType: 'ACTIVE' });
+
+    await expect(guard.canActivate(buildContext())).resolves.toBe(true);
   });
 });
 

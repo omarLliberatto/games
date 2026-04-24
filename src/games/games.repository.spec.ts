@@ -3,32 +3,167 @@ import { GamesRepository } from './games.repository';
 describe('GamesRepository', () => {
   const createRepository = (prismaOverrides: Record<string, unknown> = {}) => {
     const prisma = {
+      featuredGame: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       game: {
+        findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
+      },
+      playerFavoriteGames: {
+        findMany: jest.fn().mockResolvedValue([]),
+        findUnique: jest.fn(),
+      },
+      playerGameSession: {
+        findMany: jest.fn().mockResolvedValue([]),
       },
       ...prismaOverrides,
     } as any;
+
+    const playersService = {
+      getPlayerData: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
+      getResponsibleGamingEffectiveStatus: jest
+        .fn()
+        .mockResolvedValue({ active: false, statusType: 'ACTIVE' }),
+    };
 
     const repository = new GamesRepository(
       prisma,
       {} as any,
       {} as any,
       {} as any,
-      {} as any,
+      playersService as any,
       {} as any,
     );
 
-    return { repository, prisma };
+    return { repository, prisma, playersService };
   };
 
-  it('returns an empty catalog when the tenant has all games blocked', async () => {
-    const { repository } = createRepository();
-
+  const mockMergedRestrictions = (
+    repository: GamesRepository,
+    overrides: Partial<{
+      allGamesBlocked: boolean;
+      restrictedGameIds: string[];
+      restrictedProducerIds: string[];
+    }>,
+  ) =>
     jest.spyOn(repository as any, 'getMergedRestrictions').mockResolvedValue({
-      allGamesBlocked: true,
+      allGamesBlocked: false,
       restrictedGameIds: [],
       restrictedProducerIds: [],
+      ...overrides,
     });
+
+  it('returns catalog games as blocked when the tenant has all games blocked', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.game.findMany.mockResolvedValue([
+      buildGame({ id: 'game-1', producerId: 'producer-1' }),
+    ]);
+    mockMergedRestrictions(repository, { allGamesBlocked: true });
+
+    const result = await repository.findAll(
+      {} as any,
+      false,
+      'mobile',
+      'tenant-1',
+    );
+
+    expect(result.data).toEqual([
+      expect.objectContaining({
+        id: 'game-1',
+        isBlocked: true,
+        blockReason: 'ALL_GAMES_BLOCKED',
+      }),
+    ]);
+    expect(result.data[0]).not.toHaveProperty('producerId');
+  });
+
+  it('marks a restricted game with GAME_RESTRICTED metadata', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.game.findMany.mockResolvedValue([
+      buildGame({ id: 'game-1', producerId: 'producer-1' }),
+    ]);
+    mockMergedRestrictions(repository, { restrictedGameIds: ['game-1'] });
+
+    const result = await repository.findAll(
+      {} as any,
+      false,
+      'desktop',
+      'tenant-1',
+    );
+
+    expect(result.data[0]).toMatchObject({
+      id: 'game-1',
+      isBlocked: true,
+      blockReason: 'GAME_RESTRICTED',
+    });
+  });
+
+  it('marks a restricted producer with PRODUCER_RESTRICTED metadata', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.game.findMany.mockResolvedValue([
+      buildGame({ id: 'game-1', producerId: 'producer-1' }),
+    ]);
+    mockMergedRestrictions(repository, {
+      restrictedProducerIds: ['producer-1'],
+    });
+
+    const result = await repository.findAll(
+      {} as any,
+      false,
+      'desktop',
+      'tenant-1',
+    );
+
+    expect(result.data[0]).toMatchObject({
+      id: 'game-1',
+      isBlocked: true,
+      blockReason: 'PRODUCER_RESTRICTED',
+    });
+  });
+
+  it('excludes featured games without treating them as blocked', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.featuredGame.findMany.mockResolvedValue([
+      { gameId: 'featured-game' },
+    ]);
+    prisma.game.findMany.mockResolvedValue([
+      buildGame({ id: 'game-1', producerId: 'producer-1' }),
+    ]);
+    mockMergedRestrictions(repository, {});
+
+    const result = await repository.findAll(
+      {} as any,
+      true,
+      'desktop',
+      'tenant-1',
+    );
+
+    expect(prisma.game.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          AND: [{ id: { notIn: ['featured-game'] } }],
+        }),
+      }),
+    );
+    expect(result.data[0]).toMatchObject({
+      id: 'game-1',
+      isBlocked: false,
+    });
+    expect(result.data[0]).not.toHaveProperty('blockReason');
+  });
+
+  it('prioritizes responsible gaming metadata for catalog rendering', async () => {
+    const { repository, prisma, playersService } = createRepository();
+    prisma.game.findMany.mockResolvedValue([
+      buildGame({ id: 'game-1', producerId: 'producer-1' }),
+    ]);
+    playersService.getResponsibleGamingEffectiveStatus.mockResolvedValue({
+      active: true,
+      restrictionType: 'TIMEOUT',
+      restrictionEndsAt: '2026-05-01T00:00:00.000Z',
+    });
+    mockMergedRestrictions(repository, { allGamesBlocked: true });
 
     const result = await repository.findAll(
       {} as any,
@@ -38,22 +173,20 @@ describe('GamesRepository', () => {
       'player-1',
     );
 
-    expect(result).toEqual({
-      data: [],
-      nextCursor: null,
+    expect(result.data[0]).toMatchObject({
+      isBlocked: true,
+      blockReason: 'RESPONSIBLE_GAMING_RESTRICTED',
+      restrictionType: 'TIMEOUT',
     });
   });
 
-  it('blocks launch when the game producer is restricted by merged restrictions', async () => {
+  it('keeps launch blocked when the game producer is restricted by merged restrictions', async () => {
     const { repository, prisma } = createRepository();
     prisma.game.findUnique.mockResolvedValue({
       id: 'game-1',
       producerId: 'producer-1',
     });
-
-    jest.spyOn(repository as any, 'getMergedRestrictions').mockResolvedValue({
-      allGamesBlocked: false,
-      restrictedGameIds: [],
+    mockMergedRestrictions(repository, {
       restrictedProducerIds: ['producer-1'],
     });
 
@@ -69,4 +202,145 @@ describe('GamesRepository', () => {
       reason: 'Game producer is restricted for this tenant',
     });
   });
+
+  it('returns favorite games with blocked metadata instead of filtering them', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.playerFavoriteGames.findMany.mockResolvedValue([
+      {
+        id: 'favorite-1',
+        playerId: 'player-1',
+        game: buildFavoriteGame({ id: 'game-1', producerId: 'producer-1' }),
+      },
+    ]);
+    mockMergedRestrictions(repository, { restrictedGameIds: ['game-1'] });
+
+    const result = await repository.getPlayerFavoritegames(
+      'player-1',
+      'mobile',
+      'tenant-1',
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'favorite-1',
+        game: expect.objectContaining({
+          id: 'game-1',
+          isBlocked: true,
+          blockReason: 'GAME_RESTRICTED',
+        }),
+      }),
+    ]);
+  });
+
+  it('returns a single favorite game with blocked metadata instead of null', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.playerFavoriteGames.findUnique.mockResolvedValue({
+      id: 'favorite-1',
+      playerId: 'player-1',
+      game: buildFavoriteGame({ id: 'game-1', producerId: 'producer-1' }),
+    });
+    mockMergedRestrictions(repository, { allGamesBlocked: true });
+
+    const result = await repository.getPlayerFavoritegame(
+      'favorite-1',
+      'tenant-1',
+    );
+
+    expect(result).toMatchObject({
+      id: 'favorite-1',
+      game: {
+        id: 'game-1',
+        isBlocked: true,
+        blockReason: 'ALL_GAMES_BLOCKED',
+      },
+    });
+  });
+
+  it('returns featured games with blocked metadata instead of filtering them', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.featuredGame.findMany.mockResolvedValue([
+      {
+        id: 'featured-1',
+        game: buildFavoriteGame({ id: 'game-1', producerId: 'producer-1' }),
+      },
+    ]);
+    mockMergedRestrictions(repository, {
+      restrictedProducerIds: ['producer-1'],
+    });
+
+    const result = await repository.getFeaturedGames(
+      'tenant-1',
+      'desktop',
+      'player-1',
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'featured-1',
+        game: expect.objectContaining({
+          id: 'game-1',
+          isBlocked: true,
+          blockReason: 'PRODUCER_RESTRICTED',
+        }),
+      }),
+    ]);
+  });
+
+  it('returns last played games with blocked metadata instead of filtering them', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.playerGameSession.findMany.mockResolvedValue([
+      {
+        createdAt: new Date('2026-04-01T12:00:00.000Z'),
+        game: {
+          ...buildGame({ id: 'game-1', producerId: 'producer-1' }),
+          active: true,
+          devices: ['desktop'],
+          producer: { name: 'Producer One' },
+        },
+      },
+    ]);
+    mockMergedRestrictions(repository, { restrictedGameIds: ['game-1'] });
+
+    const result = await repository.getLastPlayedGames(
+      'player-1',
+      'tenant-1',
+      {},
+      'desktop',
+    );
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'game-1',
+        isBlocked: true,
+        blockReason: 'GAME_RESTRICTED',
+      }),
+    ]);
+  });
 });
+
+function buildGame(overrides: Record<string, unknown>) {
+  return {
+    id: 'game-1',
+    title: 'Lucky Seven',
+    codeName: 'lucky-seven',
+    externalId: 'external-game-1',
+    category: 'slots',
+    theme: 'classic',
+    live: false,
+    active: true,
+    thumbnails: {},
+    producer: { name: 'Producer One' },
+    producerId: 'producer-1',
+    ...overrides,
+  };
+}
+
+function buildFavoriteGame(overrides: Record<string, unknown>) {
+  return {
+    id: 'game-1',
+    title: 'Lucky Seven',
+    producer: { name: 'Producer One' },
+    producerId: 'producer-1',
+    ...overrides,
+  };
+}

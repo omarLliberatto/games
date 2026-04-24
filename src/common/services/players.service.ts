@@ -9,12 +9,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
-import axios, { AxiosResponse } from 'axios';
+import axios from 'axios';
 
 import { config } from 'src/config';
 import { Player } from '@common/types/player';
 import { WalletsInternalService } from './wallets-internal.service';
-import { Observable } from 'rxjs';
 
 import {
   RestrictedGame,
@@ -31,6 +30,20 @@ export interface TerminateGameSessionsPayload {
   providerId?: string;
   gameId?: string;
   syncBalanceBeforeClose: boolean;
+}
+
+export interface ResponsibleGamingEffectiveStatus {
+  active?: boolean;
+  status?: string | null;
+  statusType?: string | null;
+  status_type?: string | null;
+  restrictionType?: string | null;
+  restrictionEndsAt?: string | null;
+  restriction_ends_at?: string | null;
+  exclusionEndDate?: string | null;
+  exclusion_end_date?: string | null;
+  restrictionStartedAt?: string | null;
+  restrictionReason?: string | null;
 }
 
 @Injectable()
@@ -82,6 +95,29 @@ export class PlayersService extends HttpService {
         },
       );
       return data;
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 404) {
+        throw new NotFoundException('Player not found');
+      }
+      throw error;
+    }
+  }
+
+  async getResponsibleGamingEffectiveStatus(
+    playerId: string,
+  ): Promise<ResponsibleGamingEffectiveStatus> {
+    try {
+      const { data } =
+        await this.axiosRef.get<ResponsibleGamingEffectiveStatus>(
+          `/players/internal/player/${playerId}/responsible-gaming/effective-status`,
+          {
+            headers: {
+              'x-internal-secret': this.env.players.INTERNAL_SECRET,
+            },
+          },
+        );
+      return data ?? {};
     } catch (error) {
       const status = error.response?.status;
       if (status === 404) {

@@ -100,8 +100,11 @@ export class PlayerBlockedGuard implements CanActivate {
 
     try {
       const playerData = await this.playersService.getPlayerData(playerId);
-      const responsibleGamingRestriction =
-        getResponsibleGamingRestriction(playerData);
+      const effectiveResponsibleGamingStatus =
+        await this.playersService.getResponsibleGamingEffectiveStatus(playerId);
+      const responsibleGamingRestriction = getResponsibleGamingRestriction(
+        effectiveResponsibleGamingStatus,
+      );
 
       if (responsibleGamingRestriction) {
         throw buildResponsibleGamingRestrictedException(

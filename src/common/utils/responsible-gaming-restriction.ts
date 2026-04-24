@@ -1,14 +1,18 @@
 import { ForbiddenException } from '@nestjs/common';
 
-import { PlayerData, PlayerStatus } from '@common/dtos/player-data.dto';
+import { PlayerStatus } from '@common/dtos/player-data.dto';
 
 export type ResponsibleGamingRestrictionType = 'TIMEOUT' | 'SELF_EXCLUDED';
 
-type ResponsibleGamingPlayerData = Partial<PlayerData> & {
+type ResponsibleGamingPlayerData = {
+  active?: boolean;
   exclusionEndDate?: string | null;
   exclusion_end_date?: string | null;
   restrictionEndsAt?: string | null;
   restriction_ends_at?: string | null;
+  restrictionType?: string | null;
+  restriction_type?: string | null;
+  status?: PlayerStatus | string | null;
   status_type?: string | null;
   statusType?: string | null;
 };
@@ -19,8 +23,16 @@ export function getResponsibleGamingRestriction(
   restrictionEndsAt: string | null;
   restrictionType: ResponsibleGamingRestrictionType;
 } | null {
+  if (playerData.active === false) {
+    return null;
+  }
+
   const status = normalizeStatus(
-    playerData.status_type ?? playerData.statusType ?? playerData.status,
+    playerData.restrictionType ??
+      playerData.restriction_type ??
+      playerData.status_type ??
+      playerData.statusType ??
+      playerData.status,
   );
 
   if (!status) {

@@ -47,7 +47,10 @@ import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 import { Public } from 'src/submodules/sm-play-common';
-import { RequireKycLevelOneCheck } from '@common/decorators/skip-player-blocked-guard.decorator';
+import {
+  RequireKycLevelOneCheck,
+  SkipPlayerBlockedGuard,
+} from '@common/decorators/skip-player-blocked-guard.decorator';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -74,6 +77,7 @@ export class GamesController {
 
   @Get()
   @Public()
+  @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
   findAll(
     @Query() params: PaginatedGamesDto,
@@ -106,6 +110,7 @@ export class GamesController {
   // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
   @Get('featured')
   @Public()
+  @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200 })
   getFeatured(
     @Headers('x-tenant-id') tenantId: string,
@@ -128,10 +133,27 @@ export class GamesController {
 
   @Get(':gameId')
   @Public()
+  @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200, type: GameListDto })
   @ApiResponse({ status: 404, description: 'Game not found' })
-  getGameById(@Param('gameId', new ParseUUIDPipe()) gameId: string) {
-    return this.gamesService.findById(gameId);
+  getGameById(
+    @Param('gameId', new ParseUUIDPipe()) gameId: string,
+    @Req() request: Request,
+    @Headers('x-tenant-id') tenantIdHeader?: string,
+    @Headers('authorization') bearerToken?: string,
+  ) {
+    let playerId: string | undefined;
+
+    if (bearerToken) {
+      const token = bearerToken.replace('Bearer ', '');
+      const payload = jwt.decode(token) as { sub: string };
+      playerId = payload?.sub;
+    }
+
+    const tenantId = request.user?.tenantId || tenantIdHeader;
+    const deviceType = getRestrictionDeviceType(request, 'games.findById');
+
+    return this.gamesService.findById(gameId, tenantId, deviceType, playerId);
   }
 
   @UseGuards(JwtGuard)
@@ -236,6 +258,7 @@ export class GamesController {
 
   @Get('players/:playerId/last-played')
   @UseGuards(JwtGuard)
+  @SkipPlayerBlockedGuard()
   @ApiSecurity('access-token')
   @ApiResponse({
     status: 200,
@@ -399,6 +422,7 @@ export class GamesController {
   // --- Endpoints CRUD para Juegos favoritos de Jugador ---
   @Get('players/:playerId/favorite/games')
   @UseGuards(JwtGuard)
+  @SkipPlayerBlockedGuard()
   @ApiSecurity('access-token')
   getPlayerFavoriteGames(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
@@ -415,6 +439,7 @@ export class GamesController {
 
   @Get('players/favorite/games/:favoriteGameId')
   @UseGuards(JwtGuard)
+  @SkipPlayerBlockedGuard()
   @ApiSecurity('access-token')
   getPlayerFavoriteGame(
     @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
@@ -445,6 +470,7 @@ export class GamesController {
   @Get('tenants/:tenantId/featured/games')
   @Public()
   @UseGuards(JwtGuard)
+  @SkipPlayerBlockedGuard()
   @ApiSecurity('access-token')
   getFeaturedGamesManagement(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
@@ -459,6 +485,7 @@ export class GamesController {
 
   @Get('tenants/featured/games/:featuredGameId')
   @UseGuards(JwtGuard)
+  @SkipPlayerBlockedGuard()
   @ApiSecurity('access-token')
   getFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
@@ -491,6 +518,7 @@ export class GamesController {
   }
 
   @Get('tenants/:tenantId/featured-public')
+  @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200 })
   getPublicFeaturedGames(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,

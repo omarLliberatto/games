@@ -58,6 +58,10 @@ describe('SessionsBetsService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    (gamesRepository.findByExternalId as jest.Mock).mockResolvedValue({
+      id: 'game-1',
+      title: 'Game 1',
+    });
     (playersService.assertKycLevelOneApproved as jest.Mock).mockImplementation(
       (verificationLevel: string) => {
         if (verificationLevel === 'LEVEL_0') {
@@ -262,7 +266,9 @@ describe('SessionsBetsService', () => {
       service.handleBetWin(request, '127.0.0.1', ClientType.desktop),
     ).rejects.toThrow('KYC Level 1 approval is required before betting');
 
-    expect(gameRestrictionsService.getTenantGlobalStatus).not.toHaveBeenCalled();
+    expect(
+      gameRestrictionsService.getTenantGlobalStatus,
+    ).not.toHaveBeenCalled();
     expect(sessionsBetsRepository.getPlayerBalance).not.toHaveBeenCalled();
     expect(sessionsBetsRepository.handleBet).not.toHaveBeenCalled();
   });

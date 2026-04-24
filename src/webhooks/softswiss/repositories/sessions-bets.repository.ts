@@ -23,7 +23,10 @@ import {
   RollbackBetRequest,
   RollbackBetRequestTransaction,
 } from '../types/betwin/rollback';
-import { RolloverEventPayload, RolloverEventType } from '../types/rollover-event';
+import {
+  RolloverEventPayload,
+  RolloverEventType,
+} from '../types/rollover-event';
 
 export const NOT_APPLICABLE_WALLET_KEY = 'NOT-APPLICABLE';
 
@@ -50,7 +53,7 @@ export class SessionsBetsRepository {
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-  ) { }
+  ) {}
 
   async getPlayerBalance(playerId: string, currency: string) {
     const balanceResponse = await this.walletsService.getBalance(
@@ -100,8 +103,8 @@ export class SessionsBetsRepository {
       });
 
       const amounts = {
-        betAmount: type === 'BET' ? transaction.amount : "0",
-        winAmount: type === 'WIN' ? transaction.amount : "0",
+        betAmount: type === 'BET' ? transaction.amount : '0',
+        winAmount: type === 'WIN' ? transaction.amount : '0',
       };
 
       if (existingBet) {
@@ -205,7 +208,12 @@ export class SessionsBetsRepository {
         finalBalance = applyResult.finalBalance;
       }
 
-      return { transaction: sessionBet, created: true, appliedWins, finalBalance };
+      return {
+        transaction: sessionBet,
+        created: true,
+        appliedWins,
+        finalBalance,
+      };
     });
   }
 
@@ -265,7 +273,8 @@ export class SessionsBetsRepository {
 
   private isValidWalletId(walletId?: string) {
     if (!walletId) return false;
-    if (walletId === '-' || walletId === NOT_APPLICABLE_WALLET_KEY) return false;
+    if (walletId === '-' || walletId === NOT_APPLICABLE_WALLET_KEY)
+      return false;
     return true;
   }
 
@@ -458,16 +467,15 @@ export class SessionsBetsRepository {
       });
 
       var transactionWalletId: string;
-      let transactionResponse: WalletTransactionResponse 
+      let transactionResponse: WalletTransactionResponse;
 
       if (bet.type === 'WIN' || bet.type === 'BET') {
         const reversalType =
           bet.type === 'WIN' ? 'WIN_REVERSAL' : 'BET_REVERSAL';
-        const amount =
-          bet.type === 'WIN' ? bet.winAmount : bet.betAmount;
+        const amount = bet.type === 'WIN' ? bet.winAmount : bet.betAmount;
 
         if (updatedBet.walletId !== NOT_APPLICABLE_WALLET_KEY) {
-          transactionWalletId = updatedBet.walletId
+          transactionWalletId = updatedBet.walletId;
         }
 
         transactionResponse = await this.walletsService.transactionSimulate(
@@ -483,13 +491,13 @@ export class SessionsBetsRepository {
           },
         );
 
-        const responseBalance = new Decimal(transactionResponse.balance)
+        const responseBalance = new Decimal(transactionResponse.balance);
 
         updatedBet = await tx.gameSessionTransaction.update({
           where: { externalId: transaction.original_id },
           data: { balanceAfterRollback: responseBalance },
-          include: { session: true }
-        })
+          include: { session: true },
+        });
       }
 
       return { transaction: updatedBet, rollbackApplied: true };
@@ -520,11 +528,12 @@ export class SessionsBetsRepository {
         game: {
           select: {
             aggregatorId: true,
+            category: true,
           },
         },
       },
     });
-    console.log('session '+JSON.stringify(session))
+    console.log('session ' + JSON.stringify(session));
     if (!session) {
       return null;
     }
@@ -534,6 +543,7 @@ export class SessionsBetsRepository {
       tenantId: session.tenantId,
       currency: transaction.currency,
       gameId: session.gameId,
+      gameCategory: session.game?.category ?? null,
       providerId: session.game?.aggregatorId ?? null,
       roundId: transaction.roundId,
       transactionId: transaction.externalId,

@@ -1,19 +1,17 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Headers,
   Param,
   ParseUUIDPipe,
+  Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiHeader,
-  ApiOkResponse,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { GameCategory } from '@prisma/client';
 import { PrismaService } from '../database/prisma/prisma.service'; // Ajusta la ruta a tu PrismaService
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { GamesService } from './games.service';
@@ -22,6 +20,7 @@ import {
   TimeUnit,
 } from './dtos/get-player-bonus-metrics.dto';
 import { PlayerBonusMetricsResponseDto } from './dtos/player-bonus-metrics.response';
+import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
 
 @Controller('internal/games')
 @ApiTags('Games (Internal)')
@@ -37,7 +36,7 @@ export class InternalGamesController {
     return this.prisma.game.findMany({
       // Si el juego es global, quitamos el filtro de tenantId o lo ajustamos según tu lógica
       where: {
-        active: true, 
+        active: true,
       },
       select: {
         id: true,
@@ -48,6 +47,57 @@ export class InternalGamesController {
         releasedAt: true,
       },
     });
+  }
+
+  @Post('rollover-metadata')
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: false })
+  async getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {
+    const gameIds = [
+      ...new Set(
+        (body.gameIds ?? []).map((gameId) => gameId.trim()).filter(Boolean),
+      ),
+    ];
+    const categories = [
+      ...new Set(
+        (body.categories ?? [])
+          .map((category) => category.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ];
+
+    const games = gameIds.length
+      ? await this.prisma.game.findMany({
+          where: {
+            id: { in: gameIds },
+            active: true,
+          },
+          select: {
+            id: true,
+            title: true,
+            category: true,
+            active: true,
+          },
+        })
+      : [];
+
+    const validCategories = new Set<string>(Object.values(GameCategory));
+    const foundGameIds = new Set(games.map((game) => game.id));
+    const foundCategories = categories.filter((category) =>
+      validCategories.has(category),
+    );
+
+    return {
+      games,
+      categories: foundCategories.map((category) => ({
+        category,
+        exists: true,
+      })),
+      missingGameIds: gameIds.filter((gameId) => !foundGameIds.has(gameId)),
+      missingCategories: categories.filter(
+        (category) => !validCategories.has(category),
+      ),
+    };
   }
 
   @Get('players/:playerId/bonus-metrics')

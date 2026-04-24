@@ -5,6 +5,7 @@ export interface RolloverEventPayload {
   tenantId: string;
   currency: string;
   gameId: string;
+  gameCategory?: string | null;
   providerId?: string | null;
   roundId: string;
   transactionId: string;

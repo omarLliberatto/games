@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsDateString, IsNotEmpty } from 'class-validator';
+import { IsDateString, IsIn, IsNotEmpty, IsOptional } from 'class-validator';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { GamesRepository } from './games.repository';
 
@@ -21,6 +21,12 @@ class DashboardBlock1SourceQueryDto {
   @IsDateString()
   @IsNotEmpty()
   dateTo: string;
+}
+
+class DashboardBlock3SourceQueryDto extends DashboardBlock1SourceQueryDto {
+  @IsOptional()
+  @IsIn(['5', '10', '20'])
+  top?: string;
 }
 
 @ApiTags('Games (Internal)')
@@ -109,6 +115,47 @@ export class DashboardInternalController {
       tenantId,
       dateFrom,
       dateTo,
+    );
+  }
+
+  @Get('block-3-source')
+  @ApiOperation({
+    summary: 'Obtener rankings y récords de juegos para dashboard bloque 3',
+  })
+  @ApiHeader({ name: 'x-tenant-id', required: true })
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  async getBlock3Source(
+    @Headers('x-tenant-id') tenantId: string,
+    @Headers('x-internal-secret') internalSecret: string,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    query: DashboardBlock3SourceQueryDto,
+  ) {
+    this.assertInternalSecret(internalSecret);
+
+    if (!tenantId) {
+      throw new BadRequestException('x-tenant-id header is required');
+    }
+
+    const dateFrom = new Date(query.dateFrom);
+    const dateTo = new Date(query.dateTo);
+
+    if (Number.isNaN(dateFrom.getTime()) || Number.isNaN(dateTo.getTime())) {
+      throw new BadRequestException(
+        'dateFrom and dateTo must be valid ISO dates',
+      );
+    }
+
+    if (dateFrom.getTime() > dateTo.getTime()) {
+      throw new BadRequestException(
+        'dateFrom must be before or equal to dateTo',
+      );
+    }
+
+    return this.gamesRepository.getDashboardBlock3Source(
+      tenantId,
+      dateFrom,
+      dateTo,
+      Number(query.top ?? 10),
     );
   }
 

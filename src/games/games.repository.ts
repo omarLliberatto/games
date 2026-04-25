@@ -57,6 +57,26 @@ type GameBlockMetadata = {
   restrictionType?: GameRestrictionType;
 };
 
+type DashboardGameRankingRow = {
+  gameId: string;
+  gameName: string;
+  provider: string | null;
+  rounds: number;
+  totalBet: number;
+  totalWin: number;
+  ggr: number;
+  margin: number | null;
+};
+
+type DashboardPlayerRoundsRow = {
+  playerId: string;
+  gameId: string;
+  gameName: string;
+  provider: string | null;
+  rounds: number;
+  lastPlayedAt: Date;
+};
+
 @Injectable()
 export class GamesRepository {
   private logger = new Logger(GamesRepository.name);
@@ -173,6 +193,176 @@ export class GamesRepository {
     };
   }
 
+  async getDashboardBlock3Source(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    top: number,
+  ) {
+    const limit = [5, 10, 20].includes(top) ? top : 10;
+    const topPlayedQuery = Prisma.sql`
+      SELECT
+        g.id::text as "gameId",
+        g.title as "gameName",
+        COALESCE(gp.name, g.producer_name) as "provider",
+        COUNT(DISTINCT t.round_id)::int as "rounds",
+        COALESCE(SUM(t.bet_amount), 0)::float as "totalBet",
+        COALESCE(SUM(t.win_amount), 0)::float as "totalWin",
+        (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggr",
+        CASE
+          WHEN COALESCE(SUM(t.bet_amount), 0) = 0 THEN NULL
+          ELSE ROUND((((COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0)) / COALESCE(SUM(t.bet_amount), 0)) * 100)::numeric, 2)::float
+        END as "margin"
+      FROM game_session_transactions t
+      JOIN player_game_sessions s ON s.id = t.session_id
+      JOIN games g ON g.id = s.game_id
+      LEFT JOIN game_producers gp ON gp.id = g.producer_id
+      WHERE s.tenant_id = ${tenantId}
+        AND t.created_at >= ${dateFrom}
+        AND t.created_at <= ${dateTo}
+        AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+      GROUP BY g.id, g.title, gp.name, g.producer_name
+    `;
+
+    const [topPlayed, worstGgr, maxBet, maxPrize, playerRounds] =
+      await this.prisma.$transaction([
+        this.prisma.$queryRaw<DashboardGameRankingRow[]>`
+          ${topPlayedQuery}
+          ORDER BY "rounds" DESC, "totalBet" DESC
+          LIMIT ${limit}
+        `,
+        this.prisma.$queryRaw<DashboardGameRankingRow[]>`
+          ${topPlayedQuery}
+          HAVING COALESCE(SUM(t.bet_amount), 0) > 0 OR COALESCE(SUM(t.win_amount), 0) > 0
+          ORDER BY "ggr" ASC, "totalBet" DESC
+          LIMIT ${limit}
+        `,
+        this.prisma.gameSessionTransaction.findFirst({
+          where: {
+            createdAt: {
+              gte: dateFrom,
+              lte: dateTo,
+            },
+            status: TransactionStatus.OK,
+            betAmount: {
+              gt: 0,
+            },
+            session: {
+              tenantId,
+            },
+          },
+          orderBy: {
+            betAmount: 'desc',
+          },
+          select: {
+            id: true,
+            betAmount: true,
+            createdAt: true,
+            session: {
+              select: {
+                playerId: true,
+                game: {
+                  select: {
+                    id: true,
+                    title: true,
+                    producerName: true,
+                    producer: {
+                      select: {
+                        name: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.gameSessionTransaction.findFirst({
+          where: {
+            createdAt: {
+              gte: dateFrom,
+              lte: dateTo,
+            },
+            status: TransactionStatus.OK,
+            winAmount: {
+              gt: 0,
+            },
+            session: {
+              tenantId,
+            },
+          },
+          orderBy: {
+            winAmount: 'desc',
+          },
+          select: {
+            id: true,
+            winAmount: true,
+            createdAt: true,
+            session: {
+              select: {
+                playerId: true,
+                game: {
+                  select: {
+                    id: true,
+                    title: true,
+                    producerName: true,
+                    producer: {
+                      select: {
+                        name: true,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+        this.prisma.$queryRaw<DashboardPlayerRoundsRow[]>`
+          SELECT
+            s.player_id as "playerId",
+            g.id::text as "gameId",
+            g.title as "gameName",
+            COALESCE(gp.name, g.producer_name) as "provider",
+            COUNT(DISTINCT t.round_id)::int as "rounds",
+            MAX(t.created_at) as "lastPlayedAt"
+          FROM game_session_transactions t
+          JOIN player_game_sessions s ON s.id = t.session_id
+          JOIN games g ON g.id = s.game_id
+          LEFT JOIN game_producers gp ON gp.id = g.producer_id
+          WHERE s.tenant_id = ${tenantId}
+            AND t.created_at >= ${dateFrom}
+            AND t.created_at <= ${dateTo}
+            AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+          GROUP BY s.player_id, g.id, g.title, gp.name, g.producer_name
+          ORDER BY "rounds" DESC
+          LIMIT 1
+        `,
+      ]);
+
+    return {
+      tenantId,
+      dateFrom: dateFrom.toISOString(),
+      dateTo: dateTo.toISOString(),
+      top,
+      mostPlayedGames: topPlayed,
+      worstGgrGames: worstGgr,
+      records: {
+        maxBet: this.mapAmountRecord(maxBet, 'betAmount'),
+        maxPrize: this.mapAmountRecord(maxPrize, 'winAmount'),
+        topPlayerRounds: playerRounds[0]
+          ? {
+              playerId: this.maskPlayerId(playerRounds[0].playerId),
+              gameId: playerRounds[0].gameId,
+              gameName: playerRounds[0].gameName,
+              provider: playerRounds[0].provider,
+              rounds: playerRounds[0].rounds,
+              date: playerRounds[0].lastPlayedAt.toISOString(),
+            }
+          : null,
+      },
+    };
+  }
+
   private async getTenantGameRestrictions(tenantId: string) {
     return this.prisma.gameExclusion.findMany({
       select: { gameId: true },
@@ -269,6 +459,47 @@ export class GamesRepository {
   ): Omit<T, 'producerId'> {
     const { producerId: _producerId, ...gameWithoutProducerId } = game;
     return gameWithoutProducerId;
+  }
+
+  private mapAmountRecord(
+    transaction:
+      | {
+          id: string;
+          betAmount?: Prisma.Decimal;
+          winAmount?: Prisma.Decimal;
+          createdAt: Date;
+          session: {
+            playerId: string;
+            game: {
+              id: string;
+              title: string;
+              producerName: string;
+              producer: {
+                name: string;
+              } | null;
+            };
+          };
+        }
+      | null,
+    amountField: 'betAmount' | 'winAmount',
+  ) {
+    if (!transaction) return null;
+
+    return {
+      transactionId: transaction.id,
+      playerId: this.maskPlayerId(transaction.session.playerId),
+      gameId: transaction.session.game.id,
+      gameName: transaction.session.game.title,
+      provider:
+        transaction.session.game.producer?.name ??
+        transaction.session.game.producerName,
+      amount: Number(transaction[amountField] || 0),
+      date: transaction.createdAt.toISOString(),
+    };
+  }
+
+  private maskPlayerId(playerId: string) {
+    return `PL-${playerId.slice(-4).toUpperCase()}`;
   }
 
   /**

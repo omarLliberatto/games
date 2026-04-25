@@ -12,8 +12,11 @@ import {
 } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { GameCategory } from '@prisma/client';
-import { PrismaService } from '../database/prisma/prisma.service'; // Ajusta la ruta a tu PrismaService
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
+import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
+import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
+
+import { PrismaService } from '../database/prisma/prisma.service'; // Ajusta la ruta a tu PrismaService
 import { GamesService } from './games.service';
 import {
   BonusMetricsQueryDto,
@@ -50,7 +53,9 @@ export class InternalGamesController {
   }
 
   @Post('rollover-metadata')
-  @UseGuards(ApiKeyGuard)
+  @SkipPlayerBlockedGuard()
+  @UseGuards(JwtGuard, ApiKeyGuard)
+  @ApiHeader({ name: 'Authorization', required: true })
   @ApiHeader({ name: 'x-internal-secret', required: false })
   async getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {
     const gameIds = [

@@ -13,7 +13,6 @@ import {
 import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { GameCategory } from '@prisma/client';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
-import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
 import { PrismaService } from '../database/prisma/prisma.service'; // Ajusta la ruta a tu PrismaService
@@ -24,6 +23,7 @@ import {
 } from './dtos/get-player-bonus-metrics.dto';
 import { PlayerBonusMetricsResponseDto } from './dtos/player-bonus-metrics.response';
 import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
+import { Public } from 'src/submodules/sm-play-common';
 
 @Controller('internal/games')
 @ApiTags('Games (Internal)')
@@ -53,8 +53,8 @@ export class InternalGamesController {
   }
 
   @Post('rollover-metadata')
+  @Public()
   @SkipPlayerBlockedGuard()
-  @UseGuards(JwtGuard, ApiKeyGuard)
   @ApiHeader({ name: 'Authorization', required: true })
   @ApiHeader({ name: 'x-internal-secret', required: false })
   async getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {

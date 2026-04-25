@@ -79,9 +79,22 @@ export class InternalGamesController {
           },
           select: {
             id: true,
+            externalId: true,
+            codeName: true,
+            producerName: true,
             title: true,
             category: true,
+            theme: true,
+            live: true,
             active: true,
+            thumbnails: true,
+            producer: {
+              select: {
+                id: true,
+                name: true,
+                thumbnails: true,
+              },
+            },
           },
         })
       : [];

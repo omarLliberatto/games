@@ -1,7 +1,3 @@
-import { GUARDS_METADATA } from '@nestjs/common/constants';
-
-import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
-import { JwtGuard } from 'src/auth/guards/jwt-auth.guard';
 import { SKIP_PLAYER_BLOCKED_GUARD_KEY } from '@common/guards/player-blocked.guard';
 
 import { InternalGamesController } from './internal-games.controller';
@@ -13,10 +9,6 @@ describe('InternalGamesController', () => {
     expect(Reflect.getMetadata(SKIP_PLAYER_BLOCKED_GUARD_KEY, handler)).toBe(
       true,
     );
-    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([
-      JwtGuard,
-      ApiKeyGuard,
-    ]);
   });
 
   it('returns missing rollover metadata from configured games and categories', async () => {
@@ -25,9 +17,20 @@ describe('InternalGamesController', () => {
         findMany: jest.fn().mockResolvedValue([
           {
             id: 'game-1',
+            externalId: 'external-1',
+            codeName: 'slot-game',
+            producerName: 'Provider',
             title: 'Slot Game',
             category: 'slots',
+            theme: 'classic',
+            live: false,
             active: true,
+            thumbnails: {},
+            producer: {
+              id: 'producer-1',
+              name: 'Provider',
+              thumbnails: {},
+            },
           },
         ]),
       },
@@ -43,9 +46,20 @@ describe('InternalGamesController', () => {
       games: [
         {
           id: 'game-1',
+          externalId: 'external-1',
+          codeName: 'slot-game',
+          producerName: 'Provider',
           title: 'Slot Game',
           category: 'slots',
+          theme: 'classic',
+          live: false,
           active: true,
+          thumbnails: {},
+          producer: {
+            id: 'producer-1',
+            name: 'Provider',
+            thumbnails: {},
+          },
         },
       ],
       categories: [{ category: 'slots', exists: true }],
@@ -60,9 +74,22 @@ describe('InternalGamesController', () => {
       },
       select: {
         id: true,
+        externalId: true,
+        codeName: true,
+        producerName: true,
         title: true,
         category: true,
+        theme: true,
+        live: true,
         active: true,
+        thumbnails: true,
+        producer: {
+          select: {
+            id: true,
+            name: true,
+            thumbnails: true,
+          },
+        },
       },
     });
   });

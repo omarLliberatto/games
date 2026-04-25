@@ -76,6 +76,68 @@ export class GamesRepository {
     private walletsService: WalletsInternalService,
   ) {}
 
+  async getDashboardBlock1Source(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+  ) {
+    const whereDate = {
+      gte: dateFrom,
+      lte: dateTo,
+    };
+
+    const [transactions, aggregate] = await this.prisma.$transaction([
+      this.prisma.gameSessionTransaction.findMany({
+        where: {
+          createdAt: whereDate,
+          status: TransactionStatus.OK,
+          session: {
+            tenantId,
+          },
+        },
+        select: {
+          session: {
+            select: {
+              playerId: true,
+            },
+          },
+        },
+      }),
+      this.prisma.gameSessionTransaction.aggregate({
+        where: {
+          createdAt: whereDate,
+          status: TransactionStatus.OK,
+          session: {
+            tenantId,
+          },
+        },
+        _sum: {
+          betAmount: true,
+          winAmount: true,
+        },
+      }),
+    ]);
+
+    const totalBet = Number(aggregate._sum.betAmount || 0);
+    const totalWin = Number(aggregate._sum.winAmount || 0);
+
+    return {
+      tenantId,
+      dateFrom: dateFrom.toISOString(),
+      dateTo: dateTo.toISOString(),
+      activePlayerIds: [
+        ...new Set(
+          transactions
+            .map((transaction) => transaction.session?.playerId)
+            .filter((playerId): playerId is string => Boolean(playerId)),
+        ),
+      ],
+      totalBet,
+      totalWin,
+      ggr: totalBet - totalWin,
+    };
+  }
+
   private async getTenantGameRestrictions(tenantId: string) {
     return this.prisma.gameExclusion.findMany({
       select: { gameId: true },

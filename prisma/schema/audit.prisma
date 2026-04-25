@@ -1,0 +1,15 @@
+model AuditLog {
+  id           Int      @id @default(autoincrement())
+  tableName    String   @map("table_name")
+  recordId     String?  @map("record_id")
+  oldData      Json?    @map("old_data")
+  newData      Json?    @map("new_data")
+  dmlType      String   @map("dml_type")
+  dmlTimestamp DateTime @default(now()) @map("dml_timestamp")
+  userContext  String?  @map("user_context")
+  reason       String?
+
+  @@index([dmlTimestamp])
+  @@index([tableName])
+  @@map("audit_log")
+}

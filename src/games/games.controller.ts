@@ -61,6 +61,24 @@ export class GamesController {
   private readonly logger = new Logger(GamesController.name);
   constructor(private gamesService: GamesService) {}
 
+  private extractIp(req: any): string | null {
+    const forwardedFor = req.headers?.['x-forwarded-for'];
+    const ipFromHeader = Array.isArray(forwardedFor)
+      ? forwardedFor[0]
+      : forwardedFor?.split(',')[0]?.trim();
+    return ipFromHeader || req.ip || req.socket?.remoteAddress || null;
+  }
+
+  private resolveActor(req: any): string {
+    return (
+      req.user?.email ||
+      req.user?.username ||
+      req.user?.userId ||
+      req.user?.id ||
+      'unknown'
+    );
+  }
+
   @Get('internal/search')
   @ApiResponse({ status: 200 })
   internalSearch(@Query('term') term: string) {
@@ -496,25 +514,49 @@ export class GamesController {
   }
 
   @Post('tenants/featured/games')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   @HttpCode(HttpStatus.CREATED)
-  addFeatureGame(@Body(new ValidationPipe()) dto: CreateFeaturedGameDto) {
-    return this.gamesService.addFeaturedGame(dto);
+  addFeatureGame(
+    @Body(new ValidationPipe()) dto: CreateFeaturedGameDto,
+    @Req() req: Request,
+  ) {
+    return this.gamesService.addFeaturedGame(
+      dto,
+      this.resolveActor(req),
+      this.extractIp(req),
+    );
   }
 
   @Patch('tenants/:tenantId/featured/games/order')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   reorderFeaturedGames(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Body(new ValidationPipe()) dto: ReorderFeaturedGamesDto,
+    @Req() req: Request,
   ) {
-    return this.gamesService.reorderFeaturedGames(tenantId, dto);
+    return this.gamesService.reorderFeaturedGames(
+      tenantId,
+      dto,
+      this.resolveActor(req),
+      this.extractIp(req),
+    );
   }
 
   @Delete('tenants/featured/games/:featuredGameId')
+  @UseGuards(JwtGuard)
+  @ApiSecurity('bearer')
   @HttpCode(HttpStatus.NO_CONTENT)
   removeFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+    @Req() req: Request,
   ) {
-    return this.gamesService.removeFeaturedGame(featuredGameId);
+    return this.gamesService.removeFeaturedGame(
+      featuredGameId,
+      this.resolveActor(req),
+      this.extractIp(req),
+    );
   }
 
   @Get('tenants/:tenantId/featured-public')

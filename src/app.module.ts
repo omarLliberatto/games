@@ -21,6 +21,8 @@ import { FreespinsModule } from './freespins/freespins.module';
 import { TenantRestrictionsModule } from './tenant-restrictions/tenant-restrictions.module';
 import { GeolocationModule } from './geolocation/geolocation.module';
 import { GLIReportsModule } from './gli-reports/gli-reports.module';
+import { AuditModule } from './audit/audit.module';
+import { TrazabilidadModule } from './trazabilidad/trazabilidad.module';
 
 @Module({
   imports: [
@@ -44,6 +46,8 @@ import { GLIReportsModule } from './gli-reports/gli-reports.module';
     TenantRestrictionsModule,
     GeolocationModule,
     GLIReportsModule,
+    AuditModule,
+    TrazabilidadModule,
   ],
   controllers: [AppController],
 })

@@ -16,6 +16,8 @@ import { GameRestrictionsService } from '@common/services/game-restrictions.serv
 import { type RestrictionDeviceType } from '@common/types/device-type';
 
 import { GamesRepository } from './games.repository';
+import { AuditService } from 'src/audit/audit.service';
+import { PrismaService } from 'src/database/prisma/prisma.service';
 import { CreateSessionForUserParams } from './types/create-session-for-user';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
@@ -51,6 +53,8 @@ export class GamesService {
     private gamesRepository: GamesRepository,
     private gameRestrictionsService: GameRestrictionsService,
     @Inject(config.KEY) private env: ConfigType<typeof config>,
+    private readonly auditService: AuditService,
+    private readonly prisma: PrismaService,
   ) {}
 
   findAll(
@@ -461,36 +465,275 @@ export class GamesService {
     return this.gamesRepository.getFeaturedGame(featuredGameId, tenantId);
   }
 
-  addFeaturedGame(dto: CreateFeaturedGameDto) {
-    return this.gamesRepository.addFeatureGame(dto);
+  async addFeaturedGame(
+    dto: CreateFeaturedGameDto,
+    actorId?: string | null,
+    ipAddress?: string | null,
+  ) {
+    const actor = actorId || 'unknown';
+
+    try {
+      const currentCount = await this.prisma.featuredGame.count({
+        where: { tenantId: dto.tenantId },
+      });
+
+      const created = await this.gamesRepository.addFeatureGame(dto);
+
+      const newPosition = currentCount + 1;
+
+      await this.auditService.logSignificantEvent({
+        tableName: 'featured_games',
+        recordId: created.id,
+        action: 'CREATE',
+        userId: actor,
+        reason: 'GAME_ORDER_CHANGED',
+        ipAddress,
+        oldData: null,
+        newData: {
+          tenantId: dto.tenantId,
+          gameId: dto.gameId,
+          featuredGameId: created.id,
+          previousPosition: null,
+          newPosition,
+          totalFeaturedAfter: newPosition,
+          changeType: 'ADD_FEATURED',
+          result: 'SUCCESS',
+        },
+      });
+
+      return created;
+    } catch (error) {
+      const status =
+        error instanceof HttpException
+          ? error.getStatus()
+          : 500;
+      const message =
+        error instanceof Error ? error.message : 'Error desconocido';
+
+      await this.auditService.logSignificantEvent({
+        tableName: 'featured_games',
+        recordId: dto.gameId || 'n/a',
+        action: 'CREATE',
+        userId: actor,
+        reason: 'GAME_ORDER_CHANGED_FAILED',
+        ipAddress,
+        oldData: null,
+        newData: {
+          tenantId: dto.tenantId,
+          gameId: dto.gameId,
+          changeType: 'ADD_FEATURED',
+          result: 'FAILURE',
+          errorStatus: status,
+          errorMessage: message,
+        },
+      });
+
+      throw error;
+    }
   }
 
-  removeFeaturedGame(featuredGameId: string) {
-    return this.gamesRepository.removeFeatureGame(featuredGameId);
+  async removeFeaturedGame(
+    featuredGameId: string,
+    actorId?: string | null,
+    ipAddress?: string | null,
+  ) {
+    const actor = actorId || 'unknown';
+
+    let oldFeatured: any = null;
+    let previousPosition: number | null = null;
+
+    try {
+      oldFeatured = await this.prisma.featuredGame.findUnique({
+        where: { id: featuredGameId },
+      });
+
+      if (!oldFeatured) {
+        throw new HttpException('Featured game no encontrado', 404);
+      }
+
+      const olderCount = await this.prisma.featuredGame.count({
+        where: {
+          tenantId: oldFeatured.tenantId,
+          createdAt: { gt: oldFeatured.createdAt },
+        },
+      });
+      previousPosition = olderCount + 1;
+
+      const removed = await this.gamesRepository.removeFeatureGame(
+        featuredGameId,
+      );
+
+      await this.auditService.logSignificantEvent({
+        tableName: 'featured_games',
+        recordId: featuredGameId,
+        action: 'DELETE',
+        userId: actor,
+        reason: 'GAME_ORDER_CHANGED',
+        ipAddress,
+        oldData: {
+          tenantId: oldFeatured.tenantId,
+          gameId: oldFeatured.gameId,
+          featuredGameId,
+          previousPosition,
+        },
+        newData: {
+          tenantId: oldFeatured.tenantId,
+          gameId: oldFeatured.gameId,
+          previousPosition,
+          newPosition: null,
+          changeType: 'REMOVE_FEATURED',
+          result: 'SUCCESS',
+        },
+      });
+
+      return removed;
+    } catch (error) {
+      const status =
+        error instanceof HttpException ? error.getStatus() : 500;
+      const message =
+        error instanceof Error ? error.message : 'Error desconocido';
+
+      await this.auditService.logSignificantEvent({
+        tableName: 'featured_games',
+        recordId: featuredGameId,
+        action: 'DELETE',
+        userId: actor,
+        reason: 'GAME_ORDER_CHANGED_FAILED',
+        ipAddress,
+        oldData: oldFeatured
+          ? {
+              tenantId: oldFeatured.tenantId,
+              gameId: oldFeatured.gameId,
+              previousPosition,
+            }
+          : null,
+        newData: {
+          changeType: 'REMOVE_FEATURED',
+          result: 'FAILURE',
+          errorStatus: status,
+          errorMessage: message,
+        },
+      });
+
+      throw error;
+    }
   }
 
-  reorderFeaturedGames(tenantId: string, dto: ReorderFeaturedGamesDto) {
-    return this.gamesRepository.reorderFeaturedGames(tenantId, dto.items);
+  async reorderFeaturedGames(
+    tenantId: string,
+    dto: ReorderFeaturedGamesDto,
+    actorId?: string | null,
+    ipAddress?: string | null,
+  ) {
+    const actor = actorId || 'unknown';
+
+    const before = await this.prisma.featuredGame.findMany({
+      where: { tenantId },
+      select: { id: true, gameId: true, position: true },
+    });
+
+    try {
+      const result = await this.gamesRepository.reorderFeaturedGames(
+        tenantId,
+        dto.items,
+      );
+
+      const after = await this.prisma.featuredGame.findMany({
+        where: { tenantId },
+        select: { id: true, gameId: true, position: true },
+      });
+
+      const beforeMap = new Map(before.map((row) => [row.id, row]));
+      const changes = after
+        .map((row) => {
+          const previous = beforeMap.get(row.id);
+          return {
+            id: row.id,
+            gameId: row.gameId,
+            previousPosition: previous?.position ?? null,
+            newPosition: row.position ?? null,
+          };
+        })
+        .filter((c) => c.previousPosition !== c.newPosition);
+
+      await this.auditService.logSignificantEvent({
+        tableName: 'featured_games',
+        recordId: tenantId,
+        action: 'UPDATE',
+        userId: actor,
+        reason: 'GAME_ORDER_REORDERED',
+        ipAddress,
+        oldData: {
+          tenantId,
+          positions: before.map((row) => ({
+            id: row.id,
+            gameId: row.gameId,
+            position: row.position,
+          })),
+        },
+        newData: {
+          tenantId,
+          changeType: 'REORDER',
+          requestedItems: dto.items,
+          changes,
+          totalChanged: changes.length,
+          totalFeatured: after.length,
+          positions: after.map((row) => ({
+            id: row.id,
+            gameId: row.gameId,
+            position: row.position,
+          })),
+          result: 'SUCCESS',
+        },
+      });
+
+      return result;
+    } catch (error) {
+      const status =
+        error instanceof HttpException ? error.getStatus() : 500;
+      const message =
+        error instanceof Error ? error.message : 'Error desconocido';
+
+      await this.auditService.logSignificantEvent({
+        tableName: 'featured_games',
+        recordId: tenantId,
+        action: 'UPDATE',
+        userId: actor,
+        reason: 'GAME_ORDER_REORDERED_FAILED',
+        ipAddress,
+        oldData: {
+          tenantId,
+          positions: before.map((row) => ({
+            id: row.id,
+            gameId: row.gameId,
+            position: row.position,
+          })),
+        },
+        newData: {
+          tenantId,
+          changeType: 'REORDER',
+          requestedItems: dto.items,
+          result: 'FAILURE',
+          errorStatus: status,
+          errorMessage: message,
+        },
+      });
+
+      throw error;
+    }
   }
 
-  // src/games/games.service.ts
-
-  // ... dentro de la clase GamesService ...
-
-  // --- Método Nuevo para el Endpoint Público ---
   async getPublicFeaturedGames(
     tenantId: string,
     deviceType?: string,
     playerId?: string,
   ) {
-    // 1. Obtenemos los juegos (El repo ya filtra los restringidos/bloqueados)
     const featured = await this.gamesRepository.getFeaturedGames(
       tenantId,
       undefined,
       playerId,
     );
 
-    // 2. Mapeamos para limpiar la estructura (Flatten)
     let games = featured.map((f) => {
       const g = f.game as typeof f.game & {
         isBlocked: boolean;
@@ -501,16 +744,15 @@ export class GamesService {
         id: g.id,
         title: g.title,
         producer: g.producer?.name,
-        image: g.thumbnails, // Pasamos las imágenes
+        image: g.thumbnails,
         category: g.category,
-        devices: g.devices || [], // Array ej: ['mobile', 'desktop']
+        devices: g.devices || [],
         isBlocked: g.isBlocked,
         blockReason: g.blockReason,
         restrictionType: g.restrictionType,
       };
     });
 
-    // 3. Filtrado en Memoria por Dispositivo (si se solicita)
     if (deviceType) {
       const target = deviceType.toLowerCase();
       games = games.filter(

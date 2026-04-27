@@ -100,6 +100,7 @@ export class GamesRepository {
     tenantId: string,
     dateFrom: Date,
     dateTo: Date,
+    currency?: string,
   ) {
     const whereDate = {
       gte: dateFrom,
@@ -111,6 +112,7 @@ export class GamesRepository {
         where: {
           createdAt: whereDate,
           status: TransactionStatus.OK,
+          ...(currency ? { currency } : {}),
           session: {
             tenantId,
           },
@@ -127,6 +129,7 @@ export class GamesRepository {
         where: {
           createdAt: whereDate,
           status: TransactionStatus.OK,
+          ...(currency ? { currency } : {}),
           session: {
             tenantId,
           },
@@ -162,6 +165,7 @@ export class GamesRepository {
     tenantId: string,
     dateFrom: Date,
     dateTo: Date,
+    currency?: string,
   ) {
     const aggregate = await this.prisma.gameSessionTransaction.aggregate({
       where: {
@@ -170,6 +174,7 @@ export class GamesRepository {
           lte: dateTo,
         },
         status: TransactionStatus.OK,
+        ...(currency ? { currency } : {}),
         session: {
           tenantId,
         },
@@ -198,8 +203,12 @@ export class GamesRepository {
     dateFrom: Date,
     dateTo: Date,
     top: number,
+    currency?: string,
   ) {
     const limit = [5, 10, 20].includes(top) ? top : 10;
+    const currencyFilter = currency
+      ? Prisma.sql`AND t.currency = ${currency}`
+      : Prisma.empty;
     const topPlayedQuery = Prisma.sql`
       SELECT
         g.id::text as "gameId",
@@ -221,6 +230,7 @@ export class GamesRepository {
         AND t.created_at >= ${dateFrom}
         AND t.created_at <= ${dateTo}
         AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+        ${currencyFilter}
       GROUP BY g.id, g.title, gp.name, g.producer_name
     `;
 
@@ -244,6 +254,7 @@ export class GamesRepository {
               lte: dateTo,
             },
             status: TransactionStatus.OK,
+            ...(currency ? { currency } : {}),
             betAmount: {
               gt: 0,
             },
@@ -284,6 +295,7 @@ export class GamesRepository {
               lte: dateTo,
             },
             status: TransactionStatus.OK,
+            ...(currency ? { currency } : {}),
             winAmount: {
               gt: 0,
             },
@@ -333,6 +345,7 @@ export class GamesRepository {
             AND t.created_at >= ${dateFrom}
             AND t.created_at <= ${dateTo}
             AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+            ${currencyFilter}
           GROUP BY s.player_id, g.id, g.title, gp.name, g.producer_name
           ORDER BY "rounds" DESC
           LIMIT 1
@@ -462,25 +475,23 @@ export class GamesRepository {
   }
 
   private mapAmountRecord(
-    transaction:
-      | {
+    transaction: {
+      id: string;
+      betAmount?: Prisma.Decimal;
+      winAmount?: Prisma.Decimal;
+      createdAt: Date;
+      session: {
+        playerId: string;
+        game: {
           id: string;
-          betAmount?: Prisma.Decimal;
-          winAmount?: Prisma.Decimal;
-          createdAt: Date;
-          session: {
-            playerId: string;
-            game: {
-              id: string;
-              title: string;
-              producerName: string;
-              producer: {
-                name: string;
-              } | null;
-            };
-          };
-        }
-      | null,
+          title: string;
+          producerName: string;
+          producer: {
+            name: string;
+          } | null;
+        };
+      };
+    } | null,
     amountField: 'betAmount' | 'winAmount',
   ) {
     if (!transaction) return null;

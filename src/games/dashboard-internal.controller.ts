@@ -9,7 +9,14 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsDateString, IsIn, IsNotEmpty, IsOptional } from 'class-validator';
+import { Transform } from 'class-transformer';
+import {
+  IsDateString,
+  IsISO4217CurrencyCode,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+} from 'class-validator';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { GamesRepository } from './games.repository';
 
@@ -21,6 +28,13 @@ class DashboardBlock1SourceQueryDto {
   @IsDateString()
   @IsNotEmpty()
   dateTo: string;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @IsISO4217CurrencyCode()
+  currency?: string;
 }
 
 class DashboardBlock3SourceQueryDto extends DashboardBlock1SourceQueryDto {
@@ -75,6 +89,7 @@ export class DashboardInternalController {
       tenantId,
       dateFrom,
       dateTo,
+      query.currency,
     );
   }
 
@@ -115,6 +130,7 @@ export class DashboardInternalController {
       tenantId,
       dateFrom,
       dateTo,
+      query.currency,
     );
   }
 
@@ -156,6 +172,7 @@ export class DashboardInternalController {
       dateFrom,
       dateTo,
       Number(query.top ?? 10),
+      query.currency,
     );
   }
 

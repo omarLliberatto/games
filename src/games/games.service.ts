@@ -30,6 +30,7 @@ import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transacti
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
+import { GetPlayersTransactionsSummaryDto } from './dtos/get-players-transactions-summary.dto';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -222,6 +223,16 @@ export class GamesService {
   ) {
     return this.gamesRepository.getPlayerTransactions(
       playerId,
+      tenantId,
+      filters,
+    );
+  }
+
+  getPlayersTransactionsSummary(
+    tenantId: string,
+    filters: GetPlayersTransactionsSummaryDto,
+  ) {
+    return this.gamesRepository.getPlayersTransactionsSummary(
       tenantId,
       filters,
     );
@@ -627,12 +638,14 @@ export class GamesService {
   ) {
     const actor = actorId || 'unknown';
 
-    const before = await this.prisma.featuredGame.findMany({
-      where: { tenantId },
-      select: { id: true, gameId: true, position: true },
-    });
+    let before: { id: string; gameId: string; position: number | null }[] = [];
 
     try {
+      before = await this.prisma.featuredGame.findMany({
+        where: { tenantId },
+        select: { id: true, gameId: true, position: true },
+      });
+
       const result = await this.gamesRepository.reorderFeaturedGames(
         tenantId,
         dto.items,

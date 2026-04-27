@@ -31,6 +31,7 @@ import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
+import { GetPlayersTransactionsSummaryDto } from './dtos/get-players-transactions-summary.dto';
 
 import { PlayersService } from '@common/services/players.service';
 import { type RestrictionDeviceType } from '@common/types/device-type';
@@ -669,6 +670,55 @@ export class GamesRepository {
       total,
       page,
       limit,
+    };
+  }
+
+  async getPlayersTransactionsSummary(
+    tenantId: string,
+    filters: GetPlayersTransactionsSummaryDto,
+  ) {
+    const playerIds = [...new Set(filters.playerIds.filter(Boolean))];
+
+    if (playerIds.length === 0) {
+      return { data: [], totalBetAmount: 0, totalWinAmount: 0 };
+    }
+
+    const currencyFilter = filters.currency
+      ? Prisma.sql`AND t.currency = ${filters.currency}`
+      : Prisma.empty;
+
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        playerId: string;
+        betAmount: Prisma.Decimal | string | number | null;
+        winAmount: Prisma.Decimal | string | number | null;
+      }>
+    >(Prisma.sql`
+      SELECT
+        s.player_id AS "playerId",
+        COALESCE(SUM(t.bet_amount), 0) AS "betAmount",
+        COALESCE(SUM(t.win_amount), 0) AS "winAmount"
+      FROM game_session_transactions t
+      INNER JOIN player_game_sessions s ON s.id = t.session_id
+      WHERE s.tenant_id = ${tenantId}
+        AND s.player_id IN (${Prisma.join(playerIds)})
+        AND t.created_at >= ${filters.dateFrom}
+        AND t.created_at <= ${filters.dateTo}
+        AND t.status = 'OK'::"TransactionStatus"
+        ${currencyFilter}
+      GROUP BY s.player_id
+    `);
+
+    const data = rows.map((row) => ({
+      playerId: row.playerId,
+      betAmount: Number(row.betAmount ?? 0),
+      winAmount: Number(row.winAmount ?? 0),
+    }));
+
+    return {
+      data,
+      totalBetAmount: data.reduce((sum, row) => sum + row.betAmount, 0),
+      totalWinAmount: data.reduce((sum, row) => sum + row.winAmount, 0),
     };
   }
 

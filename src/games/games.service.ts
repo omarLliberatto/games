@@ -638,12 +638,14 @@ export class GamesService {
   ) {
     const actor = actorId || 'unknown';
 
-    const before = await this.prisma.featuredGame.findMany({
-      where: { tenantId },
-      select: { id: true, gameId: true, position: true },
-    });
+    let before: { id: string; gameId: string; position: number | null }[] = [];
 
     try {
+      before = await this.prisma.featuredGame.findMany({
+        where: { tenantId },
+        select: { id: true, gameId: true, position: true },
+      });
+
       const result = await this.gamesRepository.reorderFeaturedGames(
         tenantId,
         dto.items,

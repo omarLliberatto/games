@@ -6,9 +6,10 @@ import { GamesController } from './games.controller';
 import { GeolocationModule } from 'src/geolocation/geolocation.module';
 import { InternalGamesController } from './internal-games.controller';
 import { AuditModule } from 'src/audit/audit.module';
+import { DashboardInternalController } from './dashboard-internal.controller';
 @Module({
   imports: [GeolocationModule, HttpModule, AuditModule],
-  controllers: [GamesController, InternalGamesController],
+  controllers: [GamesController, InternalGamesController, DashboardInternalController],
   providers: [GamesService, GamesRepository],
   exports: [GamesRepository],
 })

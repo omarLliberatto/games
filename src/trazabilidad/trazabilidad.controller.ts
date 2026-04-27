@@ -7,10 +7,12 @@ import {
   DefaultValuePipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
+import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { TrazabilidadService } from './trazabilidad.service';
 
 @ApiTags('Trazabilidad')
 @Controller('trazabilidad')
+@SkipPlayerBlockedGuard()
 export class TrazabilidadController {
   private readonly logger = new Logger(TrazabilidadController.name);
 

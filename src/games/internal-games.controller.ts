@@ -121,6 +121,7 @@ export class InternalGamesController {
   }
 
   @Post('transactions/summary')
+  @Public()
   @UseGuards(ApiKeyGuard)
   @ApiHeader({ name: 'x-internal-secret', required: true })
   @ApiHeader({ name: 'x-tenant-id', required: true })

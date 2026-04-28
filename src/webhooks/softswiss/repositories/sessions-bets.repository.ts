@@ -538,6 +538,11 @@ export class SessionsBetsRepository {
       return null;
     }
 
+    const cashAmount = transaction.betAmountCash.toNumber();
+    const promoAmount = transaction.betAmountPromo.toNumber();
+    const walletType =
+      cashAmount > 0 ? 'REAL' : promoAmount > 0 ? 'BONUS' : undefined;
+
     return {
       playerId: session.playerId,
       tenantId: session.tenantId,
@@ -550,6 +555,7 @@ export class SessionsBetsRepository {
       type,
       amount: transaction.betAmount.toNumber(),
       finishedAt: transaction.updatedAt.toISOString(),
+      ...(walletType !== undefined && { walletType }),
     };
   }
 

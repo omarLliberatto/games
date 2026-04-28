@@ -1,4 +1,5 @@
 export type RolloverEventType = 'BET' | 'BET_REVERSAL';
+export type RolloverWalletType = 'BONUS' | 'REAL';
 
 export interface RolloverEventPayload {
   playerId: string;
@@ -12,4 +13,5 @@ export interface RolloverEventPayload {
   type: RolloverEventType;
   amount: number;
   finishedAt: string;
+  walletType?: RolloverWalletType;
 }

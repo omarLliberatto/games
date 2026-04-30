@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/database/prisma/prisma.service';
+import { sanitizeAuditData } from 'src/audit/audit-sanitizer.util';
 
 interface ListParams {
   page: number;
@@ -41,8 +42,8 @@ export class TrazabilidadService {
       id: row.id,
       table_name: row.tableName,
       record_id: row.recordId,
-      old_data: row.oldData,
-      new_data: row.newData,
+      old_data: sanitizeAuditData(row.oldData),
+      new_data: sanitizeAuditData(row.newData),
       dml_type: row.dmlType,
       dml_timestamp: row.dmlTimestamp.toISOString(),
       user_context: row.userContext,

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/database/prisma/prisma.service';
+import { sanitizeAuditData } from './audit-sanitizer.util';
 
 export interface SignificantEventPayload {
   tableName: string;
@@ -43,6 +44,8 @@ export class AuditService {
           : auditMetadata
             ? { _audit: auditMetadata }
             : payload.newData;
+      const sanitizedOldData = sanitizeAuditData(normalizedOldData);
+      const sanitizedNewData = sanitizeAuditData(normalizedNewData);
 
       await this.prisma.auditLog.create({
         data: {
@@ -51,8 +54,8 @@ export class AuditService {
           dmlType: payload.action,
           userContext: payload.userId,
           reason: payload.reason,
-          oldData: normalizedOldData ?? Prisma.JsonNull,
-          newData: normalizedNewData ?? Prisma.JsonNull,
+          oldData: sanitizedOldData ?? Prisma.JsonNull,
+          newData: sanitizedNewData ?? Prisma.JsonNull,
           dmlTimestamp: new Date(),
         },
       });

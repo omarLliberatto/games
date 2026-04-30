@@ -202,6 +202,7 @@ export class GamesController {
         playerIp: IP,
         gameId: body.gameId,
         playerId: body.playerId,
+        locale: body.locale,
         restrictionDeviceType,
       },
       token,

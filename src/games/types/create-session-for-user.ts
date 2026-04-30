@@ -8,5 +8,6 @@ export interface CreateSessionForUserParams {
   playerId: string;
   clientType: ClientType;
   restrictionDeviceType: RestrictionDeviceType;
+  locale?: string;
   tenantId?: string;
 }

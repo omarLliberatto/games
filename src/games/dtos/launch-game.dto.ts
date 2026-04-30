@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsUUID } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class LaunchGameDto {
   @IsString()
@@ -11,6 +11,12 @@ export class LaunchGameDto {
   @IsNotEmpty()
   @ApiProperty()
   playerId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @IsOptional()
+  @ApiPropertyOptional({ example: 'es' })
+  locale?: string;
 }
 
 export class LaunchGameResponseDto {

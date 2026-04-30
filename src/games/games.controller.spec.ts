@@ -7,6 +7,7 @@ describe('GamesController', () => {
   let controller: GamesController;
 
   const gamesService = {
+    getRealLauncher: jest.fn(),
     getPlayerTransactionsExport: jest.fn(),
   } as unknown as GamesService;
 
@@ -101,6 +102,39 @@ describe('GamesController', () => {
 
     expect(res.send).toHaveBeenCalledWith(
       'Fecha/Hora,Tenant,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
+    );
+  });
+
+  it('passes launch locale from request body to the service', () => {
+    (gamesService.getRealLauncher as jest.Mock).mockReturnValue({
+      launch_url: 'https://example.com/game',
+    });
+
+    controller.launchGame(
+      {
+        gameId: 'game-1',
+        playerId: 'player-1',
+        locale: 'pt',
+      },
+      {
+        headers: {
+          authorization: 'Bearer token-abc',
+          'user-agent': 'Mozilla/5.0',
+        },
+        ip: '127.0.0.1',
+        user: { tenantId: 'tenant-abc' },
+      } as any,
+    );
+
+    expect(gamesService.getRealLauncher).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'game-1',
+        locale: 'pt',
+        playerId: 'player-1',
+        playerIp: '127.0.0.1',
+      }),
+      'token-abc',
+      'tenant-abc',
     );
   });
 });

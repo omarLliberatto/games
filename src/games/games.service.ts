@@ -190,7 +190,7 @@ export class GamesService {
       session_payload: session.id,
 
       player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
-      locale: 'es',
+      locale: params.locale ?? 'es',
       urls: {
         return_url: process.env.GAMES_LIST_URL,
         deposit_url: process.env.GAMES_LIST_URL,

@@ -1,9 +1,10 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiExcludeController } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
+import { IsPublicApi } from './auth/decorators/public-api.decorator';
 import { JwtGuard } from './auth/guards/jwt-auth.guard';
-import { ApiBearerAuth, ApiExcludeController } from '@nestjs/swagger';
 
 @Controller()
 @UseGuards(JwtGuard)
@@ -11,6 +12,13 @@ import { ApiBearerAuth, ApiExcludeController } from '@nestjs/swagger';
 @ApiExcludeController()
 export class AppController {
   constructor(private prisma: PrismaService) {}
+
+  @Get('health')
+  @IsPublicApi()
+  healthCheck() {
+    return { status: 'ok' };
+  }
+
   @Get('logs')
   async getLogs(
     @Query() query: { page?: number; count?: number; path?: string },

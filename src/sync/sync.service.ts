@@ -265,15 +265,12 @@ export class SyncService {
       message: metadata.currentActive
         ? 'Un juego fue activado en el catálogo.'
         : 'Un juego fue desactivado en el catálogo.',
+      actorId: SYSTEM_EVENT_ACTOR_ID,
       sourceService: 'games-ms' as const,
       metadata,
     };
 
-    await this.eventPublisher.publish(
-      eventName,
-      SYSTEM_EVENT_ACTOR_ID,
-      payload,
-    );
+    await this.eventPublisher.publish(eventName, payload);
   }
 
   private async publishGameParametersChangedEvent(metadata: {
@@ -287,12 +284,12 @@ export class SyncService {
   }) {
     await this.eventPublisher.publish(
       SqsEventTypes.GAME_PARAMETERS_CHANGED,
-      SYSTEM_EVENT_ACTOR_ID,
       {
         category: 'SYSTEM',
         severity: 'INFO',
         title: 'Parámetros de juego actualizados',
         message: 'Se actualizaron parámetros del juego.',
+        actorId: SYSTEM_EVENT_ACTOR_ID,
         sourceService: 'games-ms',
         metadata,
       },

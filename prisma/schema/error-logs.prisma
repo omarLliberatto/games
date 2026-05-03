@@ -1,6 +1,6 @@
 model Log {
   id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  date         DateTime   @default(now())
+  createdAt    DateTime   @default(now()) @map("date")
   errorLevel   LogLevel   @default(ERROR) @map("error_level")
   errorMessage String?    @map("error_message")
   stackTrace   String?    @map("stack_trace")
@@ -12,7 +12,7 @@ model Log {
   userId       String?    @map("user_id")
   metadata     Json?
 
-  @@index([date])
+  @@index([createdAt])
   @@index([errorLevel])
   @@index([endpoint])
   @@map("logs")

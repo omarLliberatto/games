@@ -24,11 +24,7 @@ export class RoundFinishedEventsService {
   constructor(private readonly eventPublisher: EventPublisherService) {}
 
   async publish(payload: RoundFinishedEventPayload) {
-    await this.eventPublisher.publish(
-      ROUND_FINISHED_EVENT,
-      payload.playerId,
-      payload,
-    );
+    await this.eventPublisher.publish(ROUND_FINISHED_EVENT, payload);
     this.logger.log(`Round finished event published: ${payload.roundId}`);
   }
 }

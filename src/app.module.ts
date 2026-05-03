@@ -11,6 +11,7 @@ import { GamesModule } from './games/games.module';
 import { SyncModule } from './sync/sync.module';
 import { AuthModule } from './auth/auth.module';
 import { OrbitalPlayCommonSubmodule } from './submodules/sm-play-common/common.module';
+import { ErrorHandlingModule } from './submodules/error-handler/error-handling.module';
 
 import { AppController } from './app.controller';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -37,6 +38,7 @@ import { TrazabilidadModule } from './trazabilidad/trazabilidad.module';
     DatabaseModule,
     CommonModule,
     OrbitalPlayCommonSubmodule,
+    ErrorHandlingModule,
     GamesModule,
     SyncModule,
     WebhooksModule,

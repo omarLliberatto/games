@@ -647,8 +647,8 @@ export class SessionsBetsService {
 
     await this.eventPublisher.publish(
       SqsEventTypes.PLAYER_GAME_TRANSACTION_ERROR,
-      context.playerId,
       {
+        playerId: context.playerId,
         tenantId: context.tenantId,
         category: 'GAME',
         severity: 'WARNING',

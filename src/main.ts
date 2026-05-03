@@ -1,7 +1,7 @@
 // 1. FORZAR UTC PARA GLI 2.2.1
 process.env.TZ = 'UTC';
 
-import { HttpAdapterHost, NestFactory } from '@nestjs/core';
+import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { ConfigService } from '@nestjs/config';
@@ -47,7 +47,7 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api/v1');
 
-  app.useGlobalFilters(new GlobalErrorHandler(app.get(HttpAdapterHost)));
+  app.useGlobalFilters(app.get(GlobalErrorHandler));
   app.useGlobalPipes(
     new ValidationPipe({
       forbidNonWhitelisted: true,

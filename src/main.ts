@@ -56,6 +56,10 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const logger = new Logger('Bootstrap');
 
+  app.enableCors({
+    origin: '*',
+  });
+
   app.getHttpAdapter().getInstance().set('trust proxy', true);
   app.use(json({ verify: getRawBody }));
 

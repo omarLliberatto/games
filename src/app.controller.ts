@@ -1,25 +1,26 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiExcludeController } from '@nestjs/swagger';
+import { ApiExcludeController, ApiSecurity } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
-import { IsPublicApi } from './auth/decorators/public-api.decorator';
 import { JwtGuard } from './auth/guards/jwt-auth.guard';
+import { Public, RequireAuthorizer } from './submodules/sm-play-common';
 
 @Controller()
+@RequireAuthorizer('USERS')
 @UseGuards(JwtGuard)
-@ApiBearerAuth('access-token')
+@ApiSecurity('x-authorizer')
 @ApiExcludeController()
 export class AppController {
   constructor(private prisma: PrismaService) {}
 
-  @Get('health')
-  @IsPublicApi()
+  @Get('pub/health')
+  @Public()
   healthCheck() {
     return { status: 'ok' };
   }
 
-  @Get('logs')
+  @Get('adm/logs')
   async getLogs(
     @Query() query: { page?: number; count?: number; path?: string },
   ) {

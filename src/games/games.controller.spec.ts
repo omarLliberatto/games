@@ -118,11 +118,11 @@ describe('GamesController', () => {
       },
       {
         headers: {
-          authorization: 'Bearer token-abc',
+          'x-tenant-id': 'tenant-abc',
           'user-agent': 'Mozilla/5.0',
         },
         ip: '127.0.0.1',
-        user: { tenantId: 'tenant-abc' },
+        player: { id: 'player-1', tenant_id: 'tenant-abc' },
       } as any,
     );
 
@@ -133,7 +133,6 @@ describe('GamesController', () => {
         playerId: 'player-1',
         playerIp: '127.0.0.1',
       }),
-      'token-abc',
       'tenant-abc',
     );
   });

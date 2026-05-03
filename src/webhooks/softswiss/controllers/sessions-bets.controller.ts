@@ -17,6 +17,7 @@ import {
 import { SoftswissGuard } from '../softswiss.guard';
 import { SessionsBetsService } from '../services/sessions-bets.service';
 import { getClientDeviceType } from '@common/utils/client-device-type';
+import { Public } from 'src/submodules/sm-play-common';
 
 import {
   RollbackBetRequest,
@@ -28,6 +29,7 @@ import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-g
 
 @Controller('softswiss')
 @ApiTags('Softswiss Hooks')
+@Public()
 @UseGuards(SoftswissGuard)
 @ApiExcludeController()
 @SkipPlayerBlockedGuard()

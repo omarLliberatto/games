@@ -15,8 +15,10 @@ import {
 } from '../types/freespins/freespin-finish';
 import { FreespinsService } from '../services/freespins.service';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
+import { Public } from 'src/submodules/sm-play-common';
 
 @Controller('softswiss')
+@Public()
 @UseGuards(SoftswissGuard)
 @ApiTags('Softswiss Hooks')
 @ApiExcludeController()

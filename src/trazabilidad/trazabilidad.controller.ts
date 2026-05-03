@@ -9,9 +9,11 @@ import {
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { TrazabilidadService } from './trazabilidad.service';
+import { RequireAuthorizer } from 'src/submodules/sm-play-common';
 
 @ApiTags('Trazabilidad')
-@Controller('trazabilidad')
+@RequireAuthorizer('USERS')
+@Controller('adm/trazabilidad')
 @SkipPlayerBlockedGuard()
 export class TrazabilidadController {
   private readonly logger = new Logger(TrazabilidadController.name);

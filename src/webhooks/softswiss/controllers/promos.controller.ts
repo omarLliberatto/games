@@ -17,8 +17,10 @@ import {
   SkipPlayerBlockedGuard,
   RequirePlayerBlockedCheck,
 } from '@common/decorators/skip-player-blocked-guard.decorator';
+import { Public } from 'src/submodules/sm-play-common';
 
 @Controller('softswiss')
+@Public()
 @UseGuards(SoftswissGuard)
 @ApiTags('Softswiss Hooks')
 @ApiExcludeController()

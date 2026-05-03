@@ -11,8 +11,10 @@ import {
 import { ApiTags, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { Response } from 'express';
 import { GLIReportsService } from './gli-reports.service';
+import { RequireAuthorizer } from 'src/submodules/sm-play-common';
 
-@Controller('gli-reports')
+@Controller('adm/gli-reports')
+@RequireAuthorizer('USERS')
 @ApiTags('GLI Reports')
 export class GLIReportsController {
   private readonly logger = new Logger(GLIReportsController.name);

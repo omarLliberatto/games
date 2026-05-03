@@ -127,13 +127,17 @@ export class PlayersService extends HttpService {
     }
   }
 
-  async getById(playerId: string, authToken?: string): Promise<Player> {
+  async getById(playerId: string, tenantId: string): Promise<Player> {
     try {
-      const { data } = await this.axiosRef.get(`/players/${playerId}`, {
-        headers: {
-          authorization: `Bearer ${authToken}`,
+      const { data } = await this.axiosRef.get(
+        `/players/internal/player/${playerId}`,
+        {
+          headers: {
+            'x-internal-secret': this.env.players.INTERNAL_SECRET,
+            'x-tenant-id': tenantId,
+          },
         },
-      });
+      );
 
       const balanceResponse = await this.walletsService.getBalance(playerId);
 
@@ -181,6 +185,7 @@ export class PlayersService extends HttpService {
       `/players/${playerId}/restrictions/games`,
       {
         headers: {
+          'x-internal-secret': this.env.players.INTERNAL_SECRET,
           'x-tenant-id': tenantId,
         },
       },
@@ -192,6 +197,7 @@ export class PlayersService extends HttpService {
       `/players/${playerId}/restrictions/producers`,
       {
         headers: {
+          'x-internal-secret': this.env.players.INTERNAL_SECRET,
           'x-tenant-id': tenantId,
         },
       },

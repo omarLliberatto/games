@@ -6,11 +6,6 @@ const config = registerAs('config', () => {
     db: {
       DATABASE_URL: process.env.DATABASE_URL,
     },
-    auth: {
-      JWT_SECRET: process.env.JWT_SECRET,
-      JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN,
-      JWT_EXPIRES_IN_REFRESH: process.env.JWT_EXPIRES_IN_REFRESH,
-    },
     softswiss: {
       CASINO_ID: process.env.SOFTSWISS_CASINO_ID,
       AUTH_TOKEN: process.env.SOFTSWISS_AUTH_TOKEN,

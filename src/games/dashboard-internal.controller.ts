@@ -4,10 +4,9 @@ import {
   Get,
   Headers,
   Query,
-  UnauthorizedException,
+  UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
@@ -18,6 +17,9 @@ import {
   IsOptional,
 } from 'class-validator';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
+import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
+import { Public } from 'src/submodules/sm-play-common';
+
 import { GamesRepository } from './games.repository';
 
 class DashboardBlock1SourceQueryDto {
@@ -44,28 +46,24 @@ class DashboardBlock3SourceQueryDto extends DashboardBlock1SourceQueryDto {
 }
 
 @ApiTags('Games (Internal)')
+@ApiHeader({ name: 'x-internal-secret', required: true })
+@Public()
+@UseGuards(ApiKeyGuard)
 @SkipPlayerBlockedGuard()
 @Controller('internal/games/dashboard')
 export class DashboardInternalController {
-  constructor(
-    private readonly gamesRepository: GamesRepository,
-    private readonly configService: ConfigService,
-  ) {}
+  constructor(private readonly gamesRepository: GamesRepository) {}
 
   @Get('block-1-source')
   @ApiOperation({
     summary: 'Obtener fuente agregada de juegos para dashboard bloque 1',
   })
   @ApiHeader({ name: 'x-tenant-id', required: true })
-  @ApiHeader({ name: 'x-internal-secret', required: true })
   async getBlock1Source(
     @Headers('x-tenant-id') tenantId: string,
-    @Headers('x-internal-secret') internalSecret: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: DashboardBlock1SourceQueryDto,
   ) {
-    this.assertInternalSecret(internalSecret);
-
     if (!tenantId) {
       throw new BadRequestException('x-tenant-id header is required');
     }
@@ -98,15 +96,11 @@ export class DashboardInternalController {
     summary: 'Obtener fuente financiera de juegos para dashboard bloque 2',
   })
   @ApiHeader({ name: 'x-tenant-id', required: true })
-  @ApiHeader({ name: 'x-internal-secret', required: true })
   async getBlock2Source(
     @Headers('x-tenant-id') tenantId: string,
-    @Headers('x-internal-secret') internalSecret: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: DashboardBlock1SourceQueryDto,
   ) {
-    this.assertInternalSecret(internalSecret);
-
     if (!tenantId) {
       throw new BadRequestException('x-tenant-id header is required');
     }
@@ -139,15 +133,11 @@ export class DashboardInternalController {
     summary: 'Obtener rankings y récords de juegos para dashboard bloque 3',
   })
   @ApiHeader({ name: 'x-tenant-id', required: true })
-  @ApiHeader({ name: 'x-internal-secret', required: true })
   async getBlock3Source(
     @Headers('x-tenant-id') tenantId: string,
-    @Headers('x-internal-secret') internalSecret: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: DashboardBlock3SourceQueryDto,
   ) {
-    this.assertInternalSecret(internalSecret);
-
     if (!tenantId) {
       throw new BadRequestException('x-tenant-id header is required');
     }
@@ -174,15 +164,5 @@ export class DashboardInternalController {
       Number(query.top ?? 10),
       query.currency,
     );
-  }
-
-  private assertInternalSecret(providedSecret?: string) {
-    const expectedSecret = this.configService.get<string>(
-      'INTERNAL_API_SECRET',
-    );
-
-    if (!expectedSecret || providedSecret !== expectedSecret) {
-      throw new UnauthorizedException('Invalid internal secret');
-    }
   }
 }

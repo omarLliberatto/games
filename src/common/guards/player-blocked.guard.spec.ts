@@ -92,6 +92,46 @@ describe('PlayerBlockedGuard', () => {
     );
   });
 
+  it('does not run player checks for USERS authorizer requests', async () => {
+    mockReflector(reflector, {
+      playerIdSource: 'header',
+      requireKycLevelOneCheck: false,
+      requirePlayerBlockedCheck: false,
+    });
+
+    await expect(
+      guard.canActivate(buildContext({ headers: { 'x-authorizer': 'USERS' } })),
+    ).resolves.toBe(true);
+    expect(playersService.getPlayerData).not.toHaveBeenCalled();
+  });
+
+  it('uses hydrated player data when x-player-id is absent', async () => {
+    mockReflector(reflector, {
+      playerIdSource: 'header',
+      requireKycLevelOneCheck: false,
+      requirePlayerBlockedCheck: true,
+    });
+    (playersService.getPlayerData as jest.Mock).mockResolvedValue(
+      buildPlayerData({ status: 'ACTIVE' }),
+    );
+
+    await expect(
+      guard.canActivate(
+        buildContext({
+          headers: {
+            'x-authorizer': 'PLAYERS',
+            'x-player-data': JSON.stringify({
+              id: 'player-1',
+              tenant_id: 'tenant-1',
+              username: 'player',
+            }),
+          },
+        }),
+      ),
+    ).resolves.toBe(true);
+    expect(playersService.getPlayerData).toHaveBeenCalledWith('player-1');
+  });
+
   it('blocks self-excluded players with the responsible gaming error contract', async () => {
     mockReflector(reflector, {
       playerIdSource: 'body',
@@ -168,7 +208,9 @@ describe('PlayerBlockedGuard', () => {
   });
 });
 
-function buildContext(): ExecutionContext {
+function buildContext(
+  overrides: { body?: Record<string, unknown>; headers?: Record<string, string> } = {},
+): ExecutionContext {
   return {
     getClass: jest.fn(),
     getHandler: jest.fn(),
@@ -176,8 +218,9 @@ function buildContext(): ExecutionContext {
       getRequest: () => ({
         body: {
           player_id: 'player-1',
+          ...overrides.body,
         },
-        headers: {},
+        headers: overrides.headers ?? {},
       }),
     }),
   } as unknown as ExecutionContext;

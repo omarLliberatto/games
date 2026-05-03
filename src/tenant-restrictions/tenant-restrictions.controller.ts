@@ -22,10 +22,11 @@ import { GetTenantGameExclusionsQuery } from "./queries/impl/get-tenant-game-exc
 import { GetTenantProducerExclusionsQuery } from "./queries/impl/get-tenant-producer-exclusions.query";
 import { RemoveGameExclusionCommand } from "./commands/impl/remove-game-exclusion.command";
 import { RemoveProducerExclusionCommand } from "./commands/impl/remove-producer-exclusion.command";
-import { Public } from "src/submodules/sm-play-common";
+import { RequireAuthorizer } from "src/submodules/sm-play-common";
 
 @UseGuards(JwtGuard)
-@Controller("games/tenant-restrictions")
+@RequireAuthorizer("USERS")
+@Controller("adm/games/tenant-restrictions")
 export class TenantRestrictionsController {
   constructor(
     private readonly commandBus: CommandBus,
@@ -58,7 +59,6 @@ export class TenantRestrictionsController {
   }
 
   @Get("producers")
-  @Public()
   async getProducerExclusions(
     @Query("tenantId", ParseUUIDPipe) tenantId: string,
   ) {
@@ -68,7 +68,6 @@ export class TenantRestrictionsController {
   }
 
   @Post("producers")
-  @Public()
   @HttpCode(HttpStatus.CREATED)
   async addProducerExclusion( @Body(ValidationPipe) dto: AddProducerExclusionDto,) {
     return this.commandBus.execute(
@@ -81,7 +80,6 @@ export class TenantRestrictionsController {
   }
 
   @Delete("producers/:exclusionId")
-  @Public()
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeProducerExclusion(
     @Param("exclusionId", ParseUUIDPipe) exclusionId: string,

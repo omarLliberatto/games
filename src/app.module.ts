@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 
 import { config } from './config';
 import { EnvSchema } from './env-schema';
@@ -11,6 +12,10 @@ import { GamesModule } from './games/games.module';
 import { SyncModule } from './sync/sync.module';
 import { AuthModule } from './auth/auth.module';
 import { OrbitalPlayCommonSubmodule } from './submodules/sm-play-common/common.module';
+import {
+  LambdaAuthorizerGuard,
+  PermissionsGuard,
+} from './submodules/sm-play-common';
 import { ErrorHandlingModule } from './submodules/error-handler/error-handling.module';
 
 import { AppController } from './app.controller';
@@ -52,5 +57,15 @@ import { TrazabilidadModule } from './trazabilidad/trazabilidad.module';
     TrazabilidadModule,
   ],
   controllers: [AppController],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: LambdaAuthorizerGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: PermissionsGuard,
+    },
+  ],
 })
 export class AppModule {}

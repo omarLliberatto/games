@@ -29,6 +29,9 @@ import { Public } from 'src/submodules/sm-play-common';
 
 @Controller('internal/games')
 @ApiTags('Games (Internal)')
+@ApiHeader({ name: 'x-internal-secret', required: true })
+@Public()
+@UseGuards(ApiKeyGuard)
 export class InternalGamesController {
   constructor(
     private readonly prisma: PrismaService,
@@ -55,10 +58,7 @@ export class InternalGamesController {
   }
 
   @Post('rollover-metadata')
-  @Public()
   @SkipPlayerBlockedGuard()
-  @ApiHeader({ name: 'Authorization', required: true })
-  @ApiHeader({ name: 'x-internal-secret', required: false })
   async getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {
     const gameIds = [
       ...new Set(
@@ -121,9 +121,6 @@ export class InternalGamesController {
   }
 
   @Post('transactions/summary')
-  @Public()
-  @UseGuards(ApiKeyGuard)
-  @ApiHeader({ name: 'x-internal-secret', required: true })
   @ApiHeader({ name: 'x-tenant-id', required: true })
   async getTransactionsSummary(
     @Headers('x-tenant-id') tenantId: string,
@@ -138,8 +135,6 @@ export class InternalGamesController {
   }
 
   @Get('players/:playerId/bonus-metrics')
-  @UseGuards(ApiKeyGuard)
-  @ApiHeader({ name: 'x-internal-secret', required: true })
   @ApiHeader({ name: 'x-tenant-id', required: true })
   @ApiQuery({
     name: 'isLifetime',

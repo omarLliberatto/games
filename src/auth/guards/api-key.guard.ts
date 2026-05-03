@@ -1,48 +1,41 @@
 import {
+  CanActivate,
   Injectable,
   ExecutionContext,
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
-import { IS_PUBLIC_KEY } from 'src/auth/decorators/public-api.decorator';
 
 @Injectable()
-export class ApiKeyGuard {
+export class ApiKeyGuard implements CanActivate {
   private readonly logger = new Logger(ApiKeyGuard.name);
   private readonly internalApiSecret: string;
 
-  constructor(
-    private reflector: Reflector,
-    private readonly configService: ConfigService,
-  ) {
-    this.internalApiSecret = this.configService.get<string>(
+  constructor(private readonly configService: ConfigService) {
+    const internalApiSecret = this.configService.get<string>(
       'INTERNAL_API_SECRET',
     );
-    if (!this.internalApiSecret) {
+    if (!internalApiSecret) {
       this.logger.error(
         'INTERNAL_API_SECRET no está definida en las variables de entorno.',
       );
       throw new Error('Error de configuración del servidor.');
     }
+
+    this.internalApiSecret = internalApiSecret;
   }
 
   canActivate(context: ExecutionContext): boolean {
-    return true;
-    const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
-    if (isPublic) return true;
-
     const request = context.switchToHttp().getRequest<Request>();
-    let providedKey = request.headers['x-internal-api-key'];
-
+    const providedKey =
+      this.getHeader(request, 'x-internal-secret') ??
+      this.getHeader(request, 'x-internal-api-key') ??
+      this.getHeader(request, 'x-api-key');
 
     if (!providedKey) {
-      providedKey = request.headers['x-api-key'];
-
-      if (!providedKey)
-        throw new UnauthorizedException('Falta la clave API interna.');
+      throw new UnauthorizedException('Falta la clave API interna.');
     }
 
     if (providedKey !== this.internalApiSecret) {
@@ -50,5 +43,15 @@ export class ApiKeyGuard {
     }
 
     return true;
+  }
+
+  private getHeader(request: Request, key: string): string | undefined {
+    const value = request.headers[key];
+
+    if (Array.isArray(value)) {
+      return value[0];
+    }
+
+    return value;
   }
 }

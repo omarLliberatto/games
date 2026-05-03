@@ -17,7 +17,8 @@ const loggingInterceptor: Interceptor = (next) => async (req) => {
   // Imprime las cabeceras (headers)
   console.log('Cabeceras (Headers):');
   for (const [key, value] of req.header) {
-    console.log(`  ${key}: ${value}`);
+    const loggedValue = key.toLowerCase() === 'authorization' ? '[redacted]' : value;
+    console.log(`  ${key}: ${loggedValue}`);
   }
 
   // Imprime el cuerpo del mensaje (payload) en formato JSON
@@ -69,7 +70,7 @@ export class LiveGamesGrpcService {
       includeRaw: false,
     });
 
-    console.log('📡 Enviando solicitud con cliente Connect y JWT', token);
+    console.log('📡 Enviando solicitud con cliente Connect y JWT');
 
     try {
       const stream = this.client.details(requestPayload, {

@@ -17,11 +17,11 @@ import {
   Header,
   Res,
   ValidationPipe,
+  BadRequestException,
 } from '@nestjs/common';
 import { Decimal } from '@prisma/client/runtime/library';
-import { ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { ApiHeader, ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
-import * as jwt from 'jsonwebtoken';
 
 import { GamesService } from './games.service';
 import {
@@ -46,7 +46,13 @@ import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transacti
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
-import { Public } from 'src/submodules/sm-play-common';
+import {
+  CurrentPlayer,
+  Public,
+  RequireAuthorizer,
+  getTenantIdFromRequest,
+} from 'src/submodules/sm-play-common';
+import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import {
   RequireKycLevelOneCheck,
   SkipPlayerBlockedGuard,
@@ -54,8 +60,8 @@ import {
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
-@Controller('games')
-@Public()
+@Controller()
+@RequireAuthorizer('USERS')
 @ApiTags('Games')
 export class GamesController {
   private readonly logger = new Logger(GamesController.name);
@@ -79,21 +85,37 @@ export class GamesController {
     );
   }
 
-  @Get('internal/search')
+  private resolvePlayerId(request: Request): string {
+    const playerId = request.player?.id;
+
+    if (!playerId) {
+      throw new BadRequestException('x-player-data header is required');
+    }
+
+    return playerId;
+  }
+
+  @Get('internal/games/search')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   @ApiResponse({ status: 200 })
   internalSearch(@Query('term') term: string) {
     this.logger.log(`[Internal Search] Buscando juegos con término: ${term}`);
     return this.gamesService.searchInternal(term);
   }
 
-  @Get('internal/producers')
+  @Get('internal/games/producers')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   @ApiResponse({ status: 200 })
   internalGetProducers() {
     this.logger.log(`[Internal Search] Buscando lista de productores`);
     return this.gamesService.getProducers();
   }
 
-  @Get()
+  @Get('pub/games')
   @Public()
   @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200, type: PaginatedGamesResponse })
@@ -101,24 +123,15 @@ export class GamesController {
     @Query() params: PaginatedGamesDto,
     @Req() request: Request,
     @Headers('x-tenant-id') tenantIdHeader?: string,
-    @Headers('authorization') bearerToken?: string,
+    @CurrentPlayer() player?: { id: string },
   ) {
-    let playerId: string | undefined;
-
-    if (bearerToken) {
-      const token = bearerToken.replace('Bearer ', '');
-      const payload = jwt.decode(token) as { sub: string };
-      playerId = payload?.sub;
-    }
-
-    // Prioridad: Tenant del usuario autenticado (si hay guard) > Header explicito > undefined
-    const tenantId = request.user?.tenantId || tenantIdHeader;
+    const tenantId = getTenantIdFromRequest(request) || tenantIdHeader;
     const deviceType = getRestrictionDeviceType(request, 'games.findAll');
 
-    return this.gamesService.findAll(params, deviceType, tenantId, playerId);
+    return this.gamesService.findAll(params, deviceType, tenantId, player?.id);
   }
 
-  @Get('categories')
+  @Get('pub/games/categories')
   @Public()
   @ApiResponse({ status: 200, type: [CategoriesListResponse] })
   getCategories(@Query() params: GetCategoriesListDto) {
@@ -126,30 +139,21 @@ export class GamesController {
   }
 
   // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼
-  @Get('featured')
+  @Get('pub/games/featured')
   @Public()
   @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200 })
   getFeatured(
     @Headers('x-tenant-id') tenantId: string,
     @Req() request: Request,
-    @Headers('authorization') bearerToken?: string,
+    @CurrentPlayer() player?: { id: string },
   ) {
-    let playerId: string | undefined;
-
-    if (bearerToken) {
-      const token = bearerToken.replace('Bearer ', '');
-      const payload = jwt.decode(token) as { sub: string };
-      playerId = payload?.sub;
-    }
-
-    // Llama al método del repositorio que ya tienes
     const deviceType = getRestrictionDeviceType(request, 'games.featured');
-    return this.gamesService.getFeaturedGames(tenantId, deviceType, playerId);
+    return this.gamesService.getFeaturedGames(tenantId, deviceType, player?.id);
   }
   // ▲▲▲ ----------------------------------------------------------------- ▲▲▲
 
-  @Get(':gameId')
+  @Get('pub/games/:gameId')
   @Public()
   @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200, type: GameListDto })
@@ -158,24 +162,16 @@ export class GamesController {
     @Param('gameId', new ParseUUIDPipe()) gameId: string,
     @Req() request: Request,
     @Headers('x-tenant-id') tenantIdHeader?: string,
-    @Headers('authorization') bearerToken?: string,
+    @CurrentPlayer() player?: { id: string },
   ) {
-    let playerId: string | undefined;
-
-    if (bearerToken) {
-      const token = bearerToken.replace('Bearer ', '');
-      const payload = jwt.decode(token) as { sub: string };
-      playerId = payload?.sub;
-    }
-
-    const tenantId = request.user?.tenantId || tenantIdHeader;
+    const tenantId = getTenantIdFromRequest(request) || tenantIdHeader;
     const deviceType = getRestrictionDeviceType(request, 'games.findById');
 
-    return this.gamesService.findById(gameId, tenantId, deviceType, playerId);
+    return this.gamesService.findById(gameId, tenantId, deviceType, player?.id);
   }
 
-  @UseGuards(JwtGuard)
-  @Post('launch')
+  @RequireAuthorizer('PLAYERS')
+  @Post('cas/games/launch')
   @Header(
     'Cache-Control',
     'no-store, no-cache, must-revalidate, proxy-revalidate',
@@ -191,28 +187,28 @@ export class GamesController {
       request,
       'games.launch',
     );
-    const tenantId = request.user?.tenantId;
+    const tenantId = getTenantIdFromRequest(request);
 
-    const authHeader = request.headers.authorization;
-    const token = authHeader?.replace('Bearer ', '');
+    if (!tenantId) {
+      throw new BadRequestException('x-tenant-id header is required');
+    }
 
     return this.gamesService.getRealLauncher(
       {
         clientType,
         playerIp: IP,
         gameId: body.gameId,
-        playerId: body.playerId,
+        playerId: this.resolvePlayerId(request),
         locale: body.locale,
         restrictionDeviceType,
       },
-      token,
       tenantId,
     );
   }
 
-  @Get('players/:playerId/transactions')
+  @Get('adm/games/players/:playerId/transactions')
   @UseGuards(JwtGuard)
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   getPlayerTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -221,9 +217,9 @@ export class GamesController {
     return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
   }
 
-  @Get('players/:playerId/transactions/export/csv')
+  @Get('adm/games/players/:playerId/transactions/export/csv')
   @UseGuards(JwtGuard)
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   async exportPlayerTransactionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -233,9 +229,9 @@ export class GamesController {
     return this.sendPlayerTransactionsCsv(playerId, tenantId, filters, res);
   }
 
-  @Get('players/:playerId/transactions/export-csv')
+  @Get('adm/games/players/:playerId/transactions/export-csv')
   @UseGuards(JwtGuard)
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   async exportPlayerTransactionsCsvLegacy(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -266,7 +262,7 @@ export class GamesController {
     res.send(csv);
   }
 
-  @Get('players/:playerId/game-sessions')
+  @Get('adm/games/players/:playerId/game-sessions')
   getPlayerGameSessions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -275,10 +271,10 @@ export class GamesController {
     return this.gamesService.getPlayerGameSessions(playerId, tenantId, filters);
   }
 
-  @Get('players/:playerId/last-played')
-  @UseGuards(JwtGuard)
+  @Get('cas/games/players/:playerId/last-played')
+  @RequireAuthorizer('PLAYERS')
   @SkipPlayerBlockedGuard()
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   @ApiResponse({
     status: 200,
     description: 'Returns the last games played by the player',
@@ -289,6 +285,7 @@ export class GamesController {
     @Query() filters: GetLastPlayedGamesDto,
     @Req() request: Request,
   ) {
+    playerId = this.resolvePlayerId(request);
     const deviceType = getRestrictionDeviceType(request, 'games.lastPlayed');
     return this.gamesService.getLastPlayedGames(
       playerId,
@@ -298,7 +295,7 @@ export class GamesController {
     );
   }
 
-  @Get('players/:playerId/game-sessions/export-csv')
+  @Get('adm/games/players/:playerId/game-sessions/export-csv')
   @Header('Content-Type', 'text/csv')
   async exportPlayerGameSessionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
@@ -332,9 +329,9 @@ export class GamesController {
     res.send(csv);
   }
 
-  @Get('players/:playerId/promo-transactions')
+  @Get('adm/games/players/:playerId/promo-transactions')
   @UseGuards(JwtGuard)
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   getPlayerPromoTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Headers('x-tenant-id') tenantId: string,
@@ -347,7 +344,7 @@ export class GamesController {
     );
   }
 
-  @Get('players/:playerId/promo-transactions/export-csv')
+  @Get('adm/games/players/:playerId/promo-transactions/export-csv')
   @Header('Content-Type', 'text/csv')
   async exportPlayerPromoTransactionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
@@ -384,8 +381,10 @@ export class GamesController {
 
   // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---
 
-  @Get('internal/players/:playerId/restrictions/games')
+  @Get('internal/games/players/:playerId/restrictions/games')
   @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   getPlayerGameRestrictions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
@@ -393,8 +392,10 @@ export class GamesController {
     return this.gamesService.getPlayerGameRestrictions(playerId, tenantId);
   }
 
-  @Post('internal/players/restrictions/games')
+  @Post('internal/games/players/restrictions/games')
   @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   @HttpCode(HttpStatus.CREATED)
   addPlayerGameRestriction(
     @Body(new ValidationPipe()) dto: CreatePlayerGameRestrictionDto,
@@ -405,8 +406,10 @@ export class GamesController {
     return this.gamesService.addPlayerGameRestriction(dto);
   }
 
-  @Delete('internal/players/restrictions/games/:restrictionId')
+  @Delete('internal/games/players/restrictions/games/:restrictionId')
   @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   @HttpCode(HttpStatus.NO_CONTENT)
   removePlayerGameRestriction(
     @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
@@ -414,7 +417,10 @@ export class GamesController {
     return this.gamesService.removePlayerGameRestriction(restrictionId);
   }
 
-  @Get('internal/players/:playerId/restrictions/producers')
+  @Get('internal/games/players/:playerId/restrictions/producers')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   getPlayerProducerRestrictions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Query('tenantId', new ParseUUIDPipe()) tenantId: string,
@@ -422,7 +428,10 @@ export class GamesController {
     return this.gamesService.getPlayerProducerRestrictions(playerId, tenantId);
   }
 
-  @Post('internal/players/restrictions/producers')
+  @Post('internal/games/players/restrictions/producers')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   @HttpCode(HttpStatus.CREATED)
   addPlayerProducerRestriction(
     @Body(new ValidationPipe()) dto: CreatePlayerProducerRestrictionDto,
@@ -430,7 +439,10 @@ export class GamesController {
     return this.gamesService.addPlayerProducerRestriction(dto);
   }
 
-  @Delete('internal/players/restrictions/producers/:restrictionId')
+  @Delete('internal/games/players/restrictions/producers/:restrictionId')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
   @HttpCode(HttpStatus.NO_CONTENT)
   removePlayerProducerRestriction(
     @Param('restrictionId', new ParseUUIDPipe()) restrictionId: string,
@@ -439,15 +451,16 @@ export class GamesController {
   }
 
   // --- Endpoints CRUD para Juegos favoritos de Jugador ---
-  @Get('players/:playerId/favorite/games')
-  @UseGuards(JwtGuard)
+  @Get('cas/games/players/:playerId/favorite/games')
+  @RequireAuthorizer('PLAYERS')
   @SkipPlayerBlockedGuard()
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   getPlayerFavoriteGames(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
     @Req() request: Request,
   ) {
-    const tenantId = request.user?.tenantId;
+    playerId = this.resolvePlayerId(request);
+    const tenantId = getTenantIdFromRequest(request);
     const deviceType = getRestrictionDeviceType(request, 'games.favoriteGames');
     return this.gamesService.getPlayerFavoriteGames(
       playerId,
@@ -456,41 +469,49 @@ export class GamesController {
     );
   }
 
-  @Get('players/favorite/games/:favoriteGameId')
-  @UseGuards(JwtGuard)
+  @Get('cas/games/players/favorite/games/:favoriteGameId')
+  @RequireAuthorizer('PLAYERS')
   @SkipPlayerBlockedGuard()
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   getPlayerFavoriteGame(
     @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
     @Req() request: Request,
   ) {
-    const tenantId = request.user?.tenantId;
+    this.resolvePlayerId(request);
+    const tenantId = getTenantIdFromRequest(request);
     return this.gamesService.getPlayerFavoriteGame(favoriteGameId, tenantId);
   }
 
-  @Post('players/favorite/games')
+  @Post('cas/games/players/favorite/games')
+  @RequireAuthorizer('PLAYERS')
   @HttpCode(HttpStatus.CREATED)
   addPlayerFavoriteGame(
     @Body(new ValidationPipe()) dto: CreatePlayerFavoriteGameDto,
+    @Req() request: Request,
   ) {
-    return this.gamesService.addPlayerFavoriteGame(dto);
+    return this.gamesService.addPlayerFavoriteGame({
+      ...dto,
+      playerId: this.resolvePlayerId(request),
+    });
   }
 
-  @Delete('players/favorite/games/:favoriteGameId')
+  @Delete('cas/games/players/favorite/games/:favoriteGameId')
+  @RequireAuthorizer('PLAYERS')
   @HttpCode(HttpStatus.NO_CONTENT)
   removePlayerFavoriteGame(
     @Param('favoriteGameId', new ParseUUIDPipe()) favoriteGameId: string,
+    @Req() request: Request,
   ) {
+    this.resolvePlayerId(request);
     return this.gamesService.removePlayerFavoriteGame(favoriteGameId);
   }
 
   // --- Endpoints CRUD para Juegos destacados de casino (Backoffice / Gestión) ---
   // NOTA: Mantuve estos endpoints "tenants/..." por si los usas para el panel de administración
-  @Get('tenants/:tenantId/featured/games')
-  @Public()
+  @Get('adm/games/tenants/:tenantId/featured/games')
   @UseGuards(JwtGuard)
   @SkipPlayerBlockedGuard()
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   getFeaturedGamesManagement(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Req() request: Request,
@@ -502,10 +523,10 @@ export class GamesController {
     return this.gamesService.getFeaturedGames(tenantId, deviceType);
   }
 
-  @Get('tenants/featured/games/:featuredGameId')
+  @Get('adm/games/tenants/featured/games/:featuredGameId')
   @UseGuards(JwtGuard)
   @SkipPlayerBlockedGuard()
-  @ApiSecurity('access-token')
+  @ApiSecurity('x-authorizer')
   getFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
     @Req() request: Request,
@@ -514,9 +535,9 @@ export class GamesController {
     return this.gamesService.getFeaturedGame(featuredGameId, tenantId);
   }
 
-  @Post('tenants/featured/games')
+  @Post('adm/games/tenants/featured/games')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('x-authorizer')
   @HttpCode(HttpStatus.CREATED)
   addFeatureGame(
     @Body(new ValidationPipe()) dto: CreateFeaturedGameDto,
@@ -529,9 +550,9 @@ export class GamesController {
     );
   }
 
-  @Patch('tenants/:tenantId/featured/games/order')
+  @Patch('adm/games/tenants/:tenantId/featured/games/order')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('x-authorizer')
   reorderFeaturedGames(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Body(new ValidationPipe()) dto: ReorderFeaturedGamesDto,
@@ -545,9 +566,9 @@ export class GamesController {
     );
   }
 
-  @Delete('tenants/featured/games/:featuredGameId')
+  @Delete('adm/games/tenants/featured/games/:featuredGameId')
   @UseGuards(JwtGuard)
-  @ApiSecurity('bearer')
+  @ApiSecurity('x-authorizer')
   @HttpCode(HttpStatus.NO_CONTENT)
   removeFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
@@ -560,23 +581,16 @@ export class GamesController {
     );
   }
 
-  @Get('tenants/:tenantId/featured-public')
+  @Get('pub/games/tenants/:tenantId/featured-public')
+  @Public()
   @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200 })
   getPublicFeaturedGames(
     @Param('tenantId', new ParseUUIDPipe()) tenantId: string,
     @Query('device') device?: string,
-    @Headers('authorization') bearerToken?: string,
+    @CurrentPlayer() player?: { id: string },
   ) {
-    let playerId: string | undefined;
-
-    if (bearerToken) {
-      const token = bearerToken.replace('Bearer ', '');
-      const payload = jwt.decode(token) as { sub: string };
-      playerId = payload?.sub;
-    }
-
-    return this.gamesService.getPublicFeaturedGames(tenantId, device, playerId);
+    return this.gamesService.getPublicFeaturedGames(tenantId, device, player?.id);
   }
 
   private generatePlayerTransactionsCsv(

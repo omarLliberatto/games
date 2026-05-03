@@ -19,10 +19,24 @@ declare global {
         id: string;
         username: string;
         fullName: string;
-        role: string;
+        role: any;
         tenantId?: string;
         [key: string]: any;
       };
+      player?: {
+        id: string;
+        username: string;
+        tenant_id: string;
+        first_name: string;
+        last_name: string;
+        nickname: string;
+        email: string;
+        tenantId?: string;
+        firstName?: string;
+        lastName?: string;
+        [key: string]: any;
+      };
+      authPermissions?: string[];
     }
   }
 }
@@ -55,7 +69,25 @@ async function bootstrap() {
     }),
   );
   app.useGlobalGuards(app.get(PlayerBlockedGuard));
-  app.enableCors({ origin: '*' });
+  app.enableCors({
+    origin: '*',
+    allowedHeaders: [
+      'Accept',
+      'Authorization',
+      'Content-Type',
+      'x-api-key',
+      'x-authorizer',
+      'x-country',
+      'x-internal-api-key',
+      'x-internal-secret',
+      'x-player-data',
+      'x-player-id',
+      'x-region',
+      'x-tenant-id',
+      'x-user-data',
+      'x-user-permissions',
+    ],
+  });
 
   const config = new DocumentBuilder()
     .setTitle('Casino Games API')
@@ -68,14 +100,29 @@ async function bootstrap() {
       },
       'x-api-key',
     )
-    .addBearerAuth(
+    .addApiKey(
       {
-        type: 'http',
-        scheme: 'bearer',
-        name: 'Authoriation',
+        type: 'apiKey',
+        name: 'x-internal-secret',
         in: 'header',
       },
-      'access-token',
+      'x-internal-secret',
+    )
+    .addApiKey(
+      {
+        type: 'apiKey',
+        name: 'x-authorizer',
+        in: 'header',
+      },
+      'x-authorizer',
+    )
+    .addApiKey(
+      {
+        type: 'apiKey',
+        name: 'x-tenant-id',
+        in: 'header',
+      },
+      'x-tenant-id',
     )
     .build();
 

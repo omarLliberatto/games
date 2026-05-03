@@ -21,7 +21,8 @@ import { ProducersListResponse } from './dtos/producers-list.response';
 import { GameProducer } from '@prisma/client';
 import { Public } from 'src/submodules/sm-play-common';
 
-@Controller('producers')
+@Controller('pub/producers')
+@Public()
 @ApiTags('Producers')
 export class ProducersController {
   constructor(private readonly producersService: ProducersService) { }

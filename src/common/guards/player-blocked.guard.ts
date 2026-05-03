@@ -7,7 +7,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import * as jwt from 'jsonwebtoken';
 
 import {
   buildResponsibleGamingRestrictedException,
@@ -15,7 +14,11 @@ import {
 } from '@common/utils/responsible-gaming-restriction';
 
 import { PlayersService } from '../services/players.service';
-import { IS_PUBLIC_KEY } from '../../submodules/sm-play-common/decorators/public.decorator';
+import {
+  getRequestAuthorizer,
+  hydrateRequestIdentity,
+  IS_PUBLIC_KEY,
+} from '../../submodules/sm-play-common';
 
 export const SKIP_PLAYER_BLOCKED_GUARD_KEY = 'skipPlayerBlockedGuard';
 export const REQUIRE_PLAYER_BLOCKED_CHECK_KEY = 'requirePlayerBlockedCheck';
@@ -64,6 +67,12 @@ export class PlayerBlockedGuard implements CanActivate {
     ]);
 
     const request = context.switchToHttp().getRequest();
+    hydrateRequestIdentity(request);
+
+    if (getRequestAuthorizer(request) === 'USERS') {
+      return true;
+    }
+
     let playerId: string | undefined;
 
     if (playerIdSource === 'body') {
@@ -72,18 +81,8 @@ export class PlayerBlockedGuard implements CanActivate {
       playerId = request.headers['x-player-id'];
     }
 
-    // If playerId not found in header/body, try to extract from JWT token
     if (!playerId) {
-      const authHeader = request.headers.authorization;
-      if (authHeader?.startsWith('Bearer ')) {
-        try {
-          const token = authHeader.replace('Bearer ', '');
-          const payload = jwt.decode(token) as { sub: string };
-          playerId = payload?.sub;
-        } catch {
-          // If token decoding fails, continue without playerId
-        }
-      }
+      playerId = request.player?.id;
     }
 
     if (isPublic && !playerId) {
@@ -94,7 +93,7 @@ export class PlayerBlockedGuard implements CanActivate {
       const sourceMessage =
         playerIdSource === 'body'
           ? 'player_id is required in request body'
-          : 'x-player-id header or valid JWT token is required';
+          : 'x-player-id header or x-player-data header is required';
       throw new ForbiddenException(sourceMessage);
     }
 

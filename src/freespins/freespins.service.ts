@@ -19,7 +19,7 @@ export class FreespinsService {
     }
   }
 
-  async issueFreespin(data: IssueFreespinsDto) {
+  async issueFreespin(data: IssueFreespinsDto, tenantId: string) {
     const games = await this.prisma.game.findMany({
       where: {
         id: { in: data.games }
@@ -50,7 +50,7 @@ export class FreespinsService {
         }
       })
 
-      const player = await this.playersService.getById(data.playerId);
+      const player = await this.playersService.getById(data.playerId, tenantId);
 
       await adapter.issue(freespin, player, game)
         .catch(async (error) => {

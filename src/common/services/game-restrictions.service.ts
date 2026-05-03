@@ -1,7 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigType } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
 
 import { type RestrictionDeviceType } from '@common/types/device-type';
+import { config } from 'src/config';
 
 import { CoreHttpService } from './core-http.service';
 
@@ -24,12 +26,14 @@ export interface TenantGlobalStatusResponse {
 export class GameRestrictionsService {
   private readonly logger = new Logger(GameRestrictionsService.name);
 
-  constructor(private coreHttpService: CoreHttpService) {}
+  constructor(
+    private coreHttpService: CoreHttpService,
+    @Inject(config.KEY) private env: ConfigType<typeof config>,
+  ) {}
 
   async checkGameAccess(
     tenantId: string,
     params: CheckGameAccessRequest,
-    authToken?: string,
   ): Promise<CheckGameAccessResponse> {
     try {
       const response = await firstValueFrom(
@@ -38,8 +42,8 @@ export class GameRestrictionsService {
           params,
           {
             headers: {
+              'x-internal-secret': this.env.core.API_KEY,
               'x-tenant-id': tenantId,
-              ...(authToken && { Authorization: `Bearer ${authToken}` }),
             },
           },
         ),
@@ -66,6 +70,7 @@ export class GameRestrictionsService {
           '/game-restrictions/global-status',
           {
             headers: {
+              'x-internal-secret': this.env.core.API_KEY,
               'x-tenant-id': tenantId,
             },
           },

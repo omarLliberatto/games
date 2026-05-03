@@ -3,17 +3,21 @@
 import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { ProducersService } from './producers.service';
 import {
+  ApiHeader,
   ApiOkResponse,
   ApiTags,
   ApiSecurity,
 } from '@nestjs/swagger';
 import { ProducersListResponse } from './dtos/producers-list.response';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
+import { Public } from 'src/submodules/sm-play-common';
 
-@Controller('producers/internal')
+@Controller('internal/producers')
 @ApiTags('Producers (Internal)')
-@UseGuards(ApiKeyGuard) // <-- Protegido por el Guard global
-@ApiSecurity('x-api-key')
+@Public()
+@UseGuards(ApiKeyGuard)
+@ApiHeader({ name: 'x-internal-secret', required: true })
+@ApiSecurity('x-internal-secret')
 export class ProducersInternalController {
   constructor(private readonly producersService: ProducersService) {}
 

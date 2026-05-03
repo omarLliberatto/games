@@ -122,15 +122,10 @@ export class GamesService {
 
   async getRealLauncher(
     params: CreateSessionForUserParams,
-    authToken?: string,
-    tenantId?: string,
+    tenantId: string,
   ) {
-    const player = await this.playersService.getById(
-      params.playerId,
-      authToken,
-    );
+    const player = await this.playersService.getById(params.playerId, tenantId);
     this.playersService.assertKycLevelOneApproved(player.verificationLevel);
-    // TODO: Obtener tenantId del JWT o del contexto del request una vez que este terminado lo de API GATEWAY
 
     // Validar acceso al juego usando el servicio de core
     const accessCheck = await this.gameRestrictionsService.checkGameAccess(
@@ -140,7 +135,6 @@ export class GamesService {
         playerId: player.id,
         deviceType: params.restrictionDeviceType,
       },
-      authToken, // Pasar el token de autenticación
     );
 
     if (!accessCheck.allowed) {

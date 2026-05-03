@@ -1,9 +1,11 @@
-import { Controller, Get, Query, UseGuards } from "@nestjs/common";
+import { Controller, Get, Query } from "@nestjs/common";
 import { QueryBus } from "@nestjs/cqrs";
 import { GetCasinoBetsReportDto } from "./dto/get-casino-bets-report.dto";
 import { GetCasinoBetsReportQuery } from "./queries/impl/get-casino-bets-report.query";
+import { RequireAuthorizer } from "src/submodules/sm-play-common";
 
-@Controller("games/reports/casino-bets")
+@Controller("adm/games/reports/casino-bets")
+@RequireAuthorizer("USERS")
 export class CasinoBetsReportController {
   constructor(private readonly queryBus: QueryBus) {}
 

@@ -1,19 +1,37 @@
-import { Injectable, ExecutionContext } from '@nestjs/common';
-import { AuthGuard } from '@nestjs/passport';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
-import { IS_PUBLIC_KEY } from 'src/auth/decorators/public-api.decorator';
+import {
+  getRequestAuthorizer,
+  hydrateRequestIdentity,
+  IS_PUBLIC_KEY,
+} from 'src/submodules/sm-play-common';
 
 @Injectable()
-export class JwtGuard extends AuthGuard('jwt') {
+export class JwtGuard implements CanActivate {
   constructor(private reflector: Reflector) {
-    super();
   }
 
-  canActivate(context: ExecutionContext) {
-    const isPublic = this.reflector.get(IS_PUBLIC_KEY, context.getHandler());
+  canActivate(context: ExecutionContext): boolean {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+
     if (isPublic) return true;
 
-    return super.canActivate(context);
+    const request = context.switchToHttp().getRequest();
+    hydrateRequestIdentity(request);
+
+    if (getRequestAuthorizer(request) !== 'USERS') {
+      throw new ForbiddenException('Wrong Access Point');
+    }
+
+    return true;
   }
 }

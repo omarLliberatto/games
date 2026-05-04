@@ -46,6 +46,7 @@ import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transacti
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
+import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
 import {
   CurrentPlayer,
   Public,
@@ -136,6 +137,14 @@ export class GamesController {
   @ApiResponse({ status: 200, type: [CategoriesListResponse] })
   getCategories(@Query() params: GetCategoriesListDto) {
     return this.gamesService.getCategories(params);
+  }
+
+  @Post('games/rollover-metadata')
+  @Public()
+  @SkipPlayerBlockedGuard()
+  @ApiResponse({ status: 200 })
+  getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {
+    return this.gamesService.getRolloverMetadata(body);
   }
 
   // ▼▼▼ NUEVA RUTA: Debe ir ANTES de :gameId para evitar conflicto de UUID ▼▼▼

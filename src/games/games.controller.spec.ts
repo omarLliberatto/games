@@ -1,4 +1,7 @@
+import { PATH_METADATA } from '@nestjs/common/constants';
 import { Decimal } from '@prisma/client/runtime/library';
+import { SKIP_PLAYER_BLOCKED_GUARD_KEY } from '@common/guards/player-blocked.guard';
+import { IS_PUBLIC_KEY } from 'src/submodules/sm-play-common';
 
 import { GamesController } from './games.controller';
 import { GamesService } from './games.service';
@@ -8,6 +11,7 @@ describe('GamesController', () => {
 
   const gamesService = {
     getRealLauncher: jest.fn(),
+    getRolloverMetadata: jest.fn(),
     getPlayerTransactionsExport: jest.fn(),
   } as unknown as GamesService;
 
@@ -103,6 +107,36 @@ describe('GamesController', () => {
     expect(res.send).toHaveBeenCalledWith(
       'Fecha/Hora,Tenant,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
     );
+  });
+
+  it('exposes rollover metadata as a public games endpoint', () => {
+    const handler = GamesController.prototype.getRolloverMetadata;
+
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(
+      'games/rollover-metadata',
+    );
+    expect(Reflect.getMetadata(IS_PUBLIC_KEY, handler)).toBe(true);
+    expect(Reflect.getMetadata(SKIP_PLAYER_BLOCKED_GUARD_KEY, handler)).toBe(
+      true,
+    );
+  });
+
+  it('delegates rollover metadata lookup to the service', async () => {
+    const body = {
+      gameIds: ['game-1'],
+      categories: ['Slots'],
+    };
+    const response = {
+      games: [],
+      categories: [{ category: 'slots', exists: true }],
+      missingGameIds: ['game-1'],
+      missingCategories: [],
+    };
+
+    (gamesService.getRolloverMetadata as jest.Mock).mockResolvedValue(response);
+
+    await expect(controller.getRolloverMetadata(body)).resolves.toBe(response);
+    expect(gamesService.getRolloverMetadata).toHaveBeenCalledWith(body);
   });
 
   it('passes launch locale from request body to the service', () => {

@@ -12,37 +12,11 @@ describe('InternalGamesController', () => {
   });
 
   it('returns missing rollover metadata from configured games and categories', async () => {
-    const prisma = {
-      game: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            id: 'game-1',
-            externalId: 'external-1',
-            codeName: 'slot-game',
-            producerName: 'Provider',
-            title: 'Slot Game',
-            category: 'slots',
-            theme: 'classic',
-            live: false,
-            active: true,
-            thumbnails: {},
-            producer: {
-              id: 'producer-1',
-              name: 'Provider',
-              thumbnails: {},
-            },
-          },
-        ]),
-      },
+    const body = {
+      gameIds: ['game-1', 'missing-game'],
+      categories: ['Slots', 'invalid-category'],
     };
-    const controller = new InternalGamesController(prisma as any, {} as any);
-
-    await expect(
-      controller.getRolloverMetadata({
-        gameIds: ['game-1', 'missing-game'],
-        categories: ['Slots', 'invalid-category'],
-      }),
-    ).resolves.toEqual({
+    const response = {
       games: [
         {
           id: 'game-1',
@@ -65,32 +39,19 @@ describe('InternalGamesController', () => {
       categories: [{ category: 'slots', exists: true }],
       missingGameIds: ['missing-game'],
       missingCategories: ['invalid-category'],
-    });
+    };
+    const gamesService = {
+      getRolloverMetadata: jest.fn().mockResolvedValue(response),
+    };
+    const controller = new InternalGamesController(
+      {} as any,
+      gamesService as any,
+    );
 
-    expect(prisma.game.findMany).toHaveBeenCalledWith({
-      where: {
-        id: { in: ['game-1', 'missing-game'] },
-        active: true,
-      },
-      select: {
-        id: true,
-        externalId: true,
-        codeName: true,
-        producerName: true,
-        title: true,
-        category: true,
-        theme: true,
-        live: true,
-        active: true,
-        thumbnails: true,
-        producer: {
-          select: {
-            id: true,
-            name: true,
-            thumbnails: true,
-          },
-        },
-      },
-    });
+    await expect(controller.getRolloverMetadata(body)).resolves.toEqual(
+      response,
+    );
+
+    expect(gamesService.getRolloverMetadata).toHaveBeenCalledWith(body);
   });
 });

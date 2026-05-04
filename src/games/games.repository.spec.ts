@@ -316,6 +316,85 @@ describe('GamesRepository', () => {
       }),
     ]);
   });
+
+  it('returns rollover metadata from configured games and categories', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.game.findMany.mockResolvedValue([
+      {
+        id: 'game-1',
+        externalId: 'external-1',
+        codeName: 'slot-game',
+        producerName: 'Provider',
+        title: 'Slot Game',
+        category: 'slots',
+        theme: 'classic',
+        live: false,
+        active: true,
+        thumbnails: {},
+        producer: {
+          id: 'producer-1',
+          name: 'Provider',
+          thumbnails: {},
+        },
+      },
+    ]);
+
+    await expect(
+      repository.getRolloverMetadata({
+        gameIds: [' game-1 ', 'missing-game', 'game-1'],
+        categories: ['Slots', 'invalid-category', 'slots'],
+      }),
+    ).resolves.toEqual({
+      games: [
+        {
+          id: 'game-1',
+          externalId: 'external-1',
+          codeName: 'slot-game',
+          producerName: 'Provider',
+          title: 'Slot Game',
+          category: 'slots',
+          theme: 'classic',
+          live: false,
+          active: true,
+          thumbnails: {},
+          producer: {
+            id: 'producer-1',
+            name: 'Provider',
+            thumbnails: {},
+          },
+        },
+      ],
+      categories: [{ category: 'slots', exists: true }],
+      missingGameIds: ['missing-game'],
+      missingCategories: ['invalid-category'],
+    });
+
+    expect(prisma.game.findMany).toHaveBeenCalledWith({
+      where: {
+        id: { in: ['game-1', 'missing-game'] },
+        active: true,
+      },
+      select: {
+        id: true,
+        externalId: true,
+        codeName: true,
+        producerName: true,
+        title: true,
+        category: true,
+        theme: true,
+        live: true,
+        active: true,
+        thumbnails: true,
+        producer: {
+          select: {
+            id: true,
+            name: true,
+            thumbnails: true,
+          },
+        },
+      },
+    });
+  });
 });
 
 function buildGame(overrides: Record<string, unknown>) {

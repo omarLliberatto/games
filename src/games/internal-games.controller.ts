@@ -11,7 +11,6 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { GameCategory } from '@prisma/client';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
@@ -59,64 +58,7 @@ export class InternalGamesController {
   @Post('rollover-metadata')
   @SkipPlayerBlockedGuard()
   async getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {
-    const gameIds = [
-      ...new Set(
-        (body.gameIds ?? []).map((gameId) => gameId.trim()).filter(Boolean),
-      ),
-    ];
-    const categories = [
-      ...new Set(
-        (body.categories ?? [])
-          .map((category) => category.trim().toLowerCase())
-          .filter(Boolean),
-      ),
-    ];
-
-    const games = gameIds.length
-      ? await this.prisma.game.findMany({
-          where: {
-            id: { in: gameIds },
-            active: true,
-          },
-          select: {
-            id: true,
-            externalId: true,
-            codeName: true,
-            producerName: true,
-            title: true,
-            category: true,
-            theme: true,
-            live: true,
-            active: true,
-            thumbnails: true,
-            producer: {
-              select: {
-                id: true,
-                name: true,
-                thumbnails: true,
-              },
-            },
-          },
-        })
-      : [];
-
-    const validCategories = new Set<string>(Object.values(GameCategory));
-    const foundGameIds = new Set(games.map((game) => game.id));
-    const foundCategories = categories.filter((category) =>
-      validCategories.has(category),
-    );
-
-    return {
-      games,
-      categories: foundCategories.map((category) => ({
-        category,
-        exists: true,
-      })),
-      missingGameIds: gameIds.filter((gameId) => !foundGameIds.has(gameId)),
-      missingCategories: categories.filter(
-        (category) => !validCategories.has(category),
-      ),
-    };
+    return this.gamesService.getRolloverMetadata(body);
   }
 
   @Post('transactions/summary')

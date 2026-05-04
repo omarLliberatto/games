@@ -31,6 +31,7 @@ import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { ReorderFeaturedGamesDto } from './dtos/reorder-featured-games.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 import { GetPlayersTransactionsSummaryDto } from './dtos/get-players-transactions-summary.dto';
+import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
 
 export type LaunchGamePlayer = {
   id: string;
@@ -93,6 +94,10 @@ export class GamesService {
 
   getCategories(params: GetCategoriesListDto) {
     return this.gamesRepository.getCategories(params);
+  }
+
+  getRolloverMetadata(body: RolloverMetadataRequestDto) {
+    return this.gamesRepository.getRolloverMetadata(body);
   }
 
   getDemoLauncher(

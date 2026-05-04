@@ -20,7 +20,7 @@ import {
 } from './dtos/game.response';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
-import { Prisma, TransactionStatus } from '@prisma/client';
+import { GameCategory, Prisma, TransactionStatus } from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
@@ -32,6 +32,7 @@ import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transacti
 import { GetPlayerGameSessionsDto } from './dtos/get-player-game-sessions.dto';
 import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 import { GetPlayersTransactionsSummaryDto } from './dtos/get-players-transactions-summary.dto';
+import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
 
 import { PlayersService } from '@common/services/players.service';
 import { type RestrictionDeviceType } from '@common/types/device-type';
@@ -948,6 +949,67 @@ export class GamesRepository {
 
         return c.category.toLowerCase().includes(params.search?.toLowerCase());
       });
+  }
+
+  async getRolloverMetadata(body: RolloverMetadataRequestDto) {
+    const gameIds = [
+      ...new Set(
+        (body.gameIds ?? []).map((gameId) => gameId.trim()).filter(Boolean),
+      ),
+    ];
+    const categories = [
+      ...new Set(
+        (body.categories ?? [])
+          .map((category) => category.trim().toLowerCase())
+          .filter(Boolean),
+      ),
+    ];
+
+    const games = gameIds.length
+      ? await this.prisma.game.findMany({
+          where: {
+            id: { in: gameIds },
+            active: true,
+          },
+          select: {
+            id: true,
+            externalId: true,
+            codeName: true,
+            producerName: true,
+            title: true,
+            category: true,
+            theme: true,
+            live: true,
+            active: true,
+            thumbnails: true,
+            producer: {
+              select: {
+                id: true,
+                name: true,
+                thumbnails: true,
+              },
+            },
+          },
+        })
+      : [];
+
+    const validCategories = new Set<string>(Object.values(GameCategory));
+    const foundGameIds = new Set(games.map((game) => game.id));
+    const foundCategories = categories.filter((category) =>
+      validCategories.has(category),
+    );
+
+    return {
+      games,
+      categories: foundCategories.map((category) => ({
+        category,
+        exists: true,
+      })),
+      missingGameIds: gameIds.filter((gameId) => !foundGameIds.has(gameId)),
+      missingCategories: categories.filter(
+        (category) => !validCategories.has(category),
+      ),
+    };
   }
 
   async createSessionForPlayer(data: CreateSessionForUserParams) {

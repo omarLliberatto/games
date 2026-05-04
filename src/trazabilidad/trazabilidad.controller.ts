@@ -13,7 +13,7 @@ import { RequireAuthorizer } from 'src/submodules/sm-play-common';
 
 @ApiTags('Trazabilidad')
 @RequireAuthorizer('USERS')
-@Controller('adm/trazabilidad')
+@Controller('trazabilidad')
 @SkipPlayerBlockedGuard()
 export class TrazabilidadController {
   private readonly logger = new Logger(TrazabilidadController.name);

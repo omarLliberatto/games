@@ -26,7 +26,7 @@ import { RequireAuthorizer } from "src/submodules/sm-play-common";
 
 @UseGuards(JwtGuard)
 @RequireAuthorizer("USERS")
-@Controller("adm/games/tenant-restrictions")
+@Controller("games/tenant-restrictions")
 export class TenantRestrictionsController {
   constructor(
     private readonly commandBus: CommandBus,

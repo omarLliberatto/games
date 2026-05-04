@@ -4,7 +4,7 @@ import { GetCasinoBetsReportDto } from "./dto/get-casino-bets-report.dto";
 import { GetCasinoBetsReportQuery } from "./queries/impl/get-casino-bets-report.query";
 import { RequireAuthorizer } from "src/submodules/sm-play-common";
 
-@Controller("adm/games/reports/casino-bets")
+@Controller("games/reports/casino-bets")
 @RequireAuthorizer("USERS")
 export class CasinoBetsReportController {
   constructor(private readonly queryBus: QueryBus) {}

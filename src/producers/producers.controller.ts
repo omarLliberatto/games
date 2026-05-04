@@ -20,7 +20,7 @@ import { ProducersListResponse } from './dtos/producers-list.response';
 import { GameProducer } from '@prisma/client';
 import { Public } from 'src/submodules/sm-play-common';
 
-@Controller('pub/producers')
+@Controller('producers')
 @Public()
 @ApiTags('Producers')
 export class ProducersController {

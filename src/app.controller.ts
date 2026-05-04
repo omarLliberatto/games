@@ -14,13 +14,13 @@ import { Public, RequireAuthorizer } from './submodules/sm-play-common';
 export class AppController {
   constructor(private prisma: PrismaService) {}
 
-  @Get('pub/health')
+  @Get('health')
   @Public()
   healthCheck() {
     return { status: 'ok' };
   }
 
-  @Get('adm/logs')
+  @Get('logs')
   async getLogs(
     @Query() query: { page?: number; count?: number; path?: string },
   ) {

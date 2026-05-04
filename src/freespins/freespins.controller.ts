@@ -11,7 +11,7 @@ import { FreespinsService } from './freespins.service';
 import { ApiTags } from '@nestjs/swagger';
 import { RequireAuthorizer } from 'src/submodules/sm-play-common';
 
-@Controller('adm/freespins')
+@Controller('freespins')
 @RequireAuthorizer('USERS')
 @ApiTags('Freespins')
 export class FreespinsController {

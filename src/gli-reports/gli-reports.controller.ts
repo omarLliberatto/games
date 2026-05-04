@@ -13,7 +13,7 @@ import { Response } from 'express';
 import { GLIReportsService } from './gli-reports.service';
 import { RequireAuthorizer } from 'src/submodules/sm-play-common';
 
-@Controller('adm/gli-reports')
+@Controller('gli-reports')
 @RequireAuthorizer('USERS')
 @ApiTags('GLI Reports')
 export class GLIReportsController {

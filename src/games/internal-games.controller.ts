@@ -3,7 +3,6 @@ import {
   Body,
   Controller,
   Get,
-  Headers,
   Param,
   ParseUUIDPipe,
   Post,
@@ -121,21 +120,21 @@ export class InternalGamesController {
   }
 
   @Post('transactions/summary')
-  @ApiHeader({ name: 'x-tenant-id', required: true })
+  @ApiQuery({ name: 'tenantId', required: true })
   async getTransactionsSummary(
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Body(new ValidationPipe({ transform: true, whitelist: true }))
     body: GetPlayersTransactionsSummaryDto,
   ) {
     if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
+      throw new BadRequestException('tenantId query parameter is required');
     }
 
     return this.gamesService.getPlayersTransactionsSummary(tenantId, body);
   }
 
   @Get('players/:playerId/bonus-metrics')
-  @ApiHeader({ name: 'x-tenant-id', required: true })
+  @ApiQuery({ name: 'tenantId', required: true })
   @ApiQuery({
     name: 'isLifetime',
     required: false,
@@ -163,11 +162,11 @@ export class InternalGamesController {
   @ApiOkResponse({ type: PlayerBonusMetricsResponseDto })
   async getPlayerBonusMetrics(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() query: BonusMetricsQueryDto,
   ) {
     if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
+      throw new BadRequestException('tenantId query parameter is required');
     }
 
     if (!query?.currency) {

@@ -186,8 +186,8 @@ export class PlayersService extends HttpService {
       {
         headers: {
           'x-internal-secret': this.env.players.INTERNAL_SECRET,
-          'x-tenant-id': tenantId,
         },
+        params: { tenantId },
       },
     );
   }
@@ -198,8 +198,8 @@ export class PlayersService extends HttpService {
       {
         headers: {
           'x-internal-secret': this.env.players.INTERNAL_SECRET,
-          'x-tenant-id': tenantId,
         },
+        params: { tenantId },
       },
     );
   }

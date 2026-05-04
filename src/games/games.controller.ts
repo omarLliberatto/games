@@ -9,7 +9,6 @@ import {
   UseGuards,
   Logger,
   Param,
-  Headers,
   Delete,
   ParseUUIDPipe,
   HttpCode,
@@ -122,7 +121,7 @@ export class GamesController {
   findAll(
     @Query() params: PaginatedGamesDto,
     @Req() request: Request,
-    @Headers('x-tenant-id') tenantIdHeader?: string,
+    @Query('tenantId') tenantIdHeader?: string,
     @CurrentPlayer() player?: { id: string },
   ) {
     const tenantId = getTenantIdFromRequest(request) || tenantIdHeader;
@@ -144,7 +143,7 @@ export class GamesController {
   @SkipPlayerBlockedGuard()
   @ApiResponse({ status: 200 })
   getFeatured(
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Req() request: Request,
     @CurrentPlayer() player?: { id: string },
   ) {
@@ -161,7 +160,7 @@ export class GamesController {
   getGameById(
     @Param('gameId', new ParseUUIDPipe()) gameId: string,
     @Req() request: Request,
-    @Headers('x-tenant-id') tenantIdHeader?: string,
+    @Query('tenantId') tenantIdHeader?: string,
     @CurrentPlayer() player?: { id: string },
   ) {
     const tenantId = getTenantIdFromRequest(request) || tenantIdHeader;
@@ -211,7 +210,7 @@ export class GamesController {
   @ApiSecurity('x-authorizer')
   getPlayerTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerTransactionsDto,
   ) {
     return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
@@ -222,7 +221,7 @@ export class GamesController {
   @ApiSecurity('x-authorizer')
   async exportPlayerTransactionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerTransactionsDto,
     @Res() res: Response,
   ) {
@@ -234,7 +233,7 @@ export class GamesController {
   @ApiSecurity('x-authorizer')
   async exportPlayerTransactionsCsvLegacy(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerTransactionsDto,
     @Res() res: Response,
   ) {
@@ -265,7 +264,7 @@ export class GamesController {
   @Get('adm/games/players/:playerId/game-sessions')
   getPlayerGameSessions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerGameSessionsDto,
   ) {
     return this.gamesService.getPlayerGameSessions(playerId, tenantId, filters);
@@ -281,7 +280,7 @@ export class GamesController {
   })
   getLastPlayedGames(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetLastPlayedGamesDto,
     @Req() request: Request,
   ) {
@@ -299,7 +298,7 @@ export class GamesController {
   @Header('Content-Type', 'text/csv')
   async exportPlayerGameSessionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerGameSessionsDto,
     @Req() request: Request,
     @Res() res: Response,
@@ -334,7 +333,7 @@ export class GamesController {
   @ApiSecurity('x-authorizer')
   getPlayerPromoTransactions(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerPromoTransactionsDto,
   ) {
     return this.gamesService.getPlayerPromoTransactions(
@@ -348,7 +347,7 @@ export class GamesController {
   @Header('Content-Type', 'text/csv')
   async exportPlayerPromoTransactionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query() filters: GetPlayerPromoTransactionsDto,
     @Req() request: Request,
     @Res() res: Response,

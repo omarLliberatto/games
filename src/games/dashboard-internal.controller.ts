@@ -2,12 +2,11 @@ import {
   BadRequestException,
   Controller,
   Get,
-  Headers,
   Query,
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiHeader, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsDateString,
@@ -58,14 +57,14 @@ export class DashboardInternalController {
   @ApiOperation({
     summary: 'Obtener fuente agregada de juegos para dashboard bloque 1',
   })
-  @ApiHeader({ name: 'x-tenant-id', required: true })
+  @ApiQuery({ name: 'tenantId', required: true })
   async getBlock1Source(
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: DashboardBlock1SourceQueryDto,
   ) {
     if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
+      throw new BadRequestException('tenantId query parameter is required');
     }
 
     const dateFrom = new Date(query.dateFrom);
@@ -95,14 +94,14 @@ export class DashboardInternalController {
   @ApiOperation({
     summary: 'Obtener fuente financiera de juegos para dashboard bloque 2',
   })
-  @ApiHeader({ name: 'x-tenant-id', required: true })
+  @ApiQuery({ name: 'tenantId', required: true })
   async getBlock2Source(
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: DashboardBlock1SourceQueryDto,
   ) {
     if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
+      throw new BadRequestException('tenantId query parameter is required');
     }
 
     const dateFrom = new Date(query.dateFrom);
@@ -132,14 +131,14 @@ export class DashboardInternalController {
   @ApiOperation({
     summary: 'Obtener rankings y récords de juegos para dashboard bloque 3',
   })
-  @ApiHeader({ name: 'x-tenant-id', required: true })
+  @ApiQuery({ name: 'tenantId', required: true })
   async getBlock3Source(
-    @Headers('x-tenant-id') tenantId: string,
+    @Query('tenantId') tenantId: string,
     @Query(new ValidationPipe({ transform: true, whitelist: true }))
     query: DashboardBlock3SourceQueryDto,
   ) {
     if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
+      throw new BadRequestException('tenantId query parameter is required');
     }
 
     const dateFrom = new Date(query.dateFrom);

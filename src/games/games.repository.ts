@@ -836,10 +836,8 @@ export class GamesRepository {
       const url = `${this.env.core.SERVICE_URL}/game-restrictions/effective`;
       const response = await firstValueFrom(
         this.httpService.get<any>(url, {
-          headers: {
-            'x-tenant-id': tenantId,
-          },
           params: {
+            tenantId,
             ...(restrictedDevice && { deviceType: restrictedDevice }),
             ...(playerId && { playerId }),
           },

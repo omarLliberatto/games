@@ -7,7 +7,6 @@ import {
   Post,
   HttpCode,
   Body,
-  Headers
 } from '@nestjs/common';
 import { ProducersService } from './producers.service';
 import {
@@ -32,7 +31,7 @@ export class ProducersController {
   @ApiOkResponse({ type: [ProducersListResponse] })
   async getAll(
     @Query() params: GetProducersListDto,
-    @Headers('x-tenant-id') tenantIdHeader?: string
+    @Query('tenantId') tenantIdHeader?: string
   ) {
     return this.producersService.getAll(params, tenantIdHeader);
   }

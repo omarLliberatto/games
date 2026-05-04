@@ -43,8 +43,8 @@ export class GameRestrictionsService {
           {
             headers: {
               'x-internal-secret': this.env.core.API_KEY,
-              'x-tenant-id': tenantId,
             },
+            params: { tenantId },
           },
         ),
       );
@@ -71,8 +71,8 @@ export class GameRestrictionsService {
           {
             headers: {
               'x-internal-secret': this.env.core.API_KEY,
-              'x-tenant-id': tenantId,
             },
+            params: { tenantId },
           },
         ),
       );

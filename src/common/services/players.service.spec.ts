@@ -61,8 +61,8 @@ describe('PlayersService', () => {
     expect(getSpy).toHaveBeenCalledWith('/players/internal/player/player-1', {
       headers: {
         'x-internal-secret': 'internal-secret',
-        'x-tenant-id': 'tenant-1',
       },
+      params: { tenantId: 'tenant-1' },
     });
   });
 

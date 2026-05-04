@@ -97,8 +97,7 @@ export class WalletsInternalService extends HttpService {
       {
         headers: {
           ...this.getInternalHeaders(),
-          'x-tenant-id': tenantId,
-        }
+        },
       },
     );
 

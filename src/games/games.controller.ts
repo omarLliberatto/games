@@ -18,6 +18,7 @@ import {
   ValidationPipe,
   BadRequestException,
 } from '@nestjs/common';
+import { ClientType } from '@prisma/client';
 import { Decimal } from '@prisma/client/runtime/library';
 import { ApiHeader, ApiResponse, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
@@ -205,6 +206,52 @@ export class GamesController {
     );
   }
 
+  @Post('internal/games/launch')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  @Header(
+    'Cache-Control',
+    'no-store, no-cache, must-revalidate, proxy-revalidate',
+  )
+  @Header('Pragma', 'no-cache')
+  @Header('Expires', '0')
+  async launchGameInternal(
+    @Body()
+    body: {
+      gameId: string;
+      playerId: string;
+      tenantId?: string;
+      ip?: string;
+      playerIp?: string;
+      clientType?: ClientType;
+      locale?: string;
+    },
+    @Query('tenantId') tenantIdQuery?: string,
+  ) {
+    const tenantId = body.tenantId || tenantIdQuery;
+    if (!tenantId) {
+      throw new BadRequestException('tenantId is required');
+    }
+
+    const response = (await this.gamesService.getRealLauncher(
+      {
+        clientType: body.clientType || ClientType.desktop,
+        playerIp: body.playerIp || body.ip || '127.0.0.1',
+        gameId: body.gameId,
+        playerId: body.playerId,
+        locale: body.locale,
+        restrictionDeviceType:
+          body.clientType === ClientType.mobile ? 'mobile' : 'desktop',
+      },
+      tenantId,
+    )) as { launch_url?: string; launchUrl?: string };
+
+    return {
+      launchUrl: response.launchUrl || response.launch_url,
+    };
+  }
+
   @Get('games/players/:playerId/transactions')
   @UseGuards(JwtGuard)
   @ApiSecurity('x-authorizer')
@@ -376,6 +423,77 @@ export class GamesController {
     );
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.send(csv);
+  }
+
+  @Get('internal/games/players/:playerId/transactions')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  getPlayerTransactionsInternal(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId') tenantId: string,
+    @Query() filters: GetPlayerTransactionsDto,
+  ) {
+    return this.gamesService.getPlayerTransactions(playerId, tenantId, filters);
+  }
+
+  @Get('internal/games/players/:playerId/transactions/export-csv')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  async exportPlayerTransactionsCsvInternal(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId') tenantId: string,
+    @Query() filters: GetPlayerTransactionsDto,
+    @Res() res: Response,
+  ) {
+    return this.sendPlayerTransactionsCsv(playerId, tenantId, filters, res);
+  }
+
+  @Get('internal/games/players/:playerId/game-sessions/export-csv')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  @Header('Content-Type', 'text/csv')
+  async exportPlayerGameSessionsCsvInternal(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId') tenantId: string,
+    @Query() filters: GetPlayerGameSessionsDto,
+    @Req() request: Request,
+    @Res() res: Response,
+  ) {
+    return this.exportPlayerGameSessionsCsv(playerId, tenantId, filters, request, res);
+  }
+
+  @Get('internal/games/players/:playerId/promo-transactions')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  getPlayerPromoTransactionsInternal(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId') tenantId: string,
+    @Query() filters: GetPlayerPromoTransactionsDto,
+  ) {
+    return this.gamesService.getPlayerPromoTransactions(
+      playerId,
+      tenantId,
+      filters,
+    );
+  }
+
+  @Get('internal/games/players/:playerId/promo-transactions/export-csv')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  @ApiHeader({ name: 'x-internal-secret', required: true })
+  @Header('Content-Type', 'text/csv')
+  async exportPlayerPromoTransactionsCsvInternal(
+    @Param('playerId', new ParseUUIDPipe()) playerId: string,
+    @Query('tenantId') tenantId: string,
+    @Query() filters: GetPlayerPromoTransactionsDto,
+    @Req() request: Request,
+    @Res() res: Response,
+  ) {
+    return this.exportPlayerPromoTransactionsCsv(playerId, tenantId, filters, request, res);
   }
 
   // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---

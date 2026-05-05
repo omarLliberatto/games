@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { config } from 'src/config';
@@ -6,39 +6,38 @@ import { config } from 'src/config';
 import { Client, createClient, Interceptor } from '@connectrpc/connect';
 import { createGrpcTransport } from '@connectrpc/connect-node';
 
-import { LiveGamesService } from 'src/gen/softswiss-live-games_connect';
 import { DetailsRequest } from 'src/gen/softswiss-live-games_pb';
+import { LiveGamesService } from 'src/gen/softswiss-live-games_connect';
+
+const liveGamesGrpcLogger = new Logger('LiveGamesGrpcService');
 
 const loggingInterceptor: Interceptor = (next) => async (req) => {
-  console.log('=============== NUEVA REQUEST SALIENTE ===============');
-  console.log(`Servicio: ${req.service.typeName}`);
-  console.log(`Método: ${req.method.name}`);
+  const headers = Object.fromEntries(
+    Array.from(req.header).map(([key, value]) => [
+      key,
+      key.toLowerCase() === 'authorization' ? '[REDACTED]' : value,
+    ]),
+  );
+  const payload =
+    'toJsonString' in req.message
+      ? req.message.toJsonString()
+      : '[stream payload]';
 
-  // Imprime las cabeceras (headers)
-  console.log('Cabeceras (Headers):');
-  for (const [key, value] of req.header) {
-    const loggedValue = key.toLowerCase() === 'authorization' ? '[redacted]' : value;
-    console.log(`  ${key}: ${loggedValue}`);
-  }
+  liveGamesGrpcLogger.log(
+    `[SOFTSWISS LIVE GAMES] outbound grpc request ${JSON.stringify({
+      service: req.service.typeName,
+      method: req.method.name,
+      headers,
+      payload,
+    })}`,
+  );
 
-  // Imprime el cuerpo del mensaje (payload) en formato JSON
-  if ('toJsonString' in req.message) {
-    // Si es un objeto único, lo convertimos a JSON.
-    console.log('Cuerpo (Payload):', req.message.toJsonString());
-  } else {
-    // Si es un stream, solo informamos que es un stream.
-    console.log(
-      'Cuerpo (Payload): Es un stream de mensajes, no se puede mostrar el contenido completo aquí.',
-    );
-  }
-  console.log('====================================================');
-
-  // Continúa con el envío de la solicitud
   return await next(req);
 };
 
 @Injectable()
 export class LiveGamesGrpcService {
+  private readonly logger = new Logger(LiveGamesGrpcService.name);
   private client: Client<typeof LiveGamesService>;
 
   constructor(
@@ -70,7 +69,7 @@ export class LiveGamesGrpcService {
       includeRaw: false,
     });
 
-    console.log('📡 Enviando solicitud con cliente Connect y JWT');
+    this.logger.log('[SOFTSWISS LIVE GAMES] subscribing with Connect client');
 
     try {
       const stream = this.client.details(requestPayload, {
@@ -78,14 +77,21 @@ export class LiveGamesGrpcService {
       });
 
       for await (const response of stream) {
-        console.log(
-          '✅ Conexión exitosa. Recibiendo datos:',
-          response.tables.length,
-          'mesas.',
+        this.logger.log(
+          `[SOFTSWISS LIVE GAMES] details received ${JSON.stringify({
+            tableCount: response.tables.length,
+          })}`,
         );
       }
     } catch (err) {
-      console.error('❌ Error con el cliente Connect:', err);
+      this.logger.error(
+        `[SOFTSWISS LIVE GAMES] Connect client error ${JSON.stringify({
+          error:
+            err instanceof Error
+              ? { name: err.name, message: err.message }
+              : err,
+        })}`,
+      );
     }
   }
 }

@@ -73,6 +73,24 @@ export class SessionsBetsService {
     clientType: ClientType,
   ) {
     try {
+      this.logger.log(
+        `[SOFTSWISS BETWIN] start ${JSON.stringify({
+          gameId: data.game_id,
+          playerId: data.player_id,
+          roundId: data.round_id,
+          sessionPayload: data.session_payload,
+          currency: data.currency,
+          playerIp,
+          clientType,
+          transactions: data.transactions?.map((transaction) => ({
+            id: transaction.id,
+            type: transaction.type,
+            amount: transaction.amount,
+            betType: transaction.bet_type,
+          })),
+        })}`,
+      );
+
       let linkedSession: PlayerGameSession | null = null;
       let resolvedGame: Game | null = null;
       let tenantId: string | null = null;
@@ -82,6 +100,15 @@ export class SessionsBetsService {
         restrictionDeviceType: RestrictionDeviceType;
       } | null = null;
       if (!data.session_payload) {
+        this.logger.log(
+          `[SOFTSWISS BETWIN] no session_payload, resolving last session ${JSON.stringify(
+            {
+              gameId: data.game_id,
+              playerId: data.player_id,
+            },
+          )}`,
+        );
+
         const lastSession =
           await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
             data.game_id,
@@ -104,11 +131,36 @@ export class SessionsBetsService {
             restrictionDeviceType:
               mapClientTypeToRestrictionDeviceType(clientType),
           };
+
+          this.logger.log(
+            `[SOFTSWISS BETWIN] pending session creation ${JSON.stringify({
+              gameId: pendingSessionCreation.gameId,
+              gameExternalId: data.game_id,
+              tenantId: pendingSessionCreation.tenantId,
+              restrictionDeviceType:
+                pendingSessionCreation.restrictionDeviceType,
+            })}`,
+          );
         } else {
           linkedSession = lastSession;
           tenantId = lastSession.tenantId;
+
+          this.logger.log(
+            `[SOFTSWISS BETWIN] linked last session ${JSON.stringify({
+              sessionId: linkedSession.id,
+              gameId: linkedSession.gameId,
+              tenantId,
+              restrictionDeviceType: linkedSession.restrictionDeviceType,
+            })}`,
+          );
         }
       } else {
+        this.logger.log(
+          `[SOFTSWISS BETWIN] resolving session by payload ${JSON.stringify({
+            sessionPayload: data.session_payload,
+          })}`,
+        );
+
         const sessionById = await this.sessionsBetsRepository.findSessionById(
           data.session_payload,
         );
@@ -121,6 +173,15 @@ export class SessionsBetsService {
         }
         linkedSession = sessionById;
         tenantId = sessionById.tenantId;
+
+        this.logger.log(
+          `[SOFTSWISS BETWIN] linked payload session ${JSON.stringify({
+            sessionId: linkedSession.id,
+            gameId: linkedSession.gameId,
+            tenantId,
+            restrictionDeviceType: linkedSession.restrictionDeviceType,
+          })}`,
+        );
       }
 
       if (!tenantId) {
@@ -139,11 +200,28 @@ export class SessionsBetsService {
         throw new NotFoundException('Game not found');
       }
 
+      this.logger.log(
+        `[SOFTSWISS BETWIN] game resolved ${JSON.stringify({
+          gameId: resolvedGame.id,
+          gameExternalId: resolvedGame.externalId,
+          tenantId,
+        })}`,
+      );
+
       const exclusionCheck =
         await this.gamesRepository.isGameExcludedByExternalId(
           data.game_id,
           tenantId,
         );
+
+      this.logger.log(
+        `[SOFTSWISS BETWIN] exclusion check ${JSON.stringify({
+          gameExternalId: data.game_id,
+          tenantId,
+          isExcluded: exclusionCheck.isExcluded,
+          reason: exclusionCheck.reason,
+        })}`,
+      );
 
       if (exclusionCheck.isExcluded) {
         throw new ForbiddenException({
@@ -159,6 +237,14 @@ export class SessionsBetsService {
       }
 
       if (this.hasBetTransactions(data)) {
+        this.logger.log(
+          `[SOFTSWISS BETWIN] checking bet restrictions ${JSON.stringify({
+            playerId: data.player_id,
+            tenantId,
+            gameId: linkedSession?.gameId ?? pendingSessionCreation?.gameId,
+          })}`,
+        );
+
         const playerData = await this.playersService.getPlayerData(
           data.player_id,
         );
@@ -181,6 +267,13 @@ export class SessionsBetsService {
         if (globalStatus.allGamesBlocked) {
           throw this.buildAllGamesBlockedException();
         }
+
+        this.logger.log(
+          `[SOFTSWISS BETWIN] tenant global status ${JSON.stringify({
+            tenantId,
+            allGamesBlocked: globalStatus.allGamesBlocked,
+          })}`,
+        );
 
         const resolvedRestrictionDeviceType = this.resolveRestrictionDeviceType(
           linkedSession,
@@ -208,6 +301,17 @@ export class SessionsBetsService {
       }
 
       if (!linkedSession && pendingSessionCreation) {
+        this.logger.log(
+          `[SOFTSWISS BETWIN] creating linked session ${JSON.stringify({
+            gameId: pendingSessionCreation.gameId,
+            playerId: data.player_id,
+            tenantId: pendingSessionCreation.tenantId,
+            playerIp,
+            clientType,
+            restrictionDeviceType: pendingSessionCreation.restrictionDeviceType,
+          })}`,
+        );
+
         linkedSession = await this.gamesRepository.createSessionForPlayer({
           gameId: pendingSessionCreation.gameId,
           playerId: data.player_id,
@@ -216,6 +320,14 @@ export class SessionsBetsService {
           restrictionDeviceType: pendingSessionCreation.restrictionDeviceType,
           tenantId: pendingSessionCreation.tenantId,
         });
+
+        this.logger.log(
+          `[SOFTSWISS BETWIN] linked session created ${JSON.stringify({
+            sessionId: linkedSession.id,
+            gameId: linkedSession.gameId,
+            tenantId: linkedSession.tenantId,
+          })}`,
+        );
       }
 
       if (!linkedSession) {
@@ -239,6 +351,16 @@ export class SessionsBetsService {
           return acc;
         return acc + Number(transaction.amount);
       }, 0);
+
+      this.logger.log(
+        `[SOFTSWISS BETWIN] balance before processing ${JSON.stringify({
+          playerId: data.player_id,
+          currency: data.currency,
+          beforePlayerBalance,
+          totalBetAmount,
+          sessionId: linkedSession.id,
+        })}`,
+      );
 
       if (Number(beforePlayerBalance) < totalBetAmount)
         throw new BadRequestException({
@@ -274,8 +396,28 @@ export class SessionsBetsService {
 
       const orderedTransactions = [...bets, ...wins, ...others];
 
+      this.logger.log(
+        `[SOFTSWISS BETWIN] ordered transactions ${JSON.stringify({
+          betCount: bets.length,
+          winCount: wins.length,
+          otherCount: others.length,
+          orderedTransactionIds: orderedTransactions.map(
+            (transaction) => transaction.id,
+          ),
+        })}`,
+      );
+
       for (const transaction of orderedTransactions) {
         let result: HandledTransactionResult | null = null;
+        this.logger.log(
+          `[SOFTSWISS BETWIN] processing transaction ${JSON.stringify({
+            transactionId: transaction.id,
+            type: transaction.type,
+            amount: transaction.amount,
+            currentBalance,
+          })}`,
+        );
+
         if (transaction.type.toUpperCase() === SessionTransactionType.BET) {
           result = await this.executePlayerGameTransaction(
             () =>
@@ -344,10 +486,31 @@ export class SessionsBetsService {
           handledTransactions.push(result.transaction);
           currentBalance =
             result.finalBalance ?? result.transaction.balanceAfter.toFixed(12);
+          this.logger.log(
+            `[SOFTSWISS BETWIN] transaction handled ${JSON.stringify({
+              transactionId: transaction.id,
+              casinoTransactionId: result.transaction.id,
+              type: result.transaction.type,
+              status: result.transaction.status,
+              created: result.created,
+              currentBalance,
+            })}`,
+          );
         }
       }
       // No necesitamos volver a llamar al servicio de balances si ya tenemos el balance final
       const finalBalance = currentBalance;
+
+      this.logger.log(
+        `[SOFTSWISS BETWIN] completed ${JSON.stringify({
+          playerId: data.player_id,
+          roundId: data.round_id,
+          sessionId: linkedSession.id,
+          handledTransactionCount: handledTransactions.length,
+          pendingWinCount: pendingWins.length,
+          finalBalance,
+        })}`,
+      );
 
       return {
         balance: finalBalance,
@@ -383,8 +546,24 @@ export class SessionsBetsService {
         typeof error.response === 'object' &&
         'data' in error.response
       ) {
-        console.error(error.response.data);
+        this.logger.error(
+          `[SOFTSWISS BETWIN] axios error ${JSON.stringify({
+            responseData: error.response.data,
+          })}`,
+        );
       }
+      this.logger.error(
+        `[SOFTSWISS BETWIN] failed ${JSON.stringify({
+          playerId: data.player_id,
+          gameId: data.game_id,
+          roundId: data.round_id,
+          sessionPayload: data.session_payload,
+          error:
+            error instanceof Error
+              ? { name: error.name, message: error.message }
+              : error,
+        })}`,
+      );
       throw error;
     }
   }

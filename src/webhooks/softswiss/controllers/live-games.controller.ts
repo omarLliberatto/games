@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Logger, UseGuards } from '@nestjs/common';
 import { ApiHeader } from '@nestjs/swagger';
 
 import { LiveGamesGrpcService } from '../services/live-games.service';
@@ -12,13 +12,17 @@ import { Public } from 'src/submodules/sm-play-common';
 @ApiHeader({ name: 'x-internal-secret', required: true })
 @SkipPlayerBlockedGuard()
 export class LiveGamesController {
+  private readonly logger = new Logger(LiveGamesController.name);
+
   constructor(private liveGamesService: LiveGamesGrpcService) {}
 
   @Get('subscribe-games')
   subscribeToGameDetails() {
-    console.log('🔌 Subscribing to live game details...');
+    this.logger.log('[SOFTSWISS LIVE GAMES] subscribe-games received');
 
     this.liveGamesService.subscribeToGameDetails();
+
+    this.logger.log('[SOFTSWISS LIVE GAMES] subscribe-games dispatched');
 
     return { message: 'Subscription attempt sent. Check logs.' };
   }

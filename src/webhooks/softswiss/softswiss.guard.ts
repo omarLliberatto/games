@@ -11,8 +11,12 @@ import { createHmac } from 'crypto';
 import { Observable } from 'rxjs';
 import { config } from 'src/config';
 
+import { getRequestContext } from './utils/webhook-debug-log.util';
+
 @Injectable()
 export class SoftswissGuard implements CanActivate {
+  private readonly logger = new Logger(SoftswissGuard.name);
+
   constructor(@Inject(config.KEY) private env: ConfigType<typeof config>) {}
 
   canActivate(
@@ -32,14 +36,24 @@ export class SoftswissGuard implements CanActivate {
     const expectedSignature = this.createSignature(body);
     const signature = request.headers['x-request-sign'];
 
-    if (!signature)
+    if (!signature) {
+      this.logger.warn(
+        `[SOFTSWISS WEBHOOK] signature missing ${JSON.stringify(
+          getRequestContext(request),
+        )}`,
+      );
       throw new BadRequestException({
         isRaw: true,
         body: forbiddenResponse,
       });
+    }
 
     if (signature !== expectedSignature) {
-      Logger.error('SIGNATURE DOES NOT MATCH');
+      this.logger.error(
+        `[SOFTSWISS WEBHOOK] signature mismatch ${JSON.stringify(
+          getRequestContext(request),
+        )}`,
+      );
       throw new BadRequestException({
         isRaw: true,
         body: forbiddenResponse,
@@ -52,7 +66,7 @@ export class SoftswissGuard implements CanActivate {
   createSignature(body: any) {
     body = body || 'null';
     body = typeof body === 'string' ? body : JSON.stringify(body);
-    
+
     const keyFirst = createHmac('sha256', this.env.softswiss.AUTH_TOKEN)
       .update(body)
       .digest('hex');

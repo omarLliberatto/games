@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import {
   GameSessionTransaction,
@@ -49,6 +49,8 @@ export interface PendingWinResult {
 
 @Injectable()
 export class SessionsBetsRepository {
+  private readonly logger = new Logger(SessionsBetsRepository.name);
+
   constructor(
     private prisma: PrismaService,
     private walletsService: WalletsInternalService,
@@ -533,7 +535,14 @@ export class SessionsBetsRepository {
         },
       },
     });
-    console.log('session ' + JSON.stringify(session));
+    this.logger.log(
+      `[SOFTSWISS ROLLOVER] session resolved ${JSON.stringify({
+        sessionId: transaction.sessionId,
+        playerId: session?.playerId ?? null,
+        tenantId: session?.tenantId ?? null,
+        gameId: session?.gameId ?? null,
+      })}`,
+    );
     if (!session) {
       return null;
     }

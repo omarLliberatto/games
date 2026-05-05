@@ -1,4 +1,13 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Logger,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { Request } from 'express';
 
 import { PromoBetRequest } from '../types/promo/promo-bet';
 import { PromoWinRequest } from '../types/promo/promo-win';
@@ -18,6 +27,11 @@ import {
   RequirePlayerBlockedCheck,
 } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { Public } from 'src/submodules/sm-play-common';
+import {
+  logSoftswissWebhookError,
+  logSoftswissWebhookReceived,
+  logSoftswissWebhookSuccess,
+} from '../utils/webhook-debug-log.util';
 
 @Controller('softswiss')
 @Public()
@@ -26,6 +40,8 @@ import { Public } from 'src/submodules/sm-play-common';
 @ApiExcludeController()
 @SkipPlayerBlockedGuard()
 export class PromoController {
+  private readonly logger = new Logger(PromoController.name);
+
   constructor(private promoService: PromoService) {}
 
   @Post('/v2/a8r_casino.Promo/Bet')
@@ -34,8 +50,11 @@ export class PromoController {
   @RequireKycLevelOneCheck()
   PromoBet(
     @Body() body: PromoBetRequest,
+    @Req() request: Request,
   ): Promise<PromoBet_Win_RollbackResponse> {
-    return this.promoService.handleBet(body);
+    return this.handleWebhook('Promo/Bet', request, body, () =>
+      this.promoService.handleBet(body),
+    );
   }
 
   @Post('/v2/a8r_casino.Promo/Win')
@@ -43,21 +62,65 @@ export class PromoController {
   @RequirePlayerBlockedCheck('body')
   PromoWin(
     @Body() body: PromoWinRequest,
+    @Req() request: Request,
   ): Promise<PromoBet_Win_RollbackResponse> {
-    return this.promoService.handleWin(body);
+    return this.handleWebhook('Promo/Win', request, body, () =>
+      this.promoService.handleWin(body),
+    );
   }
 
   @Post('/v2/a8r_casino.Promo/Prize')
   @HttpCode(200)
-  PromoPrize(@Body() body: PromoPrizeRequest): Promise<PromoPrizeResponse> {
-    return this.promoService.handlePrize(body);
+  PromoPrize(
+    @Body() body: PromoPrizeRequest,
+    @Req() request: Request,
+  ): Promise<PromoPrizeResponse> {
+    return this.handleWebhook('Promo/Prize', request, body, () =>
+      this.promoService.handlePrize(body),
+    );
   }
 
   @Post('/v2/a8r_casino.Promo/Rollback')
   @HttpCode(200)
   PromoRollback(
     @Body() body: PromoRollbackRequest,
+    @Req() request: Request,
   ): Promise<PromoBet_Win_RollbackResponse> {
-    return this.promoService.handleRollback(body);
+    return this.handleWebhook('Promo/Rollback', request, body, () =>
+      this.promoService.handleRollback(body),
+    );
+  }
+
+  private async handleWebhook<T>(
+    webhook: string,
+    request: Request,
+    body: unknown,
+    handler: () => Promise<T>,
+  ) {
+    const metadata = this.getPromoLogMetadata(body);
+    logSoftswissWebhookReceived(this.logger, webhook, request, body, metadata);
+
+    try {
+      const response = await handler();
+      logSoftswissWebhookSuccess(this.logger, webhook, response, metadata);
+      return response;
+    } catch (error) {
+      logSoftswissWebhookError(this.logger, webhook, error, metadata);
+      throw error;
+    }
+  }
+
+  private getPromoLogMetadata(body: unknown) {
+    const payload = body as Record<string, unknown>;
+
+    return {
+      id: payload.id,
+      originalId: payload.original_id,
+      playerId: payload.player_id,
+      currency: payload.currency,
+      provider: payload.provider,
+      campaignId: payload.campaign_id,
+      amount: payload.amount,
+    };
   }
 }

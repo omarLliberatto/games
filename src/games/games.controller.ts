@@ -115,46 +115,6 @@ export class GamesController {
     return normalized;
   }
 
-  private getIpHeaderCandidates(request: Request) {
-    return {
-      forwarded: request.headers.forwarded,
-      trueClientIp: request.headers['true-client-ip'],
-      xClientIp: request.headers['x-client-ip'],
-      xEnvoyExternalAddress: request.headers['x-envoy-external-address'],
-      xForwardedFor: request.headers['x-forwarded-for'],
-      xOriginalForwardedFor: request.headers['x-original-forwarded-for'],
-      xRealIp: request.headers['x-real-ip'],
-    };
-  }
-
-  private getSanitizedHeaders(headers: Request['headers']) {
-    return Object.fromEntries(
-      Object.entries(headers)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, value]) => [
-          key,
-          this.isSensitiveHeader(key) ? '[REDACTED]' : value,
-        ]),
-    );
-  }
-
-  private isSensitiveHeader(header: string) {
-    const normalized = header.toLowerCase();
-
-    return (
-      normalized === 'authorization' ||
-      normalized === 'cookie' ||
-      normalized === 'set-cookie' ||
-      normalized === 'x-api-key' ||
-      normalized === 'x-internal-secret' ||
-      normalized === 'x-player-data' ||
-      normalized === 'x-user-data' ||
-      normalized === 'x-user-permissions' ||
-      normalized.includes('secret') ||
-      normalized.includes('token')
-    );
-  }
-
   private resolveActor(req: any): string {
     return (
       req.user?.email ||
@@ -281,22 +241,6 @@ export class GamesController {
     }
 
     const playerId = this.resolvePlayerId(request);
-
-    this.logger.log(
-      `[LAUNCH] controller request ${JSON.stringify({
-        gameId: body.gameId,
-        tenantId,
-        playerId,
-        locale: body.locale,
-        requestIp: request.ip,
-        forwardedFor: request.headers['x-forwarded-for'],
-        playerIp,
-        ipHeaders: this.getIpHeaderCandidates(request),
-        headers: this.getSanitizedHeaders(request.headers),
-        clientType,
-        restrictionDeviceType,
-      })}`,
-    );
 
     return this.gamesService.getRealLauncher(
       {

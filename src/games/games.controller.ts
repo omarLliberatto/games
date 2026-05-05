@@ -190,7 +190,6 @@ export class GamesController {
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   @RequireKycLevelOneCheck()
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
-    console.log('LaunchGame Request Body:', JSON.stringify(body));
     const IP = request.ip;
     const { clientType, restrictionDeviceType } = getClientDeviceContext(
       request,
@@ -202,12 +201,28 @@ export class GamesController {
       throw new BadRequestException('x-tenant-id header is required');
     }
 
+    const playerId = this.resolvePlayerId(request);
+
+    this.logger.log(
+      `[LAUNCH] controller request ${JSON.stringify({
+        gameId: body.gameId,
+        tenantId,
+        playerId,
+        locale: body.locale,
+        requestIp: request.ip,
+        forwardedFor: request.headers['x-forwarded-for'],
+        extractedIp: this.extractIp(request),
+        clientType,
+        restrictionDeviceType,
+      })}`,
+    );
+
     return this.gamesService.getRealLauncher(
       {
         clientType,
         playerIp: IP,
         gameId: body.gameId,
-        playerId: this.resolvePlayerId(request),
+        playerId,
         locale: body.locale,
         restrictionDeviceType,
       },

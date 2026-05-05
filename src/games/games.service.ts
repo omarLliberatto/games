@@ -129,10 +129,42 @@ export class GamesService {
     params: CreateSessionForUserParams,
     tenantId: string,
   ) {
+    this.logger.log(
+      `[LAUNCH] service start ${JSON.stringify({
+        gameId: params.gameId,
+        playerId: params.playerId,
+        tenantId,
+        clientType: params.clientType,
+        restrictionDeviceType: params.restrictionDeviceType,
+        playerIp: params.playerIp,
+        locale: params.locale,
+      })}`,
+    );
+
     const player = await this.playersService.getById(params.playerId, tenantId);
+    this.logger.log(
+      `[LAUNCH] player resolved ${JSON.stringify({
+        playerId: player.id,
+        tenantId,
+        verificationLevel: player.verificationLevel,
+        country: player.country,
+        currency: player.currency,
+        dateOfBirthValid: !Number.isNaN(player.date_of_birth.getTime()),
+        registeredAtValid: !Number.isNaN(player.createdAt.getTime()),
+      })}`,
+    );
+
     this.playersService.assertKycLevelOneApproved(player.verificationLevel);
 
     // Validar acceso al juego usando el servicio de core
+    this.logger.log(
+      `[LAUNCH] checking core game access ${JSON.stringify({
+        gameId: params.gameId,
+        playerId: player.id,
+        tenantId,
+        deviceType: params.restrictionDeviceType,
+      })}`,
+    );
     const accessCheck = await this.gameRestrictionsService.checkGameAccess(
       tenantId,
       {
@@ -141,16 +173,42 @@ export class GamesService {
         deviceType: params.restrictionDeviceType,
       },
     );
+    this.logger.log(
+      `[LAUNCH] core game access result ${JSON.stringify({
+        gameId: params.gameId,
+        playerId: player.id,
+        tenantId,
+        allowed: accessCheck.allowed,
+        reason: accessCheck.reason,
+      })}`,
+    );
 
     if (!accessCheck.allowed) {
       throw new ForbiddenException(accessCheck.reason || 'Game is restricted');
     }
 
+    this.logger.log(
+      `[LAUNCH] checking local game access ${JSON.stringify({
+        gameId: params.gameId,
+        playerId: player.id,
+        tenantId,
+        deviceType: params.restrictionDeviceType,
+      })}`,
+    );
     const checkAccessInGames = await this.checkAccessInGames(
       player.id,
       params.gameId,
       tenantId,
       params.restrictionDeviceType,
+    );
+    this.logger.log(
+      `[LAUNCH] local game access result ${JSON.stringify({
+        gameId: params.gameId,
+        playerId: player.id,
+        tenantId,
+        hasAccess: checkAccessInGames.hasAccess,
+        reason: checkAccessInGames.reason,
+      })}`,
     );
 
     if (!checkAccessInGames.hasAccess) {
@@ -159,11 +217,29 @@ export class GamesService {
       );
     }
 
+    this.logger.log(
+      `[LAUNCH] creating session ${JSON.stringify({
+        gameId: params.gameId,
+        playerId: player.id,
+        tenantId,
+        playerIp: params.playerIp,
+      })}`,
+    );
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
       playerId: player.id,
       tenantId: tenantId,
     });
+    this.logger.log(
+      `[LAUNCH] session created ${JSON.stringify({
+        sessionId: session.id,
+        gameId: session.gameId,
+        externalGameId: session.game.externalId,
+        playerCountry: session.playerCountry,
+        playerId: session.playerId,
+        tenantId: session.tenantId,
+      })}`,
+    );
 
     // --- FIX: Mapear 'player' (del mock) a 'LaunchGamePlayer' ---
     const [firstname, ...lastnameParts] = player.fullname.split(' ');
@@ -197,17 +273,66 @@ export class GamesService {
       casino_id: this.env.softswiss.CASINO_ID,
     };
 
-    this.logger.log(`[LAUNCH REAL]: ${JSON.stringify(payload)} `);
+    this.logger.log(
+      `[LAUNCH] softswiss request ${JSON.stringify({
+        endpoint: '/v2/casino_a8r.Launcher/Real',
+        casinoIdConfigured: Boolean(this.env.softswiss.CASINO_ID),
+        hostConfigured: Boolean(this.env.softswiss.HOST),
+        returnUrlConfigured: Boolean(process.env.GAMES_LIST_URL),
+        depositUrlConfigured: Boolean(process.env.GAMES_LIST_URL),
+        game: payload.game,
+        clientType: payload.client_type,
+        jurisdiction: payload.jurisdiction,
+        sessionPayload: payload.session_payload,
+        ip: payload.ip,
+        locale: payload.locale,
+        player: {
+          id: requestPlayer.id,
+          country: requestPlayer.country,
+          currency: requestPlayer.currency,
+          hasNickname: Boolean(requestPlayer.nickname),
+          dateOfBirthValid: !Number.isNaN(
+            requestPlayer.date_of_birth.getTime(),
+          ),
+          registeredAtValid: !Number.isNaN(
+            requestPlayer.registered_at.getTime(),
+          ),
+        },
+      })}`,
+    );
 
     return lastValueFrom(
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
-        map((response) => response.data),
+        map((response) => {
+          this.logger.log(
+            `[LAUNCH] softswiss success ${JSON.stringify({
+              status: response.status,
+              hasLaunchUrl: Boolean(
+                response.data?.launch_url || response.data?.launchUrl,
+              ),
+              responseKeys:
+                response.data && typeof response.data === 'object'
+                  ? Object.keys(response.data)
+                  : [],
+            })}`,
+          );
+          return response.data;
+        }),
         catchError((error) => {
           const status = error.response?.status ?? 500;
           const message =
             error.response?.data?.message ??
             error.response?.data ??
             'Error launching real game';
+
+          this.logger.error(
+            `[LAUNCH] softswiss error ${JSON.stringify({
+              status,
+              message: error.message,
+              responseData: error.response?.data,
+              responseHeaders: error.response?.headers,
+            })}`,
+          );
 
           throw new HttpException(message, status);
         }),

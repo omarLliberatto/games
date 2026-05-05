@@ -21,7 +21,6 @@ export class BetWinRequest {
   @ApiProperty() player_id: string;
   @ApiProperty() finished?: boolean;
   @ApiProperty() transactions: RequestTransaction[];
-  @ApiProperty() session_id?: string;
   @ApiProperty() session_payload?: string;
 }
 

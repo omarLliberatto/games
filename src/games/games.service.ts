@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   HttpException,
   Inject,
   Injectable,
@@ -14,7 +13,6 @@ import { config } from 'src/config';
 import { PlayersService } from '@common/services/players.service';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 import { GameRestrictionsService } from '@common/services/game-restrictions.service';
-import { type Player } from '@common/types/player';
 import { type RestrictionDeviceType } from '@common/types/device-type';
 
 import { GamesRepository } from './games.repository';
@@ -35,15 +33,15 @@ import { GetLastPlayedGamesDto } from './dtos/get-last-played-games.dto';
 import { GetPlayersTransactionsSummaryDto } from './dtos/get-players-transactions-summary.dto';
 import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
 
-export type LaunchGameAccount = {
+export type LaunchGamePlayer = {
   id: string;
+  email?: string;
   firstname: string;
   lastname: string;
   nickname: string;
-  date_of_birth: string;
-  registered_at: string;
+  date_of_birth: Date;
+  registered_at: Date;
   country: string;
-  tags: string[];
   currency: string;
 };
 
@@ -152,7 +150,7 @@ export class GamesService {
         country: player.country,
         currency: player.currency,
         dateOfBirthValid: !Number.isNaN(player.date_of_birth.getTime()),
-        registeredAtValid: !Number.isNaN(player.registered_at.getTime()),
+        registeredAtValid: !Number.isNaN(player.createdAt.getTime()),
       })}`,
     );
 
@@ -243,21 +241,36 @@ export class GamesService {
       })}`,
     );
 
-    const account = this.buildLaunchAccount(player);
+    // --- FIX: Mapear 'player' (del mock) a 'LaunchGamePlayer' ---
+    const [firstname, ...lastnameParts] = player.fullname.split(' ');
+    const lastname = lastnameParts.join(' ');
+
+    const requestPlayer: LaunchGamePlayer = {
+      id: player.id,
+      firstname: firstname || '',
+      lastname: lastname || '',
+      nickname: player.nickname,
+      date_of_birth: new Date(player.date_of_birth), // Convertir string a Date
+      registered_at: player.createdAt, // createdAt ya es Date
+      country: player.country,
+      currency: player.currency,
+    };
+    // --- Fin del Fix ---
 
     const payload = {
-      casino_id: this.env.softswiss.CASINO_ID,
-      game: session.game.externalId,
-      locale: params.locale ?? 'es',
       ip: params.playerIp,
+      game: session.game.externalId,
       client_type: params.clientType,
+      jurisdiction: player.country,
+      session_payload: session.id,
+
+      player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
+      locale: params.locale ?? 'es',
       urls: {
         return_url: process.env.GAMES_LIST_URL,
         deposit_url: process.env.GAMES_LIST_URL,
       },
-      account,
-      jurisdiction: account.country,
-      session_id: session.id,
+      casino_id: this.env.softswiss.CASINO_ID,
     };
 
     this.logger.log(
@@ -270,19 +283,20 @@ export class GamesService {
         game: payload.game,
         clientType: payload.client_type,
         jurisdiction: payload.jurisdiction,
-        sessionId: payload.session_id,
+        sessionPayload: payload.session_payload,
         ip: payload.ip,
         locale: payload.locale,
-        account: {
-          id: account.id,
-          country: account.country,
-          currency: account.currency,
-          hasFirstname: Boolean(account.firstname),
-          hasLastname: Boolean(account.lastname),
-          hasNickname: Boolean(account.nickname),
-          tagsCount: account.tags.length,
-          dateOfBirthValid: Boolean(account.date_of_birth),
-          registeredAtValid: Boolean(account.registered_at),
+        player: {
+          id: requestPlayer.id,
+          country: requestPlayer.country,
+          currency: requestPlayer.currency,
+          hasNickname: Boolean(requestPlayer.nickname),
+          dateOfBirthValid: !Number.isNaN(
+            requestPlayer.date_of_birth.getTime(),
+          ),
+          registeredAtValid: !Number.isNaN(
+            requestPlayer.registered_at.getTime(),
+          ),
         },
       })}`,
     );
@@ -306,10 +320,10 @@ export class GamesService {
         }),
         catchError((error) => {
           const status = error.response?.status ?? 500;
-          const message = this.getProviderErrorMessage(
-            error.response?.data,
-            'Error launching real game',
-          );
+          const message =
+            error.response?.data?.message ??
+            error.response?.data ??
+            'Error launching real game';
 
           this.logger.error(
             `[LAUNCH] softswiss error ${JSON.stringify({
@@ -320,126 +334,10 @@ export class GamesService {
             })}`,
           );
 
-          throw new HttpException({ message }, status);
+          throw new HttpException(message, status);
         }),
       ),
     );
-  }
-
-  private buildLaunchAccount(player: Player): LaunchGameAccount {
-    const fullnameParts = player.fullname.trim().split(/\s+/).filter(Boolean);
-    const firstname =
-      player.firstname?.trim() ||
-      fullnameParts[0] ||
-      player.nickname?.trim() ||
-      player.username?.trim() ||
-      '';
-    const lastname =
-      player.lastname?.trim() ||
-      fullnameParts.slice(1).join(' ') ||
-      firstname;
-    const nickname =
-      player.nickname?.trim() || player.username?.trim() || firstname;
-    const country = player.country?.trim().toUpperCase() || '';
-    const currency = player.currency?.trim().toUpperCase() || '';
-
-    const account: LaunchGameAccount = {
-      id: player.id,
-      firstname,
-      lastname,
-      nickname,
-      date_of_birth: this.formatLaunchDate(
-        player.date_of_birth,
-        'date_of_birth',
-      ),
-      registered_at: this.formatLaunchDate(
-        player.registered_at,
-        'registered_at',
-        player.createdAt,
-      ),
-      country,
-      tags: [],
-      currency,
-    };
-
-    this.assertLaunchAccount(account);
-
-    return account;
-  }
-
-  private assertLaunchAccount(account: LaunchGameAccount) {
-    const missingFields = [
-      ['id', account.id],
-      ['firstname', account.firstname],
-      ['lastname', account.lastname],
-      ['nickname', account.nickname],
-      ['date_of_birth', account.date_of_birth],
-      ['registered_at', account.registered_at],
-      ['country', account.country],
-      ['currency', account.currency],
-    ]
-      .filter(([, value]) => !value)
-      .map(([field]) => field);
-
-    if (missingFields.length > 0) {
-      throw new BadRequestException(
-        `Player is missing launch account fields: ${missingFields.join(', ')}`,
-      );
-    }
-  }
-
-  private formatLaunchDate(value: Date, fieldName: string, fallback?: Date) {
-    const date = this.getValidDate(value) ?? this.getValidDate(fallback);
-
-    if (!date) {
-      throw new BadRequestException(`Player ${fieldName} is invalid`);
-    }
-
-    return date.toISOString();
-  }
-
-  private getValidDate(value?: Date) {
-    const date = value instanceof Date ? value : value ? new Date(value) : null;
-
-    if (!date || Number.isNaN(date.getTime())) {
-      return null;
-    }
-
-    return date;
-  }
-
-  private getProviderErrorMessage(data: unknown, fallback: string) {
-    if (typeof data === 'string') {
-      return data;
-    }
-
-    if (!data || typeof data !== 'object') {
-      return fallback;
-    }
-
-    const response = data as {
-      message?: unknown;
-      msg?: unknown;
-      meta?: { api_message?: unknown };
-    };
-
-    if (typeof response.msg === 'string') {
-      return response.msg;
-    }
-
-    if (typeof response.meta?.api_message === 'string') {
-      return response.meta.api_message;
-    }
-
-    if (typeof response.message === 'string') {
-      return response.message;
-    }
-
-    if (Array.isArray(response.message)) {
-      return response.message.join(', ');
-    }
-
-    return fallback;
   }
 
   getPlayerTransactions(

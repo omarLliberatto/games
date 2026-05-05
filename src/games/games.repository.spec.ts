@@ -1,3 +1,5 @@
+import { ClientType } from '@prisma/client';
+
 import { GamesRepository } from './games.repository';
 
 describe('GamesRepository', () => {
@@ -15,10 +17,15 @@ describe('GamesRepository', () => {
         findUnique: jest.fn(),
       },
       playerGameSession: {
+        create: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
       },
       ...prismaOverrides,
     } as any;
+
+    const geolocation = {
+      getCountryFromIp: jest.fn().mockReturnValue('PY'),
+    };
 
     const playersService = {
       getPlayerData: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
@@ -30,13 +37,13 @@ describe('GamesRepository', () => {
     const repository = new GamesRepository(
       prisma,
       {} as any,
-      {} as any,
+      geolocation as any,
       {} as any,
       playersService as any,
       {} as any,
     );
 
-    return { repository, prisma, playersService };
+    return { repository, prisma, playersService, geolocation };
   };
 
   const mockMergedRestrictions = (
@@ -315,6 +322,63 @@ describe('GamesRepository', () => {
         blockReason: 'GAME_RESTRICTED',
       }),
     ]);
+  });
+
+  it('creates player sessions by connecting the required game relation', async () => {
+    const { repository, prisma, geolocation } = createRepository();
+    prisma.game.findUnique.mockResolvedValue({ id: 'game-1' });
+    prisma.playerGameSession.create.mockResolvedValue({ id: 'session-1' });
+
+    await repository.createSessionForPlayer({
+      gameId: 'game-1',
+      playerIp: '181.40.10.20',
+      playerId: 'player-1',
+      clientType: ClientType.desktop,
+      restrictionDeviceType: 'desktop',
+      tenantId: 'tenant-1',
+    });
+
+    expect(geolocation.getCountryFromIp).toHaveBeenCalledWith('181.40.10.20');
+    expect(prisma.playerGameSession.create).toHaveBeenCalledWith({
+      data: {
+        game: {
+          connect: { id: 'game-1' },
+        },
+        playerIp: '181.40.10.20',
+        clientType: 'desktop',
+        restrictionDeviceType: 'desktop',
+        playerId: 'player-1',
+        tenantId: 'tenant-1',
+        playerCountry: 'PY',
+      },
+      include: {
+        game: true,
+      },
+    });
+  });
+
+  it('uses a non-null country fallback when geolocation cannot resolve the IP', async () => {
+    const { repository, prisma, geolocation } = createRepository();
+    prisma.game.findUnique.mockResolvedValue({ id: 'game-1' });
+    prisma.playerGameSession.create.mockResolvedValue({ id: 'session-1' });
+    geolocation.getCountryFromIp.mockReturnValue(null);
+
+    await repository.createSessionForPlayer({
+      gameId: 'game-1',
+      playerIp: '10.1.11.253',
+      playerId: 'player-1',
+      clientType: ClientType.desktop,
+      restrictionDeviceType: 'desktop',
+      tenantId: 'tenant-1',
+    });
+
+    expect(prisma.playerGameSession.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          playerCountry: 'UNKNOWN',
+        }),
+      }),
+    );
   });
 
   it('returns rollover metadata from configured games and categories', async () => {

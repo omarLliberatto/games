@@ -1015,11 +1015,14 @@ export class GamesRepository {
   async createSessionForPlayer(data: CreateSessionForUserParams) {
     await this.findById(data.gameId);
 
-    const ipCountry = this.geolocation.getCountryFromIp(data.playerIp);
+    const ipCountry =
+      this.geolocation.getCountryFromIp(data.playerIp) ?? 'UNKNOWN';
 
     return this.prisma.playerGameSession.create({
       data: {
-        gameId: data.gameId,
+        game: {
+          connect: { id: data.gameId },
+        },
         playerIp: data.playerIp,
         clientType: data.clientType,
         restrictionDeviceType: data.restrictionDeviceType,

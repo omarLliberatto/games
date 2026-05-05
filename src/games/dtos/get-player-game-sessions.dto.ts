@@ -5,11 +5,16 @@ import {
   IsEnum,
   IsInt,
   IsOptional,
+  IsString,
   IsUUID,
   Min,
 } from 'class-validator';
 
 export class GetPlayerGameSessionsDto {
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
+
   @IsOptional()
   @IsUUID()
   gameId?: string;

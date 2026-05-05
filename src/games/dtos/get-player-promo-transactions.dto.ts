@@ -13,6 +13,10 @@ import {
 export class GetPlayerPromoTransactionsDto {
   @IsOptional()
   @IsString()
+  tenantId?: string;
+
+  @IsOptional()
+  @IsString()
   currency?: string;
 
   @IsOptional()
@@ -62,4 +66,3 @@ export class GetPlayerPromoTransactionsDto {
   @Type(() => Number)
   limit = 10;
 }
-

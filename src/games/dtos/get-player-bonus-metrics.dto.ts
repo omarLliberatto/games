@@ -19,6 +19,10 @@ export enum TimeUnit {
 
 export class BonusMetricsQueryDto {
   @IsOptional()
+  @IsString()
+  tenantId?: string;
+
+  @IsOptional()
   @IsBoolean()
   @ApiPropertyOptional({
     description:

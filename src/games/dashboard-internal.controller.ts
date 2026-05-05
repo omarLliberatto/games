@@ -14,6 +14,7 @@ import {
   IsIn,
   IsNotEmpty,
   IsOptional,
+  IsString,
 } from 'class-validator';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
@@ -22,6 +23,10 @@ import { Public } from 'src/submodules/sm-play-common';
 import { GamesRepository } from './games.repository';
 
 class DashboardBlock1SourceQueryDto {
+  @IsOptional()
+  @IsString()
+  tenantId?: string;
+
   @IsDateString()
   @IsNotEmpty()
   dateFrom: string;

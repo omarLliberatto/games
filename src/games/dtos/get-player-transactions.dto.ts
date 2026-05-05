@@ -14,6 +14,10 @@ import {
 export class GetPlayerTransactionsDto {
   @IsOptional()
   @IsString()
+  tenantId?: string;
+
+  @IsOptional()
+  @IsString()
   currency?: string;
 
   @IsOptional()

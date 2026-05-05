@@ -190,7 +190,7 @@ export class GamesController {
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
   @RequireKycLevelOneCheck()
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
-    const IP = request.ip;
+    const playerIp = this.extractIp(request) || request.ip;
     const { clientType, restrictionDeviceType } = getClientDeviceContext(
       request,
       'games.launch',
@@ -211,7 +211,7 @@ export class GamesController {
         locale: body.locale,
         requestIp: request.ip,
         forwardedFor: request.headers['x-forwarded-for'],
-        extractedIp: this.extractIp(request),
+        playerIp,
         clientType,
         restrictionDeviceType,
       })}`,
@@ -220,7 +220,7 @@ export class GamesController {
     return this.gamesService.getRealLauncher(
       {
         clientType,
-        playerIp: IP,
+        playerIp,
         gameId: body.gameId,
         playerId,
         locale: body.locale,

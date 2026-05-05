@@ -5,7 +5,8 @@ export interface RollbackBetRequest {
   round_id: string;
   player_id: string;
   transactions: RollbackBetRequestTransaction[];
-  session_payload: string;
+  session_id?: string;
+  session_payload?: string;
 }
 
 export interface RollbackBetRequestTransaction {

@@ -182,6 +182,82 @@ describe('SessionsBetsService', () => {
     expect(sessionsBetsRepository.handleBet).toHaveBeenCalledTimes(1);
   });
 
+  it('accepts session_id in BetWin callbacks and normalizes session_payload', async () => {
+    const request = buildBetWinRequest();
+    const session = buildSession();
+    const betTransaction = buildGameSessionTransaction();
+    request.session_id = 'session-1';
+    delete request.session_payload;
+
+    sessionsBetsRepository.findSessionById = jest
+      .fn()
+      .mockResolvedValue(session);
+    playersService.getPlayerData = jest.fn().mockResolvedValue({
+      verificationLevel: 'LEVEL_1',
+    });
+    gamesRepository.isGameExcludedByExternalId = jest
+      .fn()
+      .mockResolvedValue({ isExcluded: false });
+    gameRestrictionsService.getTenantGlobalStatus = jest
+      .fn()
+      .mockResolvedValue({ allGamesBlocked: false });
+    gameRestrictionsService.checkGameAccess = jest.fn().mockResolvedValue({
+      allowed: true,
+    });
+    sessionsBetsRepository.getPlayerBalance = jest
+      .fn()
+      .mockResolvedValue('100.000000000000');
+    sessionsBetsRepository.handleBet = jest.fn().mockResolvedValue({
+      created: true,
+      finalBalance: '90.000000000000',
+      transaction: betTransaction,
+    });
+    sessionsBetsRepository.buildRolloverEventPayload = jest
+      .fn()
+      .mockResolvedValue(null);
+
+    await service.handleBetWin(request, '127.0.0.1', ClientType.desktop);
+
+    expect(sessionsBetsRepository.findSessionById).toHaveBeenCalledWith(
+      'session-1',
+    );
+    expect(request.session_payload).toBe('session-1');
+    expect(sessionsBetsRepository.handleBet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 'session-1',
+        session_payload: 'session-1',
+      }),
+      expect.any(Object),
+      session,
+      '100.000000000000',
+    );
+  });
+
+  it('accepts session_id in round finish callbacks', async () => {
+    const request = {
+      currency: 'USD',
+      player_id: 'player-1',
+      round_id: 'round-1',
+      session_id: 'session-1',
+    };
+
+    sessionsBetsRepository.handleRoundFinish = jest
+      .fn()
+      .mockResolvedValue({ count: 0 });
+    sessionsBetsRepository.getPlayerBalance = jest
+      .fn()
+      .mockResolvedValue('100.000000000000');
+
+    await expect(service.handleRoundFinish(request)).resolves.toEqual({
+      balance: '100.000000000000',
+    });
+
+    expect(sessionsBetsRepository.handleRoundFinish).toHaveBeenCalledWith({
+      ...request,
+      session_payload: 'session-1',
+    });
+  });
+
   it('does not call wallet-related balance retrieval when blocked tenant sends a BET', async () => {
     const request = buildBetWinRequest();
     const session = buildSession();

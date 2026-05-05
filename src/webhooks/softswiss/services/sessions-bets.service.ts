@@ -81,8 +81,9 @@ export class SessionsBetsService {
         tenantId: string;
         restrictionDeviceType: RestrictionDeviceType;
       } | null = null;
+      const requestSessionId = this.getCallbackSessionId(data);
 
-      if (!data.session_payload) {
+      if (!requestSessionId) {
         const lastSession =
           await this.sessionsBetsRepository.getLastTodayPlayerSessionForGame(
             data.game_id,
@@ -111,14 +112,12 @@ export class SessionsBetsService {
         }
       } else {
         const sessionById = await this.sessionsBetsRepository.findSessionById(
-          data.session_payload,
+          requestSessionId,
         );
 
         // Si no se encuentra la sesión con el ID proporcionado, se lanza excepción.
         if (!sessionById) {
-          throw new NotFoundException(
-            `Session not found with ID ${data.session_payload}`,
-          );
+          throw new NotFoundException(`Session not found with ID ${requestSessionId}`);
         }
         linkedSession = sessionById;
         tenantId = sessionById.tenantId;
@@ -225,7 +224,7 @@ export class SessionsBetsService {
         );
       }
 
-      data.session_payload = linkedSession.id;
+      this.assignCallbackSessionId(data, linkedSession.id);
 
       const beforePlayerBalance =
         await this.sessionsBetsRepository.getPlayerBalance(
@@ -392,12 +391,18 @@ export class SessionsBetsService {
 
   async handleRollback(data: RollbackBetRequest) {
     const handledTransactions: GameSessionTransaction[] = [];
+    const sessionId = this.getCallbackSessionId(data);
+
+    if (sessionId) {
+      this.assignCallbackSessionId(data, sessionId);
+    }
+
     const resolvedGame = await this.gamesRepository.findByExternalId(
       data.game_id,
     );
-    const session = await this.sessionsBetsRepository.findSessionById(
-      data.session_payload,
-    );
+    const session = sessionId
+      ? await this.sessionsBetsRepository.findSessionById(sessionId)
+      : null;
 
     if (!resolvedGame) {
       throw new NotFoundException('Game not found');
@@ -413,7 +418,7 @@ export class SessionsBetsService {
             gameId: resolvedGame.id,
             gameName: resolvedGame.title,
             roundId: data.round_id,
-            sessionId: data.session_payload,
+            sessionId: sessionId ?? '',
             provider: 'softswiss',
             providerTransactionId: transaction.id,
           },
@@ -460,6 +465,14 @@ export class SessionsBetsService {
 
   async handleRoundFinish(data: FinishRoundRequest) {
     let finishResult: { count: number } | undefined;
+    const sessionId = this.getCallbackSessionId(data);
+
+    if (!sessionId) {
+      throw new NotFoundException('Session id is required');
+    }
+
+    this.assignCallbackSessionId(data, sessionId);
+
     try {
       finishResult = await this.sessionsBetsRepository.handleRoundFinish(data);
     } catch {
@@ -470,20 +483,20 @@ export class SessionsBetsService {
       const roundData =
         await this.sessionsBetsRepository.getRoundFinishEventData(
           data.round_id,
-          data.session_payload,
+          sessionId,
           data.currency,
         );
 
       if (!roundData) {
         this.logger.warn(
-          `Round finish data not found for round ${data.round_id} and session ${data.session_payload}`,
+          `Round finish data not found for round ${data.round_id} and session ${sessionId}`,
         );
       } else {
         const payload: RoundFinishedEventPayload = {
           playerId: roundData.playerId,
           tenantId: roundData.tenantId,
           roundId: data.round_id,
-          sessionId: data.session_payload,
+          sessionId,
           currency: data.currency,
           gameId: roundData.gameId,
           providerId: roundData.providerId ?? undefined,
@@ -497,6 +510,21 @@ export class SessionsBetsService {
     }
 
     return await this.getPlayerBalance(data.player_id, data.currency);
+  }
+
+  private getCallbackSessionId(data: {
+    session_id?: string;
+    session_payload?: string;
+  }) {
+    return data.session_id || data.session_payload;
+  }
+
+  private assignCallbackSessionId(
+    data: { session_id?: string; session_payload?: string },
+    sessionId: string,
+  ) {
+    data.session_id = sessionId;
+    data.session_payload = sessionId;
   }
 
   private hasBetTransactions(data: BetWinRequest) {

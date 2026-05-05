@@ -133,7 +133,7 @@ export class SessionsBetsRepository {
       if (type === 'WIN') {
         betWalletId = await this.getBetWalletIdForRound(
           tx,
-          payload.session_payload,
+          session.id,
           payload.round_id,
         );
 
@@ -174,7 +174,7 @@ export class SessionsBetsRepository {
           playerCountry: session.playerCountry,
           walletId: walletTx?.id ?? NOT_APPLICABLE_WALLET_KEY,
           session: {
-            connect: { id: payload.session_payload },
+            connect: { id: session.id },
           },
           roundFinished: !!payload.finished,
 
@@ -293,7 +293,7 @@ export class SessionsBetsRepository {
       data: {
         externalId: transaction.id,
         roundId: payload.round_id,
-        sessionId: payload.session_payload,
+        sessionId: session.id,
         playerId: payload.player_id,
         tenantId: session.tenantId,
         currency: payload.currency,
@@ -313,7 +313,7 @@ export class SessionsBetsRepository {
   ) {
     const pendingWins = await tx.pendingGameWin.findMany({
       where: {
-        sessionId: payload.session_payload,
+        sessionId: session.id,
         roundId: payload.round_id,
       },
       orderBy: { createdAt: 'asc' },
@@ -325,7 +325,7 @@ export class SessionsBetsRepository {
 
     const roundAlreadyFinished = await tx.gameSessionTransaction.findFirst({
       where: {
-        sessionId: payload.session_payload,
+        sessionId: session.id,
         roundId: payload.round_id,
         roundFinished: true,
       },
@@ -403,8 +403,9 @@ export class SessionsBetsRepository {
       if (!bet) {
         // When rollback comes before bet/win request
         let lastSession: PlayerGameSession | undefined;
+        const payloadSessionId = this.getCallbackSessionId(payload);
 
-        if (!payload.session_payload) {
+        if (!payloadSessionId) {
           lastSession = await this.getLastTodayPlayerSessionForGame(
             payload.game_id,
             payload.player_id,
@@ -418,9 +419,11 @@ export class SessionsBetsRepository {
 
         const sessionToUse =
           lastSession ||
-          (await this.prisma.playerGameSession.findUnique({
-            where: { id: payload.session_payload },
-          }));
+          (payloadSessionId
+            ? await this.prisma.playerGameSession.findUnique({
+                where: { id: payloadSessionId },
+              })
+            : null);
         if (!sessionToUse)
           throw new NotFoundException('Player has not active session for game');
 
@@ -505,14 +508,36 @@ export class SessionsBetsRepository {
   }
 
   async handleRoundFinish(payload: FinishRoundRequest) {
+    const sessionId = this.getRequiredSessionId(payload);
+
     return this.prisma.gameSessionTransaction.updateMany({
       where: {
         roundId: payload.round_id,
-        sessionId: payload.session_payload,
+        sessionId,
         roundFinished: false,
       },
       data: { roundFinished: true },
     });
+  }
+
+  private getCallbackSessionId(payload: {
+    session_id?: string;
+    session_payload?: string;
+  }) {
+    return payload.session_id || payload.session_payload;
+  }
+
+  private getRequiredSessionId(payload: {
+    session_id?: string;
+    session_payload?: string;
+  }) {
+    const sessionId = this.getCallbackSessionId(payload);
+
+    if (!sessionId) {
+      throw new NotFoundException('Session id is required');
+    }
+
+    return sessionId;
   }
 
   async buildRolloverEventPayload(

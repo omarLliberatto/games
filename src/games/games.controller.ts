@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 import {
   Body,
   Controller,
@@ -69,11 +71,48 @@ export class GamesController {
   constructor(private gamesService: GamesService) {}
 
   private extractIp(req: any): string | null {
+    const forwardedIp = this.extractIpFromForwardedHeader(
+      req.headers?.forwarded,
+    );
+    if (forwardedIp) return forwardedIp;
+
     const forwardedFor = req.headers?.['x-forwarded-for'];
     const ipFromHeader = Array.isArray(forwardedFor)
       ? forwardedFor[0]
       : forwardedFor?.split(',')[0]?.trim();
     return ipFromHeader || req.ip || req.socket?.remoteAddress || null;
+  }
+
+  private extractIpFromForwardedHeader(
+    forwarded: string | string[] | undefined,
+  ) {
+    const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
+    if (!value) return null;
+
+    const firstForwardedEntry = value.split(',')[0];
+    const forParameter = firstForwardedEntry
+      .split(';')
+      .map((part) => part.trim())
+      .find((part) => part.toLowerCase().startsWith('for='));
+
+    if (!forParameter) return null;
+
+    const ip = this.normalizeForwardedForValue(forParameter.slice(4));
+
+    return ip && isIP(ip) ? ip : null;
+  }
+
+  private normalizeForwardedForValue(value: string) {
+    const normalized = value.trim().replace(/^"|"$/g, '');
+    if (!normalized || normalized.toLowerCase() === 'unknown') return null;
+
+    const ipv6Match = normalized.match(/^\[([^\]]+)\](?::\d+)?$/);
+    if (ipv6Match) return ipv6Match[1];
+
+    const ipv4WithPortMatch = normalized.match(/^(\d+\.\d+\.\d+\.\d+):\d+$/);
+    if (ipv4WithPortMatch) return ipv4WithPortMatch[1];
+
+    return normalized;
   }
 
   private getIpHeaderCandidates(request: Request) {

@@ -170,6 +170,41 @@ describe('GamesController', () => {
       'tenant-abc',
     );
   });
+
+  it('uses the Forwarded header IP for launch requests before proxy-private headers', () => {
+    (gamesService.getRealLauncher as jest.Mock).mockReturnValue({
+      launch_url: 'https://example.com/game',
+    });
+
+    controller.launchGame(
+      {
+        gameId: 'game-1',
+        playerId: 'player-1',
+        locale: 'es',
+      },
+      {
+        headers: {
+          forwarded:
+            'for=181.94.250.64;host=8eijmsr2mh.execute-api.us-east-1.amazonaws.com;proto=https',
+          'user-agent': 'Mozilla/5.0',
+          'x-forwarded-for': '10.1.25.47',
+          'x-real-ip': '10.1.25.47',
+          'x-tenant-id': 'tenant-abc',
+        },
+        ip: '10.1.25.47',
+        player: { id: 'player-1', tenant_id: 'tenant-abc' },
+      } as any,
+    );
+
+    expect(gamesService.getRealLauncher).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameId: 'game-1',
+        playerId: 'player-1',
+        playerIp: '181.94.250.64',
+      }),
+      'tenant-abc',
+    );
+  });
 });
 
 function createResponseMock() {

@@ -182,7 +182,7 @@ export class PlayersService extends HttpService {
 
   async getRestrictedGames(playerId: string, tenantId: string) {
     return this.axiosRef.get<RestrictedGame[]>(
-      `/players/${playerId}/restrictions/games`,
+      `/players/internal/player/${playerId}/restrictions/games`,
       {
         headers: {
           'x-internal-secret': this.env.players.INTERNAL_SECRET,
@@ -194,7 +194,7 @@ export class PlayersService extends HttpService {
 
   getRestrictedProducers(playerId: string, tenantId: string) {
     return this.axiosRef.get<RestrictedProducer[]>(
-      `/players/${playerId}/restrictions/producers`,
+      `/players/internal/player/${playerId}/restrictions/producers`,
       {
         headers: {
           'x-internal-secret': this.env.players.INTERNAL_SECRET,

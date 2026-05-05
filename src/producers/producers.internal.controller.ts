@@ -1,6 +1,16 @@
 // [Contenido para games-ms/src/producers/producers.internal.controller.ts]
 
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { ProducersService } from './producers.service';
 import {
   ApiHeader,
@@ -21,6 +31,12 @@ import { Public } from 'src/submodules/sm-play-common';
 export class ProducersInternalController {
   constructor(private readonly producersService: ProducersService) {}
 
+  @Get()
+  @ApiOkResponse({ type: [ProducersListResponse] })
+  async internalGetAll(@Query('tenantId') tenantId?: string) {
+    return this.producersService.getAll({}, tenantId);
+  }
+
   @Get('search')
   @ApiOkResponse({ type: [ProducersListResponse] })
   async internalSearch(@Query('term') term: string) {
@@ -31,5 +47,16 @@ export class ProducersInternalController {
       id: p.id,
       name: p.name,
     }));
+  }
+
+  @Post('by-ids')
+  @HttpCode(200)
+  async internalGetByIds(@Body('ids') ids: string[]) {
+    return this.producersService.getByIds(ids);
+  }
+
+  @Get(':id')
+  async internalGetById(@Param('id', new ParseUUIDPipe()) id: string) {
+    return this.producersService.getById(id);
   }
 }

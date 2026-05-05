@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
-import { TrazabilidadController } from './trazabilidad.controller';
+import {
+  TrazabilidadController,
+  TrazabilidadInternalController,
+} from './trazabilidad.controller';
 import { TrazabilidadService } from './trazabilidad.service';
 
 @Module({
-  controllers: [TrazabilidadController],
+  controllers: [TrazabilidadController, TrazabilidadInternalController],
   providers: [TrazabilidadService],
 })
 export class TrazabilidadModule {}

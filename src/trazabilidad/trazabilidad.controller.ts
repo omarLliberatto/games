@@ -10,11 +10,12 @@ import {
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { TrazabilidadService } from './trazabilidad.service';
-import { Public, RequireAuthorizer } from 'src/submodules/sm-play-common';
+import { Public, RequireAuthorizer, RequirePermission } from 'src/submodules/sm-play-common';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 
 @ApiTags('Trazabilidad')
 @RequireAuthorizer('USERS')
+@RequirePermission('VIEW_TRAZABILIDAD')
 @Controller('trazabilidad')
 @SkipPlayerBlockedGuard()
 export class TrazabilidadController {

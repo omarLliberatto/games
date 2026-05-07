@@ -59,7 +59,7 @@ export class GLIReportsController {
   /**
    * GET /gli-reports/export-csv
    * Exporta reportes GLI como archivo CSV
-   */
+  */
   @Get('export-csv')
   @Header('Content-Type', 'text/csv')
   @ApiResponse({
@@ -194,7 +194,7 @@ export class GLIReportsController {
   /**
    * POST /gli-reports/generate
    * Genera reportes manualmente para una fecha específica
-   */
+  */
   @Post('generate')
   @ApiResponse({ status: 200, description: 'Reportes generados exitosamente' })
   @ApiQuery({
@@ -221,7 +221,7 @@ export class GLIReportsController {
   /**
    * POST /gli-reports/regenerate
    * Regenera reportes para un rango de fechas
-   */
+  */
   @Post('regenerate')
   @ApiResponse({
     status: 200,
@@ -265,7 +265,7 @@ export class GLIReportsController {
   /**
    * POST /gli-reports/generate-yesterday
    * Ejecuta manualmente el reporte del día anterior (mismo que el cron)
-   */
+  */
   @Post('generate-yesterday')
   @ApiResponse({
     status: 200,

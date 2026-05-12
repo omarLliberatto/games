@@ -22,7 +22,7 @@ import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
-import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
+import { CreatePlayerFavoriteGameInput } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
@@ -446,7 +446,7 @@ export class GamesService {
     return this.gamesRepository.getPlayerFavoritegame(favoriteGameId, tenantId);
   }
 
-  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
+  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameInput) {
     return this.gamesRepository.addPlayerFavoriteGame(dto);
   }
 

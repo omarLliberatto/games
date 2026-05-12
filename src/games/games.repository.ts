@@ -25,7 +25,7 @@ import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
 import { GeolocationService } from 'src/geolocation/geolocation.service';
-import { CreatePlayerFavoriteGameDto } from './dtos/create-player-favorite-game.dto';
+import { CreatePlayerFavoriteGameInput } from './dtos/create-player-favorite-game.dto';
 import { CreateFeaturedGameDto } from './dtos/create-featured-game.dto copy';
 import { GetPlayerTransactionsDto } from './dtos/get-player-transactions.dto';
 import { GetPlayerPromoTransactionsDto } from './dtos/get-player-promo-transactions.dto';
@@ -1937,11 +1937,21 @@ export class GamesRepository {
         game: {
           select: {
             id: true,
+            externalId: true,
+            codeName: true,
+            producerName: true,
             title: true,
+            category: true,
+            theme: true,
+            live: true,
+            active: true,
+            thumbnails: true,
             producerId: true,
             producer: {
               select: {
+                id: true,
                 name: true,
+                thumbnails: true,
               },
             },
           },
@@ -1954,7 +1964,12 @@ export class GamesRepository {
 
     // Si no hay tenantId, retornar todos
     if (!tenantId) {
-      return favoriteGames;
+      return favoriteGames.map((favoriteGame) => ({
+        ...favoriteGame,
+        game: favoriteGame.game
+          ? this.withoutProducerId(favoriteGame.game)
+          : favoriteGame.game,
+      }));
     }
 
     const restrictions = await this.getMergedRestrictions(
@@ -1968,10 +1983,12 @@ export class GamesRepository {
     return favoriteGames.map((favoriteGame) => ({
       ...favoriteGame,
       game: favoriteGame.game
-        ? this.withGameBlockMetadata(
-            favoriteGame.game,
-            restrictions,
-            responsibleGamingRestriction,
+        ? this.withoutProducerId(
+            this.withGameBlockMetadata(
+              favoriteGame.game,
+              restrictions,
+              responsibleGamingRestriction,
+            ),
           )
         : favoriteGame.game,
     }));
@@ -1984,11 +2001,21 @@ export class GamesRepository {
         game: {
           select: {
             id: true,
+            externalId: true,
+            codeName: true,
+            producerName: true,
             title: true,
+            category: true,
+            theme: true,
+            live: true,
+            active: true,
+            thumbnails: true,
             producerId: true,
             producer: {
               select: {
+                id: true,
                 name: true,
+                thumbnails: true,
               },
             },
           },
@@ -2000,7 +2027,10 @@ export class GamesRepository {
 
     // Si no hay tenantId, retornar el juego
     if (!tenantId) {
-      return favoriteGame;
+      return {
+        ...favoriteGame,
+        game: this.withoutProducerId(favoriteGame.game),
+      };
     }
 
     const restrictions = await this.getMergedRestrictions(
@@ -2015,17 +2045,26 @@ export class GamesRepository {
 
     return {
       ...favoriteGame,
-      game: this.withGameBlockMetadata(
-        favoriteGame.game,
-        restrictions,
-        responsibleGamingRestriction,
+      game: this.withoutProducerId(
+        this.withGameBlockMetadata(
+          favoriteGame.game,
+          restrictions,
+          responsibleGamingRestriction,
+        ),
       ),
     };
   }
 
-  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameDto) {
-    return this.prisma.playerFavoriteGames.create({
-      data: dto,
+  addPlayerFavoriteGame(dto: CreatePlayerFavoriteGameInput) {
+    return this.prisma.playerFavoriteGames.upsert({
+      where: {
+        playerId_gameId: {
+          playerId: dto.playerId,
+          gameId: dto.gameId,
+        },
+      },
+      update: {},
+      create: dto,
     });
   }
 

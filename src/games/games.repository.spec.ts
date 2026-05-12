@@ -15,6 +15,7 @@ describe('GamesRepository', () => {
       playerFavoriteGames: {
         findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
+        upsert: jest.fn(),
       },
       playerGameSession: {
         create: jest.fn(),
@@ -259,6 +260,36 @@ describe('GamesRepository', () => {
         id: 'game-1',
         isBlocked: true,
         blockReason: 'ALL_GAMES_BLOCKED',
+      },
+    });
+  });
+
+  it('adds favorite games idempotently by player and game', async () => {
+    const { repository, prisma } = createRepository();
+    const favorite = {
+      id: 'favorite-1',
+      playerId: 'player-1',
+      gameId: 'game-1',
+    };
+    prisma.playerFavoriteGames.upsert.mockResolvedValue(favorite);
+
+    const result = await repository.addPlayerFavoriteGame({
+      playerId: 'player-1',
+      gameId: 'game-1',
+    });
+
+    expect(result).toBe(favorite);
+    expect(prisma.playerFavoriteGames.upsert).toHaveBeenCalledWith({
+      where: {
+        playerId_gameId: {
+          playerId: 'player-1',
+          gameId: 'game-1',
+        },
+      },
+      update: {},
+      create: {
+        playerId: 'player-1',
+        gameId: 'game-1',
       },
     });
   });

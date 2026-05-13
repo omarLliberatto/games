@@ -11,10 +11,14 @@ import {
 import { ApiTags, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { Response } from 'express';
 import { GLIReportsService } from './gli-reports.service';
-import { RequireAuthorizer } from 'src/submodules/sm-play-common';
+import {
+  RequireAuthorizer,
+  RequirePermission,
+} from 'src/submodules/sm-play-common';
 
 @Controller('gli-reports')
 @RequireAuthorizer('USERS')
+@RequirePermission('GLI_REPORT_READ')
 @ApiTags('GLI Reports')
 export class GLIReportsController {
   private readonly logger = new Logger(GLIReportsController.name);
@@ -61,6 +65,7 @@ export class GLIReportsController {
    * Exporta reportes GLI como archivo CSV
   */
   @Get('export-csv')
+  @RequirePermission('GLI_REPORT_EXPORT')
   @Header('Content-Type', 'text/csv')
   @ApiResponse({
     status: 200,
@@ -196,6 +201,7 @@ export class GLIReportsController {
    * Genera reportes manualmente para una fecha específica
   */
   @Post('generate')
+  @RequirePermission('GLI_REPORT_GENERATE')
   @ApiResponse({ status: 200, description: 'Reportes generados exitosamente' })
   @ApiQuery({
     name: 'date',
@@ -223,6 +229,7 @@ export class GLIReportsController {
    * Regenera reportes para un rango de fechas
   */
   @Post('regenerate')
+  @RequirePermission('GLI_REPORT_GENERATE')
   @ApiResponse({
     status: 200,
     description: 'Reportes regenerados exitosamente',
@@ -267,6 +274,7 @@ export class GLIReportsController {
    * Ejecuta manualmente el reporte del día anterior (mismo que el cron)
   */
   @Post('generate-yesterday')
+  @RequirePermission('GLI_REPORT_GENERATE')
   @ApiResponse({
     status: 200,
     description: 'Reporte del día anterior generado',

@@ -53,6 +53,7 @@ import {
   CurrentPlayer,
   Public,
   RequireAuthorizer,
+  RequirePermission,
   getTenantIdFromRequest,
 } from 'src/submodules/sm-play-common';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
@@ -65,6 +66,7 @@ const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
 @Controller()
 @RequireAuthorizer('USERS')
+@RequirePermission('GAME_PLAYER_HISTORY_READ')
 @ApiTags('Games')
 export class GamesController {
   private readonly logger = new Logger(GamesController.name);
@@ -313,6 +315,7 @@ export class GamesController {
   }
 
   @Get('games/players/:playerId/transactions/export/csv')
+  @RequirePermission('GAME_PLAYER_HISTORY_EXPORT')
   @UseGuards(JwtGuard)
   @ApiSecurity('x-authorizer')
   async exportPlayerTransactionsCsv(
@@ -325,6 +328,7 @@ export class GamesController {
   }
 
   @Get('games/players/:playerId/transactions/export-csv')
+  @RequirePermission('GAME_PLAYER_HISTORY_EXPORT')
   @UseGuards(JwtGuard)
   @ApiSecurity('x-authorizer')
   async exportPlayerTransactionsCsvLegacy(
@@ -391,6 +395,7 @@ export class GamesController {
   }
 
   @Get('games/players/:playerId/game-sessions/export-csv')
+  @RequirePermission('GAME_PLAYER_HISTORY_EXPORT')
   @Header('Content-Type', 'text/csv')
   async exportPlayerGameSessionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
@@ -440,6 +445,7 @@ export class GamesController {
   }
 
   @Get('games/players/:playerId/promo-transactions/export-csv')
+  @RequirePermission('GAME_PLAYER_HISTORY_EXPORT')
   @Header('Content-Type', 'text/csv')
   async exportPlayerPromoTransactionsCsv(
     @Param('playerId', new ParseUUIDPipe()) playerId: string,
@@ -675,6 +681,7 @@ export class GamesController {
   // --- Endpoints CRUD para Juegos destacados de casino (Backoffice / Gestión) ---
   // NOTA: Mantuve estos endpoints "tenants/..." por si los usas para el panel de administración
   @Get('games/tenants/:tenantId/featured/games')
+  @RequirePermission('FEATURED_GAME_READ')
   @UseGuards(JwtGuard)
   @SkipPlayerBlockedGuard()
   @ApiSecurity('x-authorizer')
@@ -690,6 +697,7 @@ export class GamesController {
   }
 
   @Get('games/tenants/featured/games/:featuredGameId')
+  @RequirePermission('FEATURED_GAME_READ')
   @UseGuards(JwtGuard)
   @SkipPlayerBlockedGuard()
   @ApiSecurity('x-authorizer')
@@ -702,6 +710,7 @@ export class GamesController {
   }
 
   @Post('games/tenants/featured/games')
+  @RequirePermission('FEATURED_GAME_CREATE')
   @UseGuards(JwtGuard)
   @ApiSecurity('x-authorizer')
   @HttpCode(HttpStatus.CREATED)
@@ -717,6 +726,7 @@ export class GamesController {
   }
 
   @Patch('games/tenants/:tenantId/featured/games/order')
+  @RequirePermission('FEATURED_GAME_UPDATE')
   @UseGuards(JwtGuard)
   @ApiSecurity('x-authorizer')
   reorderFeaturedGames(
@@ -733,6 +743,7 @@ export class GamesController {
   }
 
   @Delete('games/tenants/featured/games/:featuredGameId')
+  @RequirePermission('FEATURED_GAME_DELETE')
   @UseGuards(JwtGuard)
   @ApiSecurity('x-authorizer')
   @HttpCode(HttpStatus.NO_CONTENT)

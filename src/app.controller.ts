@@ -4,7 +4,11 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '@db/prisma/prisma.service';
 import { JwtGuard } from './auth/guards/jwt-auth.guard';
-import { Public, RequireAuthorizer } from './submodules/sm-play-common';
+import {
+  Public,
+  RequireAuthorizer,
+  RequirePermission,
+} from './submodules/sm-play-common';
 
 @Controller()
 @RequireAuthorizer('USERS')
@@ -21,6 +25,7 @@ export class AppController {
   }
 
   @Get('logs')
+  @RequirePermission('GAME_LOG_READ')
   async getLogs(
     @Query() query: { page?: number; count?: number; path?: string },
   ) {

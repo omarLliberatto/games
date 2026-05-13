@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Controller,
   Get,
+  Param,
   Query,
   UseGuards,
   ValidationPipe,
@@ -12,15 +13,32 @@ import {
   IsDateString,
   IsISO4217CurrencyCode,
   IsIn,
+  IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
 } from 'class-validator';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { Public } from 'src/submodules/sm-play-common';
 
-import { GamesRepository } from './games.repository';
+import { GamesDashboardMetric, GamesRepository } from './games.repository';
+
+const GAMES_DASHBOARD_METRICS = [
+  'activeGamePlayers',
+  'ggr',
+  'mgn',
+  'totalBet',
+  'totalWin',
+  'mostPlayedGames',
+  'worstGgrGames',
+  'maxBet',
+  'maxPrize',
+  'topPlayerRounds',
+] as const;
 
 class DashboardBlock1SourceQueryDto {
   @IsOptional()
@@ -49,6 +67,47 @@ class DashboardBlock3SourceQueryDto extends DashboardBlock1SourceQueryDto {
   top?: string;
 }
 
+class DashboardMetricItemsQueryDto extends DashboardBlock1SourceQueryDto {
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined ? undefined : Number(value)))
+  @IsNumber()
+  minAmount?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined ? undefined : Number(value)))
+  @IsNumber()
+  maxAmount?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined ? undefined : Number(value)))
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined ? undefined : Number(value)))
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @IsOptional()
+  @IsString()
+  sortBy?: string;
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortOrder?: 'asc' | 'desc';
+
+  @IsOptional()
+  @IsString()
+  playerIds?: string;
+}
+
 @ApiTags('Games (Internal)')
 @ApiHeader({ name: 'x-internal-secret', required: true })
 @Public()
@@ -72,20 +131,7 @@ export class DashboardInternalController {
       throw new BadRequestException('tenantId query parameter is required');
     }
 
-    const dateFrom = new Date(query.dateFrom);
-    const dateTo = new Date(query.dateTo);
-
-    if (Number.isNaN(dateFrom.getTime()) || Number.isNaN(dateTo.getTime())) {
-      throw new BadRequestException(
-        'dateFrom and dateTo must be valid ISO dates',
-      );
-    }
-
-    if (dateFrom.getTime() > dateTo.getTime()) {
-      throw new BadRequestException(
-        'dateFrom must be before or equal to dateTo',
-      );
-    }
+    const { dateFrom, dateTo } = this.parseDateRange(query);
 
     return this.gamesRepository.getDashboardBlock1Source(
       tenantId,
@@ -109,20 +155,7 @@ export class DashboardInternalController {
       throw new BadRequestException('tenantId query parameter is required');
     }
 
-    const dateFrom = new Date(query.dateFrom);
-    const dateTo = new Date(query.dateTo);
-
-    if (Number.isNaN(dateFrom.getTime()) || Number.isNaN(dateTo.getTime())) {
-      throw new BadRequestException(
-        'dateFrom and dateTo must be valid ISO dates',
-      );
-    }
-
-    if (dateFrom.getTime() > dateTo.getTime()) {
-      throw new BadRequestException(
-        'dateFrom must be before or equal to dateTo',
-      );
-    }
+    const { dateFrom, dateTo } = this.parseDateRange(query);
 
     return this.gamesRepository.getDashboardBlock2Source(
       tenantId,
@@ -146,6 +179,58 @@ export class DashboardInternalController {
       throw new BadRequestException('tenantId query parameter is required');
     }
 
+    const { dateFrom, dateTo } = this.parseDateRange(query);
+
+    return this.gamesRepository.getDashboardBlock3Source(
+      tenantId,
+      dateFrom,
+      dateTo,
+      Number(query.top ?? 10),
+      query.currency,
+    );
+  }
+
+  @Get('metrics/:metric/items')
+  @ApiOperation({
+    summary: 'Listar items de métricas de juegos para dashboard',
+  })
+  @ApiQuery({ name: 'tenantId', required: true })
+  async getMetricItems(
+    @Param('metric') metric: string,
+    @Query('tenantId') tenantId: string,
+    @Query(new ValidationPipe({ transform: true, whitelist: true }))
+    query: DashboardMetricItemsQueryDto,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('tenantId query parameter is required');
+    }
+
+    if (!this.isGamesDashboardMetric(metric)) {
+      throw new BadRequestException('Unsupported dashboard games metric');
+    }
+
+    const { dateFrom, dateTo } = this.parseDateRange(query);
+
+    return this.gamesRepository.getDashboardMetricItems(
+      tenantId,
+      metric,
+      dateFrom,
+      dateTo,
+      {
+        currency: query.currency,
+        search: query.search?.trim() || undefined,
+        minAmount: query.minAmount,
+        maxAmount: query.maxAmount,
+        playerIds: this.parseCsv(query.playerIds),
+        page: query.page ?? 1,
+        limit: query.limit ?? 25,
+        sortBy: query.sortBy,
+        sortOrder: query.sortOrder ?? 'desc',
+      },
+    );
+  }
+
+  private parseDateRange(query: DashboardBlock1SourceQueryDto) {
     const dateFrom = new Date(query.dateFrom);
     const dateTo = new Date(query.dateTo);
 
@@ -161,12 +246,17 @@ export class DashboardInternalController {
       );
     }
 
-    return this.gamesRepository.getDashboardBlock3Source(
-      tenantId,
-      dateFrom,
-      dateTo,
-      Number(query.top ?? 10),
-      query.currency,
-    );
+    return { dateFrom, dateTo };
+  }
+
+  private isGamesDashboardMetric(metric: string): metric is GamesDashboardMetric {
+    return GAMES_DASHBOARD_METRICS.includes(metric as GamesDashboardMetric);
+  }
+
+  private parseCsv(value?: string) {
+    return value
+      ?.split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
   }
 }

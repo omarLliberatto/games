@@ -79,6 +79,30 @@ type DashboardPlayerRoundsRow = {
   lastPlayedAt: Date;
 };
 
+export type GamesDashboardMetric =
+  | 'activeGamePlayers'
+  | 'ggr'
+  | 'mgn'
+  | 'totalBet'
+  | 'totalWin'
+  | 'mostPlayedGames'
+  | 'worstGgrGames'
+  | 'maxBet'
+  | 'maxPrize'
+  | 'topPlayerRounds';
+
+export type GamesDashboardMetricItemsOptions = {
+  currency?: string;
+  search?: string;
+  minAmount?: number;
+  maxAmount?: number;
+  playerIds?: string[];
+  page: number;
+  limit: number;
+  sortBy?: string;
+  sortOrder: 'asc' | 'desc';
+};
+
 @Injectable()
 export class GamesRepository {
   private logger = new Logger(GamesRepository.name);
@@ -374,6 +398,439 @@ export class GamesRepository {
               date: playerRounds[0].lastPlayedAt.toISOString(),
             }
           : null,
+      },
+    };
+  }
+
+  async getDashboardMetricItems(
+    tenantId: string,
+    metric: GamesDashboardMetric,
+    dateFrom: Date,
+    dateTo: Date,
+    options: GamesDashboardMetricItemsOptions,
+  ) {
+    switch (metric) {
+      case 'activeGamePlayers':
+        return this.getActiveGamePlayerItems(tenantId, dateFrom, dateTo, options);
+      case 'maxBet':
+        return this.getGameRecordTransactionItems(tenantId, dateFrom, dateTo, options, 'betAmount');
+      case 'maxPrize':
+        return this.getGameRecordTransactionItems(tenantId, dateFrom, dateTo, options, 'winAmount');
+      case 'topPlayerRounds':
+        return this.getTopPlayerRoundsItems(tenantId, dateFrom, dateTo, options);
+      case 'mostPlayedGames':
+      case 'worstGgrGames':
+      case 'ggr':
+      case 'mgn':
+      case 'totalBet':
+      case 'totalWin':
+        return this.getGameAggregateItems(tenantId, metric, dateFrom, dateTo, options);
+    }
+  }
+
+  private async getGameAggregateItems(
+    tenantId: string,
+    metric: GamesDashboardMetric,
+    dateFrom: Date,
+    dateTo: Date,
+    options: GamesDashboardMetricItemsOptions,
+  ) {
+    const filters = this.dashboardGameFilters(options);
+    const metricExpression = this.gameMetricExpression(metric);
+    const amountFilters = this.dashboardAmountFilters(options, metricExpression);
+    const orderBy = this.gameAggregateOrderBy(metric, options.sortBy, options.sortOrder);
+    const offset = (options.page - 1) * options.limit;
+
+    const base = Prisma.sql`
+      FROM game_session_transactions t
+      JOIN player_game_sessions s ON s.id = t.session_id
+      JOIN games g ON g.id = s.game_id
+      LEFT JOIN game_producers gp ON gp.id = g.producer_id
+      WHERE s.tenant_id = ${tenantId}
+        AND t.created_at >= ${dateFrom}
+        AND t.created_at <= ${dateTo}
+        AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+        ${this.dashboardCurrencyFilter(options.currency)}
+        ${filters}
+      GROUP BY g.id, g.title, gp.name, g.producer_name
+      HAVING 1 = 1
+        ${amountFilters}
+    `;
+
+    const [items, totalRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<DashboardGameRankingRow[]>(Prisma.sql`
+        SELECT
+          g.id::text as "gameId",
+          g.title as "gameName",
+          COALESCE(gp.name, g.producer_name) as "provider",
+          COUNT(DISTINCT t.round_id)::int as "rounds",
+          COALESCE(SUM(t.bet_amount), 0)::float as "totalBet",
+          COALESCE(SUM(t.win_amount), 0)::float as "totalWin",
+          (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggr",
+          CASE
+            WHEN COALESCE(SUM(t.bet_amount), 0) = 0 THEN NULL
+            ELSE ROUND((((COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0)) / COALESCE(SUM(t.bet_amount), 0)) * 100)::numeric, 2)::float
+          END as "margin"
+        ${base}
+        ${orderBy}
+        LIMIT ${options.limit}
+        OFFSET ${offset}
+      `),
+      this.prisma.$queryRaw<Array<{ total: bigint | number }>>(Prisma.sql`
+        SELECT COUNT(*)::int AS total
+        FROM (
+          SELECT g.id
+          ${base}
+        ) game_rows
+      `),
+    ]);
+
+    return this.dashboardPaginated(items, totalRows, options);
+  }
+
+  private async getGameRecordTransactionItems(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    options: GamesDashboardMetricItemsOptions,
+    amountField: 'betAmount' | 'winAmount',
+  ) {
+    const amountColumn = amountField === 'betAmount' ? 't.bet_amount' : 't.win_amount';
+    const filters = this.dashboardGameFilters(options);
+    const amountFilters = this.dashboardAmountFilters(options, amountColumn);
+    const orderBy = this.recordOrderBy(options.sortBy, options.sortOrder, amountColumn);
+    const offset = (options.page - 1) * options.limit;
+
+    const base = Prisma.sql`
+      FROM game_session_transactions t
+      JOIN player_game_sessions s ON s.id = t.session_id
+      JOIN games g ON g.id = s.game_id
+      LEFT JOIN game_producers gp ON gp.id = g.producer_id
+      WHERE s.tenant_id = ${tenantId}
+        AND t.created_at >= ${dateFrom}
+        AND t.created_at <= ${dateTo}
+        AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+        AND ${Prisma.raw(amountColumn)} > 0
+        ${this.dashboardCurrencyFilter(options.currency)}
+        ${filters}
+        ${amountFilters}
+    `;
+
+    const [items, totalRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<
+        Array<{
+          transactionId: string;
+          playerId: string | null;
+          gameId: string;
+          gameName: string;
+          provider: string | null;
+          amount: number;
+          date: Date;
+        }>
+      >(Prisma.sql`
+        SELECT
+          t.id::text as "transactionId",
+          s.player_id::text as "playerId",
+          g.id::text as "gameId",
+          g.title as "gameName",
+          COALESCE(gp.name, g.producer_name) as "provider",
+          ${Prisma.raw(amountColumn)}::float as amount,
+          t.created_at as date
+        ${base}
+        ${orderBy}
+        LIMIT ${options.limit}
+        OFFSET ${offset}
+      `),
+      this.prisma.$queryRaw<Array<{ total: bigint | number }>>(Prisma.sql`
+        SELECT COUNT(*)::int AS total
+        ${base}
+      `),
+    ]);
+
+    return this.dashboardPaginated(items, totalRows, options);
+  }
+
+  private async getTopPlayerRoundsItems(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    options: GamesDashboardMetricItemsOptions,
+  ) {
+    const filters = this.dashboardGameFilters(options);
+    const orderBy = this.playerRoundsOrderBy(options.sortBy, options.sortOrder);
+    const offset = (options.page - 1) * options.limit;
+
+    const base = Prisma.sql`
+      FROM game_session_transactions t
+      JOIN player_game_sessions s ON s.id = t.session_id
+      JOIN games g ON g.id = s.game_id
+      LEFT JOIN game_producers gp ON gp.id = g.producer_id
+      WHERE s.tenant_id = ${tenantId}
+        AND t.created_at >= ${dateFrom}
+        AND t.created_at <= ${dateTo}
+        AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+        ${this.dashboardCurrencyFilter(options.currency)}
+        ${filters}
+      GROUP BY s.player_id, g.id, g.title, gp.name, g.producer_name
+    `;
+
+    const [items, totalRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<DashboardPlayerRoundsRow[]>(Prisma.sql`
+        SELECT
+          s.player_id::text as "playerId",
+          g.id::text as "gameId",
+          g.title as "gameName",
+          COALESCE(gp.name, g.producer_name) as "provider",
+          COUNT(DISTINCT t.round_id)::int as "rounds",
+          MAX(t.created_at) as "lastPlayedAt"
+        ${base}
+        ${orderBy}
+        LIMIT ${options.limit}
+        OFFSET ${offset}
+      `),
+      this.prisma.$queryRaw<Array<{ total: bigint | number }>>(Prisma.sql`
+        SELECT COUNT(*)::int AS total
+        FROM (
+          SELECT s.player_id, g.id
+          ${base}
+        ) player_rounds
+      `),
+    ]);
+
+    return this.dashboardPaginated(items, totalRows, options);
+  }
+
+  private async getActiveGamePlayerItems(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    options: GamesDashboardMetricItemsOptions,
+  ) {
+    const filters = this.dashboardPlayerFilters(options);
+    const orderBy = this.activePlayerOrderBy(options.sortBy, options.sortOrder);
+    const offset = (options.page - 1) * options.limit;
+
+    const base = Prisma.sql`
+      FROM game_session_transactions t
+      JOIN player_game_sessions s ON s.id = t.session_id
+      WHERE s.tenant_id = ${tenantId}
+        AND t.created_at >= ${dateFrom}
+        AND t.created_at <= ${dateTo}
+        AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
+        ${this.dashboardCurrencyFilter(options.currency)}
+        ${filters}
+      GROUP BY s.player_id
+    `;
+
+    const [items, totalRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<
+        Array<{
+          playerId: string;
+          rounds: number;
+          totalBet: number;
+          totalWin: number;
+          ggr: number;
+          lastPlayedAt: Date;
+        }>
+      >(Prisma.sql`
+        SELECT
+          s.player_id::text as "playerId",
+          COUNT(DISTINCT t.round_id)::int as "rounds",
+          COALESCE(SUM(t.bet_amount), 0)::float as "totalBet",
+          COALESCE(SUM(t.win_amount), 0)::float as "totalWin",
+          (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggr",
+          MAX(t.created_at) as "lastPlayedAt"
+        ${base}
+        ${orderBy}
+        LIMIT ${options.limit}
+        OFFSET ${offset}
+      `),
+      this.prisma.$queryRaw<Array<{ total: bigint | number }>>(Prisma.sql`
+        SELECT COUNT(*)::int AS total
+        FROM (
+          SELECT s.player_id
+          ${base}
+        ) active_players
+      `),
+    ]);
+
+    return this.dashboardPaginated(items, totalRows, options);
+  }
+
+  private dashboardGameFilters(options: GamesDashboardMetricItemsOptions) {
+    const search = options.search?.trim();
+    const searchFilter = search
+      ? Prisma.sql`AND (
+          LOWER(g.title) LIKE ${`%${search.toLowerCase()}%`}
+          OR LOWER(COALESCE(gp.name, g.producer_name, '')) LIKE ${`%${search.toLowerCase()}%`}
+          OR LOWER(s.player_id::text) LIKE ${`%${search.toLowerCase()}%`}
+          ${this.dashboardPlayerIdsOr(options.playerIds)}
+        )`
+      : this.dashboardPlayerIdsAnd(options.playerIds);
+
+    return searchFilter;
+  }
+
+  private dashboardPlayerFilters(options: GamesDashboardMetricItemsOptions) {
+    const search = options.search?.trim();
+    if (search) {
+      return Prisma.sql`AND (
+        LOWER(s.player_id::text) LIKE ${`%${search.toLowerCase()}%`}
+        ${this.dashboardPlayerIdsOr(options.playerIds)}
+      )`;
+    }
+
+    return this.dashboardPlayerIdsAnd(options.playerIds);
+  }
+
+  private dashboardPlayerIdsOr(playerIds?: string[]) {
+    if (!playerIds?.length) return Prisma.empty;
+    return Prisma.sql`OR s.player_id::text IN (${Prisma.join(playerIds)})`;
+  }
+
+  private dashboardPlayerIdsAnd(playerIds?: string[]) {
+    if (!playerIds?.length) return Prisma.empty;
+    return Prisma.sql`AND s.player_id::text IN (${Prisma.join(playerIds)})`;
+  }
+
+  private dashboardCurrencyFilter(currency?: string) {
+    return currency ? Prisma.sql`AND t.currency = ${currency}` : Prisma.empty;
+  }
+
+  private dashboardAmountFilters(
+    options: GamesDashboardMetricItemsOptions,
+    expression: string,
+  ) {
+    const filters: Prisma.Sql[] = [];
+    const column = Prisma.raw(expression);
+
+    if (options.minAmount !== undefined) {
+      filters.push(Prisma.sql`AND ${column} >= ${options.minAmount}`);
+    }
+
+    if (options.maxAmount !== undefined) {
+      filters.push(Prisma.sql`AND ${column} <= ${options.maxAmount}`);
+    }
+
+    return filters.length ? Prisma.join(filters, ' ') : Prisma.empty;
+  }
+
+  private gameMetricExpression(metric: GamesDashboardMetric) {
+    const expressions: Record<string, string> = {
+      totalBet: 'COALESCE(SUM(t.bet_amount), 0)',
+      totalWin: 'COALESCE(SUM(t.win_amount), 0)',
+      ggr: '(COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))',
+      mgn: `CASE
+        WHEN COALESCE(SUM(t.bet_amount), 0) = 0 THEN 0
+        ELSE (((COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0)) / COALESCE(SUM(t.bet_amount), 0)) * 100)
+      END`,
+      mostPlayedGames: 'COUNT(DISTINCT t.round_id)',
+      worstGgrGames: '(COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))',
+    };
+
+    return expressions[metric] ?? expressions.ggr;
+  }
+
+  private gameAggregateOrderBy(
+    metric: GamesDashboardMetric,
+    sortBy: string | undefined,
+    sortOrder: 'asc' | 'desc',
+  ) {
+    const columns: Record<string, string> = {
+      gameName: '"gameName"',
+      provider: '"provider"',
+      rounds: '"rounds"',
+      totalBet: '"totalBet"',
+      totalWin: '"totalWin"',
+      ggr: '"ggr"',
+      margin: '"margin"',
+    };
+
+    if (sortBy && columns[sortBy]) {
+      return this.dashboardOrderBy(columns[sortBy], sortOrder);
+    }
+
+    if (metric === 'mostPlayedGames') {
+      return Prisma.sql`ORDER BY "rounds" DESC, "totalBet" DESC`;
+    }
+
+    if (metric === 'worstGgrGames') {
+      return Prisma.sql`ORDER BY "ggr" ASC, "totalBet" DESC`;
+    }
+
+    return this.dashboardOrderBy(columns[metric] ?? '"ggr"', sortOrder);
+  }
+
+  private recordOrderBy(
+    sortBy: string | undefined,
+    sortOrder: 'asc' | 'desc',
+    amountColumn: string,
+  ) {
+    const columns: Record<string, string> = {
+      amount: amountColumn,
+      date: 't.created_at',
+      gameName: 'g.title',
+      provider: 'COALESCE(gp.name, g.producer_name)',
+      playerId: 's.player_id',
+    };
+
+    return this.dashboardOrderBy(columns[sortBy ?? ''] ?? amountColumn, sortOrder);
+  }
+
+  private playerRoundsOrderBy(sortBy: string | undefined, sortOrder: 'asc' | 'desc') {
+    const columns: Record<string, string> = {
+      rounds: '"rounds"',
+      lastPlayedAt: '"lastPlayedAt"',
+      gameName: '"gameName"',
+      provider: '"provider"',
+      playerId: '"playerId"',
+    };
+
+    return this.dashboardOrderBy(columns[sortBy ?? ''] ?? '"rounds"', sortOrder);
+  }
+
+  private activePlayerOrderBy(sortBy: string | undefined, sortOrder: 'asc' | 'desc') {
+    const columns: Record<string, string> = {
+      rounds: '"rounds"',
+      totalBet: '"totalBet"',
+      totalWin: '"totalWin"',
+      ggr: '"ggr"',
+      lastPlayedAt: '"lastPlayedAt"',
+      playerId: '"playerId"',
+    };
+
+    return this.dashboardOrderBy(columns[sortBy ?? ''] ?? '"lastPlayedAt"', sortOrder);
+  }
+
+  private dashboardOrderBy(column: string, sortOrder: 'asc' | 'desc') {
+    return Prisma.sql`ORDER BY ${Prisma.raw(column)} ${Prisma.raw(sortOrder.toUpperCase())}`;
+  }
+
+  private dashboardPaginated<T>(
+    items: T[],
+    totalRows: Array<{ total: bigint | number }>,
+    options: GamesDashboardMetricItemsOptions,
+  ) {
+    const total = Number(totalRows[0]?.total ?? 0);
+    const totalPages = Math.ceil(total / options.limit);
+
+    return {
+      items,
+      pagination: {
+        page: options.page,
+        limit: options.limit,
+        total,
+        totalPages,
+        hasNextPage: options.page < totalPages,
+        hasPreviousPage: options.page > 1,
+      },
+      filters: {
+        currency: options.currency,
+        search: options.search,
+        minAmount: options.minAmount,
+        maxAmount: options.maxAmount,
+        sortBy: options.sortBy,
+        sortOrder: options.sortOrder,
       },
     };
   }

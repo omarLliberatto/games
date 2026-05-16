@@ -58,9 +58,10 @@ export class TenantRestrictionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeGameExclusion(
     @Param("exclusionId", ParseUUIDPipe) exclusionId: string,
+    @Body("tenantId") tenantId?: string,
   ) {
     return this.commandBus.execute(
-      new RemoveGameExclusionCommand(exclusionId),
+      new RemoveGameExclusionCommand(exclusionId, tenantId),
     );
   }
 
@@ -92,9 +93,10 @@ export class TenantRestrictionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeProducerExclusion(
     @Param("exclusionId", ParseUUIDPipe) exclusionId: string,
+    @Body("tenantId") tenantId?: string,
   ) {
     return this.commandBus.execute(
-      new RemoveProducerExclusionCommand(exclusionId),
+      new RemoveProducerExclusionCommand(exclusionId, tenantId),
     );
   }
 }

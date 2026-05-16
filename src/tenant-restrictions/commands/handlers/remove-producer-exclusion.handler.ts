@@ -10,8 +10,11 @@ export class RemoveProducerExclusionHandler
   constructor(private readonly prisma: PrismaService) {}
 
   async execute(command: RemoveProducerExclusionCommand) {
-    const exclusion = await this.prisma.producerExclusion.findUnique({
-      where: { id: command.exclusionId },
+    const exclusion = await this.prisma.producerExclusion.findFirst({
+      where: {
+        id: command.exclusionId,
+        ...(command.tenantId ? { tenantId: command.tenantId } : {}),
+      },
     });
 
     if (!exclusion) {

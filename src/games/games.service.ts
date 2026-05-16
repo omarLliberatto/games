@@ -539,6 +539,7 @@ export class GamesService {
 
   async removeFeaturedGame(
     featuredGameId: string,
+    tenantId?: string,
     actorId?: string | null,
     ipAddress?: string | null,
   ) {
@@ -548,9 +549,13 @@ export class GamesService {
     let previousPosition: number | null = null;
 
     try {
-      oldFeatured = await this.prisma.featuredGame.findUnique({
-        where: { id: featuredGameId },
-      });
+      oldFeatured = tenantId
+        ? await this.prisma.featuredGame.findFirst({
+            where: { id: featuredGameId, tenantId },
+          })
+        : await this.prisma.featuredGame.findUnique({
+            where: { id: featuredGameId },
+          });
 
       if (!oldFeatured) {
         throw new HttpException('Featured game no encontrado', 404);

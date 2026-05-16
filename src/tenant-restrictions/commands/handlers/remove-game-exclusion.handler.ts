@@ -10,8 +10,11 @@ export class RemoveGameExclusionHandler
   constructor(private readonly prisma: PrismaService) {}
 
   async execute(command: RemoveGameExclusionCommand) {
-    const exclusion = await this.prisma.gameExclusion.findUnique({
-      where: { id: command.exclusionId },
+    const exclusion = await this.prisma.gameExclusion.findFirst({
+      where: {
+        id: command.exclusionId,
+        ...(command.tenantId ? { tenantId: command.tenantId } : {}),
+      },
     });
 
     if (!exclusion) {

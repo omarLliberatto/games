@@ -749,10 +749,12 @@ export class GamesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   removeFeaturedGame(
     @Param('featuredGameId', new ParseUUIDPipe()) featuredGameId: string,
+    @Body('tenantId') tenantId: string | undefined,
     @Req() req: Request,
   ) {
     return this.gamesService.removeFeaturedGame(
       featuredGameId,
+      tenantId,
       this.resolveActor(req),
       this.extractIp(req),
     );

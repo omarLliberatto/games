@@ -92,7 +92,7 @@ class DashboardMetricItemsQueryDto extends DashboardBlock1SourceQueryDto {
   @Transform(({ value }) => (value === undefined ? undefined : Number(value)))
   @IsInt()
   @Min(1)
-  @Max(100)
+  @Max(200)
   limit?: number;
 
   @IsOptional()

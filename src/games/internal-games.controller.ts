@@ -55,6 +55,394 @@ export class InternalGamesController {
     });
   }
 
+  // Tickets feed for Optimove `Bets` + `Bets_Details` tables (§4.3 / §4.4).
+  //
+  // Granularity (CONTEXT.md §14.1):
+  //   - 1 PlayerGameSession (with closedAt populated by the sweeper) = 1 Ticket
+  //   - 1 BET GameSessionTransaction = 1 Bets_Details row (Odds = matched WIN's
+  //     amount / this bet's amount, joined by roundId)
+  //   - WIN rows are NOT emitted as Bets_Details: that table has no amount
+  //     column, only Odds. Win data lives in Bets.Win_Amount (aggregated) and
+  //     Games table (per-day) — see Optimove §4.3 / §4.6.
+  //
+  // Open sessions (closedAt IS NULL) are intentionally excluded — Optimove
+  // sees a ticket the first time it closes (Win or Loss). If real-time
+  // visibility of Open tickets is ever needed, it belongs in the RTE worker,
+  // not the SFTP batch.
+  @Get('bets')
+  async getBetsPaginated(
+    @Query('tenantId') tenantId: string,
+    @Query('updatedSince') updatedSince?: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('tenantId query parameter is required');
+    }
+
+    const parsedLimit = Math.min(
+      Math.max(parseInt(limit ?? '500', 10) || 500, 1),
+      1000,
+    );
+
+    let updatedSinceDate: Date | undefined;
+    if (updatedSince) {
+      updatedSinceDate = new Date(updatedSince);
+      if (Number.isNaN(updatedSinceDate.getTime())) {
+        throw new BadRequestException(
+          'updatedSince must be a valid ISO 8601 date',
+        );
+      }
+    }
+
+    let cursorPayload: { closedAt: Date; id: string } | undefined;
+    if (cursor) {
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(cursor, 'base64').toString('utf8'),
+        );
+        cursorPayload = {
+          closedAt: new Date(decoded.closedAt),
+          id: String(decoded.id),
+        };
+        if (Number.isNaN(cursorPayload.closedAt.getTime())) {
+          throw new Error('invalid closedAt in cursor');
+        }
+      } catch {
+        throw new BadRequestException('invalid cursor');
+      }
+    }
+
+    const sessions = await this.prisma.playerGameSession.findMany({
+      where: {
+        tenantId,
+        closedAt: {
+          not: null,
+          ...(updatedSinceDate ? { gte: updatedSinceDate } : {}),
+          ...(cursorPayload && !updatedSinceDate
+            ? {} /* covered below in OR */
+            : {}),
+        },
+        ...(cursorPayload
+          ? {
+              OR: [
+                { closedAt: { gt: cursorPayload.closedAt } },
+                {
+                  closedAt: cursorPayload.closedAt,
+                  id: { gt: cursorPayload.id },
+                },
+              ],
+            }
+          : {}),
+      },
+      include: {
+        game: { select: { live: true } },
+        transactions: {
+          where: { status: 'OK' },
+          select: {
+            id: true,
+            roundId: true,
+            type: true,
+            betAmount: true,
+            betAmountCash: true,
+            betAmountPromo: true,
+            winAmount: true,
+            winAmountCash: true,
+            winAmountPromo: true,
+            rollbackId: true,
+            updatedAt: true,
+          },
+        },
+      },
+      orderBy: [{ closedAt: 'asc' }, { id: 'asc' }],
+      take: parsedLimit + 1,
+    });
+
+    const hasMore = sessions.length > parsedLimit;
+    const sliced = hasMore ? sessions.slice(0, parsedLimit) : sessions;
+
+    const items = sliced.map((sess) => {
+      const bets = sess.transactions.filter((t) => t.type === 'BET');
+      const wins = sess.transactions.filter((t) => t.type === 'WIN');
+
+      // Index wins by roundId so each BET can find its outcome in O(1).
+      // Multiple WIN rows on the same round (rare but possible) get summed.
+      const winByRound = new Map<string, number>();
+      for (const w of wins) {
+        const amt =
+          w.winAmountCash.toNumber() + w.winAmountPromo.toNumber();
+        winByRound.set(w.roundId, (winByRound.get(w.roundId) ?? 0) + amt);
+      }
+
+      const cashBetAmount = bets.reduce(
+        (s, b) => s + b.betAmountCash.toNumber(),
+        0,
+      );
+      const bonusBetAmount = bets.reduce(
+        (s, b) => s + b.betAmountPromo.toNumber(),
+        0,
+      );
+      const betAmount = cashBetAmount + bonusBetAmount;
+      const winAmount = wins.reduce(
+        (s, w) =>
+          s + w.winAmountCash.toNumber() + w.winAmountPromo.toNumber(),
+        0,
+      );
+      const hasRollback = sess.transactions.some((t) => t.rollbackId !== null);
+
+      const ticketStatus =
+        sess.closedAt === null
+          ? 'Open'
+          : winAmount > betAmount
+            ? 'Win'
+            : 'Loss';
+
+      const isLive = sess.game.live;
+      // Bets_Details: one row per BET. Odds = matched WIN / this bet.
+      const details = bets.map((b) => {
+        const thisBetAmount =
+          b.betAmountCash.toNumber() + b.betAmountPromo.toNumber();
+        const matchedWin = winByRound.get(b.roundId) ?? 0;
+        const odds = thisBetAmount > 0 ? matchedWin / thisBetAmount : 0;
+        return {
+          betId: b.id,
+          odds: Number(odds.toFixed(4)),
+          isLive,
+        };
+      });
+
+      const txUpdatedAtMs = sess.transactions
+        .map((t) => t.updatedAt.getTime())
+        .reduce((max, v) => (v > max ? v : max), 0);
+      const updatedAtMs = Math.max(
+        sess.closedAt?.getTime() ?? 0,
+        txUpdatedAtMs,
+      );
+
+      return {
+        ticketId: sess.id,
+        playerId: sess.playerId,
+        openDate: sess.createdAt.toISOString(),
+        settledDate: sess.closedAt?.toISOString() ?? undefined,
+        cashBetAmount: cashBetAmount.toString(),
+        bonusBetAmount: bonusBetAmount.toString(),
+        betAmount: betAmount.toString(),
+        winAmount: winAmount.toString(),
+        odds: betAmount > 0 ? Number((winAmount / betAmount).toFixed(4)) : 0,
+        ticketType: 'Single',
+        platform: sess.clientType === 'mobile' ? 'Mobile' : 'Web',
+        ticketStatus,
+        isLive,
+        // No per-transaction free-spin flag in the schema today. Wire when
+        // ms-games adds a marker (FreespinGame relation isn't tied at tx level).
+        isFree: false,
+        cashoutFlag: hasRollback,
+        updatedAt: new Date(updatedAtMs).toISOString(),
+        details,
+      };
+    });
+
+    const last = hasMore ? sliced[sliced.length - 1] : null;
+    const nextCursor =
+      last && last.closedAt
+        ? Buffer.from(
+            JSON.stringify({
+              closedAt: last.closedAt.toISOString(),
+              id: last.id,
+            }),
+          ).toString('base64')
+        : null;
+
+    return { items, nextCursor };
+  }
+
+  // Daily aggregation feed for Optimove `Games` table (§4.6). Groups
+  // game_session_transactions (filtered to status=OK to exclude rolled-back
+  // and tombstoned rows) JOIN player_game_sessions by
+  // (player_id, game_id, client_type) for the requested UTC day.
+  //
+  // Net_Gaming_Revenue is intentionally returned as `null` here: the NGR
+  // formula is being defined by another team. Once it lands, add the
+  // corresponding aggregation to the SUM list and stop returning null.
+  @Get('daily-aggregation')
+  async getGamesDailyAggregation(
+    @Query('tenantId') tenantId: string,
+    @Query('date') date: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('tenantId query parameter is required');
+    }
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new BadRequestException(
+        'date query parameter is required and must be YYYY-MM-DD',
+      );
+    }
+
+    const parsedLimit = Math.min(
+      Math.max(parseInt(limit ?? '500', 10) || 500, 1),
+      1000,
+    );
+
+    let offset = 0;
+    if (cursor) {
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(cursor, 'base64').toString('utf8'),
+        );
+        offset = Math.max(0, parseInt(String(decoded.offset), 10) || 0);
+      } catch {
+        throw new BadRequestException('invalid cursor');
+      }
+    }
+
+    // Day window in UTC: [date 00:00:00Z, date+1 00:00:00Z).
+    const dayStart = new Date(`${date}T00:00:00.000Z`);
+    const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+
+    type AggRow = {
+      game_date: string;
+      player_id: string;
+      game_id: string;
+      platform: string;
+      real_bet_amount: string;
+      real_win_amount: string;
+      bonus_bet_amount: string;
+      bonus_win_amount: string;
+      number_of_real_bets: number;
+      number_of_bonus_bets: number;
+      number_of_real_wins: number;
+      number_of_bonus_wins: number;
+      number_of_sessions: number;
+    };
+
+    const rows = await this.prisma.$queryRaw<AggRow[]>`
+      SELECT
+        ${date}::text AS game_date,
+        sess.player_id AS player_id,
+        sess.game_id::text AS game_id,
+        sess.client_type::text AS platform,
+        COALESCE(SUM(tx.bet_amount_cash), 0)::text AS real_bet_amount,
+        COALESCE(SUM(tx.win_amount_cash), 0)::text AS real_win_amount,
+        COALESCE(SUM(tx.bet_amount_promo), 0)::text AS bonus_bet_amount,
+        COALESCE(SUM(tx.win_amount_promo), 0)::text AS bonus_win_amount,
+        (COUNT(*) FILTER (WHERE tx.type::text = 'BET' AND tx.bet_amount_cash > 0))::int AS number_of_real_bets,
+        (COUNT(*) FILTER (WHERE tx.type::text = 'BET' AND tx.bet_amount_promo > 0))::int AS number_of_bonus_bets,
+        (COUNT(*) FILTER (WHERE tx.type::text = 'WIN' AND tx.win_amount_cash > 0))::int AS number_of_real_wins,
+        (COUNT(*) FILTER (WHERE tx.type::text = 'WIN' AND tx.win_amount_promo > 0))::int AS number_of_bonus_wins,
+        (COUNT(DISTINCT tx.session_id))::int AS number_of_sessions
+      FROM game_session_transactions tx
+      JOIN player_game_sessions sess ON sess.id = tx.session_id
+      WHERE sess.tenant_id = ${tenantId}
+        AND tx.created_at >= ${dayStart}::timestamptz
+        AND tx.created_at < ${dayEnd}::timestamptz
+        AND tx.status::text = 'OK'
+      GROUP BY sess.player_id, sess.game_id, sess.client_type
+      ORDER BY sess.player_id, sess.game_id, sess.client_type
+      OFFSET ${offset}
+      LIMIT ${parsedLimit + 1}
+    `;
+
+    const hasMore = rows.length > parsedLimit;
+    const sliced = hasMore ? rows.slice(0, parsedLimit) : rows;
+
+    const items = sliced.map((r) => ({
+      gameDate: r.game_date,
+      playerId: r.player_id,
+      gameId: r.game_id,
+      platform: r.platform === 'mobile' ? 'Mobile' : 'Web',
+      realBetAmount: r.real_bet_amount,
+      realWinAmount: r.real_win_amount,
+      bonusBetAmount: r.bonus_bet_amount,
+      bonusWinAmount: r.bonus_win_amount,
+      // Pending — see endpoint header comment. Another team owns the formula.
+      netGamingRevenue: null as number | null,
+      numberOfRealBets: r.number_of_real_bets,
+      numberOfBonusBets: r.number_of_bonus_bets,
+      numberOfRealWins: r.number_of_real_wins,
+      numberOfBonusWins: r.number_of_bonus_wins,
+      numberOfSessions: r.number_of_sessions,
+    }));
+
+    const nextCursor = hasMore
+      ? Buffer.from(
+          JSON.stringify({ offset: offset + parsedLimit }),
+        ).toString('base64')
+      : null;
+
+    return { items, nextCursor };
+  }
+
+  // Paginated game catalog feed for downstream integrations (Optimove
+  // Game_Types_and_Categories). Cursor-based by id; the Game model has no
+  // updatedAt column today, so this returns a full snapshot per run.
+  // TODO: add @updatedAt to Game model so we can support updatedSince and stop
+  // shipping a full snapshot on every run.
+  @Get('catalog')
+  async getGamesCatalogPaginated(
+    @Query('tenantId') tenantId: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('tenantId query parameter is required');
+    }
+
+    const parsedLimit = Math.min(
+      Math.max(parseInt(limit ?? '500', 10) || 500, 1),
+      1000,
+    );
+
+    let cursorId: string | undefined;
+    if (cursor) {
+      try {
+        const decoded = JSON.parse(
+          Buffer.from(cursor, 'base64').toString('utf8'),
+        );
+        cursorId = String(decoded.id);
+      } catch {
+        throw new BadRequestException('invalid cursor');
+      }
+    }
+
+    const rows = await this.prisma.game.findMany({
+      where: {
+        ...(cursorId ? { id: { gt: cursorId } } : {}),
+      },
+      select: {
+        id: true,
+        title: true,
+        category: true,
+        producerName: true,
+        active: true,
+        releasedAt: true,
+      },
+      orderBy: { id: 'asc' },
+      take: parsedLimit + 1,
+    });
+
+    const hasMore = rows.length > parsedLimit;
+    const sliced = hasMore ? rows.slice(0, parsedLimit) : rows;
+
+    const items = sliced.map((g) => ({
+      gameId: g.id,
+      gameName: g.title,
+      gameCategory: g.category as unknown as string,
+      provider: g.producerName,
+      // Game has no updatedAt today. Use releasedAt as a proxy; consumers that
+      // need a true Last-Updated should treat this as best-effort.
+      updatedAt: g.releasedAt?.toISOString() ?? new Date(0).toISOString(),
+    }));
+
+    const last = hasMore ? sliced[sliced.length - 1] : null;
+    const nextCursor = last
+      ? Buffer.from(JSON.stringify({ id: last.id })).toString('base64')
+      : null;
+
+    return { items, nextCursor };
+  }
+
   @Post('rollover-metadata')
   @SkipPlayerBlockedGuard()
   async getRolloverMetadata(@Body() body: RolloverMetadataRequestDto) {

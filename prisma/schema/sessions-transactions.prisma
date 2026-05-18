@@ -10,10 +10,18 @@ model PlayerGameSession {
   playerId  String   @map("player_id")
   createdAt DateTime @default(now()) @map("created_at")
 
+  // Set when the session ends (player exits the game, provider signals
+  // session-end, or the inactivity sweeper closes it). NULL = still active.
+  // Required by ms-casino-optimove to (a) derive Optimove `Ticket_Status`
+  // (NULL → Open; non-NULL → Win/Loss based on net cash) and (b) drive a
+  // stable cursor for the incremental Bets feed.
+  closedAt DateTime? @map("closed_at")
+
   game         Game                     @relation(fields: [gameId], references: [id])
   transactions GameSessionTransaction[]
   pendingWins  PendingGameWin[]
 
+  @@index([tenantId, closedAt])
   @@map("player_game_sessions")
 }
 

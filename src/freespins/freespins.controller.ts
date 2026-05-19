@@ -41,15 +41,13 @@ export class FreespinsController {
     @Body() payload: IssueFreespinsDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.issueFreespin(payload, tenantId);
+    return this.freespinsService.issueFreespin(payload, this.assertTenantId(tenantId));
   }
 
   @Get('campaigns')
   @RequirePermissions('FREESPIN_ISSUE')
   listCampaigns(@Headers('x-tenant-id') tenantId: string) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.listCampaigns(tenantId);
+    return this.freespinsService.listCampaigns(this.assertTenantId(tenantId));
   }
 
   @Post('campaigns')
@@ -58,8 +56,7 @@ export class FreespinsController {
     @Body() payload: CreateFreespinCampaignDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.createCampaign(payload, tenantId);
+    return this.freespinsService.createCampaign(payload, this.assertTenantId(tenantId));
   }
 
   @Get('campaigns/:id')
@@ -68,8 +65,7 @@ export class FreespinsController {
     @Param('id') id: string,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.getCampaign(id, tenantId);
+    return this.freespinsService.getCampaign(id, this.assertTenantId(tenantId));
   }
 
   @Patch('campaigns/:id')
@@ -79,8 +75,7 @@ export class FreespinsController {
     @Body() payload: UpdateFreespinCampaignDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.updateCampaign(id, tenantId, payload);
+    return this.freespinsService.updateCampaign(id, this.assertTenantId(tenantId), payload);
   }
 
   @Patch('campaigns/:id/status')
@@ -90,12 +85,7 @@ export class FreespinsController {
     @Body() payload: UpdateFreespinCampaignStatusDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.updateCampaignActive(
-      id,
-      tenantId,
-      payload.isActive,
-    );
+    return this.freespinsService.updateCampaignActive(id, this.assertTenantId(tenantId), payload.isActive);
   }
 
   @Post('campaigns/:id/assign')
@@ -105,8 +95,7 @@ export class FreespinsController {
     @Body() payload: AssignFreespinCampaignDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.assignCampaign(id, tenantId, payload);
+    return this.freespinsService.assignCampaign(id, this.assertTenantId(tenantId), payload);
   }
 
   @Get('assignments')
@@ -115,8 +104,7 @@ export class FreespinsController {
     @Query() query: ListFreespinsDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    this.assertTenantId(tenantId);
-    return this.freespinsService.listAssignments(tenantId, query);
+    return this.freespinsService.listAssignments(this.assertTenantId(tenantId), query);
   }
 
   @Post(':id/cancel')
@@ -155,10 +143,12 @@ export class FreespinsController {
     );
   }
 
-  private assertTenantId(tenantId?: string) {
+  // Takes the first UUID value — AWS API Gateway can join multiple header values with ","
+  private assertTenantId(tenantId?: string): string {
     if (!tenantId) {
       throw new BadRequestException('x-tenant-id header is required');
     }
+    return tenantId.split(',')[0].trim();
   }
 
   private getPlayerTenantId(request: Request, player?: RequestPlayerData) {

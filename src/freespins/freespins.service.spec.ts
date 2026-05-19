@@ -22,6 +22,10 @@ describe('FreespinsService', () => {
       create: jest.fn(),
       update: jest.fn(),
       findUnique: jest.fn(),
+      findFirst: jest.fn(),
+    },
+    freespinCampaign: {
+      findMany: jest.fn(),
     },
   } as unknown as PrismaService;
 
@@ -127,6 +131,84 @@ describe('FreespinsService', () => {
       data: { status: 'FAILED', failureReason: 'softswiss failed' },
     });
   });
+
+  it('assigns matching LOGIN trigger campaigns to the event player', async () => {
+    const campaign = buildCampaign({
+      id: 'campaign-1',
+      imageUrl: '__meta:{"triggerType":"LOGIN"}',
+    });
+
+    (prisma.freespinCampaign.findMany as jest.Mock).mockResolvedValue([
+      campaign,
+      buildCampaign({
+        id: 'campaign-2',
+        imageUrl: '__meta:{"triggerType":"DEPOSIT"}',
+      }),
+    ]);
+    (prisma.freespin.findFirst as jest.Mock).mockResolvedValue(null);
+    (prisma.freespin.create as jest.Mock).mockResolvedValue({
+      id: 'assignment-1',
+    });
+
+    await expect(
+      service.assignTriggeredCampaigns(
+        {
+          payload: {
+            userId: 'player-1',
+            tenantId: 'tenant-1',
+          },
+        },
+        'LOGIN',
+      ),
+    ).resolves.toEqual({ assignedCount: 1, skippedCount: 0 });
+
+    expect(prisma.freespinCampaign.findMany).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        tenantId: 'tenant-1',
+        isActive: true,
+      }),
+      include: { games: true },
+    });
+    expect(prisma.freespin.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        tenantId: 'tenant-1',
+        campaignId: 'campaign-1',
+        playerId: 'player-1',
+        spins: 10,
+        betLevel: 1,
+        status: 'PENDING_ACTIVATION',
+        games: {
+          create: [{ gameId: 'game-1' }],
+        },
+      }),
+    });
+  });
+
+  it('does not duplicate an existing triggered freespin assignment', async () => {
+    (prisma.freespinCampaign.findMany as jest.Mock).mockResolvedValue([
+      buildCampaign({
+        id: 'campaign-1',
+        imageUrl: '__meta:{"triggerType":"LOGIN"}',
+      }),
+    ]);
+    (prisma.freespin.findFirst as jest.Mock).mockResolvedValue({
+      id: 'assignment-1',
+    });
+
+    await expect(
+      service.assignTriggeredCampaigns(
+        {
+          payload: {
+            userId: 'player-1',
+            tenantId: 'tenant-1',
+          },
+        },
+        'LOGIN',
+      ),
+    ).resolves.toEqual({ assignedCount: 0, skippedCount: 1 });
+
+    expect(prisma.freespin.create).not.toHaveBeenCalled();
+  });
 });
 
 function futureDate() {
@@ -165,5 +247,22 @@ function buildGame(
     producer: {
       id: 'producer-1',
     },
+  };
+}
+
+function buildCampaign(
+  overrides: Partial<{
+    id: string;
+    imageUrl: string | null;
+  }> = {},
+) {
+  return {
+    id: overrides.id ?? 'campaign-1',
+    tenantId: 'tenant-1',
+    imageUrl: overrides.imageUrl ?? '__meta:{"triggerType":"LOGIN"}',
+    spins: 10,
+    betLevel: 1,
+    activationDays: 7,
+    games: [{ gameId: 'game-1' }],
   };
 }

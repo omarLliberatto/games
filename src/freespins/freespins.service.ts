@@ -1,8 +1,10 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import {
   FreespinAudienceType,
   FreespinStatus,
@@ -20,6 +22,7 @@ import { IssueFreespinsDto } from './dtos/issue-freespins';
 import { ListFreespinsDto } from './dtos/list-freespins.dto';
 import { UpdateFreespinCampaignDto } from './dtos/update-freespin-campaign.dto';
 import { IFreespinsAdapter, FreespinIssueGame } from './interfaces/adapter.interface';
+import { SqsEventTypes } from 'src/submodules/sm-play-common/types/sqs-event-types';
 
 const gameSelect = {
   id: true,
@@ -105,6 +108,7 @@ function enrichAssignment(assignment: any) {
 
 @Injectable()
 export class FreespinsService {
+  private readonly logger = new Logger(FreespinsService.name);
   private adapters: Record<string, IFreespinsAdapter>;
 
   constructor(
@@ -113,6 +117,34 @@ export class FreespinsService {
     private playersService: PlayersService,
   ) {
     this.adapters = { softswiss: softswissAdapter };
+  }
+
+  @OnEvent(SqsEventTypes.PLAYER_LOGIN)
+  async onPlayerLogin(event: any) {
+    await this.assignTriggeredCampaigns(event, 'LOGIN');
+  }
+
+  @OnEvent(SqsEventTypes.PLAYER_REGISTER)
+  @OnEvent(SqsEventTypes.PLAYER_REGISTERED)
+  async onPlayerRegister(event: any) {
+    await this.assignTriggeredCampaigns(event, 'REGISTER');
+  }
+
+  @OnEvent(SqsEventTypes.PLAYER_VERIFIED)
+  @OnEvent(SqsEventTypes.PLAYER_KYC_VERIFIED)
+  async onPlayerVerified(event: any) {
+    await this.assignTriggeredCampaigns(event, 'VERIFICATION');
+  }
+
+  @OnEvent(SqsEventTypes.PLAYER_BIRTHDAY)
+  async onPlayerBirthday(event: any) {
+    await this.assignTriggeredCampaigns(event, 'BIRTHDAY');
+  }
+
+  @OnEvent(SqsEventTypes.PLAYER_DEPOSIT)
+  @OnEvent(SqsEventTypes.PLAYER_DEPOSIT_COMPLETED)
+  async onPlayerDeposit(event: any) {
+    await this.assignTriggeredCampaigns(event, 'DEPOSIT');
   }
 
   async issueFreespin(data: IssueFreespinsDto, tenantId: string) {
@@ -508,6 +540,93 @@ export class FreespinsService {
       where: { id: issueId },
       data: { status: FreespinStatus.CANCELED },
     });
+  }
+
+  async assignTriggeredCampaigns(event: any, triggerType: string) {
+    const payload = event?.payload ?? {};
+    const playerId = event?.playerId ?? event?.userId ?? payload.playerId ?? payload.userId;
+    const tenantId = event?.tenantId ?? payload.tenantId;
+
+    if (!playerId || !tenantId) {
+      this.logger.warn('[FREESPIN TRIGGER]: Missing playerId or tenantId. Skipping.');
+      return { assignedCount: 0, skippedCount: 0 };
+    }
+
+    const now = new Date();
+    const campaigns = await this.prisma.freespinCampaign.findMany({
+      where: {
+        tenantId,
+        isActive: true,
+        validFrom: { lte: now },
+        validTo: { gt: now },
+      },
+      include: { games: true },
+    });
+
+    const matchedCampaigns = campaigns.filter((campaign) => {
+      const metaTrigger = String(parseMeta(campaign.imageUrl).triggerType ?? 'MANUAL').toUpperCase();
+      return metaTrigger === triggerType.toUpperCase();
+    });
+
+    if (!matchedCampaigns.length) {
+      this.logger.debug(`[FREESPIN TRIGGER]: No campaigns found for trigger ${triggerType}.`);
+      return { assignedCount: 0, skippedCount: 0 };
+    }
+
+    let assignedCount = 0;
+    let skippedCount = 0;
+
+    for (const campaign of matchedCampaigns) {
+      if (!campaign.games.length) {
+        skippedCount++;
+        this.logger.warn(`[FREESPIN TRIGGER]: Campaign ${campaign.id} has no games. Skipping.`);
+        continue;
+      }
+
+      const existing = await this.prisma.freespin.findFirst({
+        where: { campaignId: campaign.id, playerId },
+        select: { id: true },
+      });
+
+      if (existing) {
+        skippedCount++;
+        continue;
+      }
+
+      try {
+        await this.prisma.freespin.create({
+          data: {
+            tenantId,
+            campaignId: campaign.id,
+            playerId,
+            spins: campaign.spins,
+            betLevel: campaign.betLevel,
+            status: FreespinStatus.PENDING_ACTIVATION,
+            activationDeadline: addDays(now, campaign.activationDays),
+            payload: JSON.stringify({ tenantId, campaignId: campaign.id, triggerType }),
+            games: {
+              create: campaign.games.map((game) => ({ gameId: game.gameId })),
+            },
+          },
+        });
+        assignedCount++;
+      } catch (error) {
+        if (
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === 'P2002'
+        ) {
+          skippedCount++;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    this.logger.log(
+      `[FREESPIN TRIGGER]: ${triggerType} assigned=${assignedCount} skipped=${skippedCount} player=${playerId}`,
+    );
+
+    return { assignedCount, skippedCount };
   }
 
   private async getSupportedGames(gameIds: string[]) {

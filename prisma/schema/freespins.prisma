@@ -88,6 +88,7 @@ model Freespin {
   activatedAt        DateTime? @map("activated_at")
   issuedAt           DateTime? @map("issued_at")
   finishedAt         DateTime? @map("finished_at")
+  finishedAmount      Decimal?  @map("finished_amount") @db.Decimal(28, 12)
   failureReason      String?   @map("failure_reason")
   createdAt          DateTime  @default(now())
 

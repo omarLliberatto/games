@@ -252,9 +252,22 @@ export class InternalGamesController {
   // and tombstoned rows) JOIN player_game_sessions by
   // (player_id, game_id, client_type) for the requested UTC day.
   //
-  // Net_Gaming_Revenue is intentionally returned as `null` here: the NGR
-  // formula is being defined by another team. Once it lands, add the
-  // corresponding aggregation to the SUM list and stop returning null.
+  // NGR formula (CONTEXT.md §14):
+  //   NGR = GGR - bonus_bet_amount - freespin_cost
+  //   GGR = SUM(bet_amount) - SUM(win_amount)   -- total, matches the repo
+  //                                              -- convention (see
+  //                                              -- games.repository.ts).
+  //   bonus_bet_amount = SUM(bet_amount_promo)  -- bonus consumed in play.
+  //   freespin_cost = SUM(freespins.finished_amount) over finished freespins
+  //                   whose eligible games include this row's game_id and
+  //                   whose finishedAt falls in the day window. The amount
+  //                   is the payout from Softswiss `Freespins/Finish`.
+  //
+  // Attribution caveat: if a finished freespin has multiple eligible games in
+  // FreespinGame[] and the player played more than one of them on the same
+  // day, the freespin cost is added to EACH matching (player, game) row.
+  // This may slightly overstate the cost for multi-game campaigns. The
+  // typical case is a single game per freespin, where attribution is exact.
   @Get('daily-aggregation')
   async getGamesDailyAggregation(
     @Query('tenantId') tenantId: string,
@@ -301,6 +314,8 @@ export class InternalGamesController {
       real_win_amount: string;
       bonus_bet_amount: string;
       bonus_win_amount: string;
+      freespin_cost: string;
+      net_gaming_revenue: string;
       number_of_real_bets: number;
       number_of_bonus_bets: number;
       number_of_real_wins: number;
@@ -318,6 +333,32 @@ export class InternalGamesController {
         COALESCE(SUM(tx.win_amount_cash), 0)::text AS real_win_amount,
         COALESCE(SUM(tx.bet_amount_promo), 0)::text AS bonus_bet_amount,
         COALESCE(SUM(tx.win_amount_promo), 0)::text AS bonus_win_amount,
+        COALESCE((
+          SELECT SUM(fs.finished_amount)
+          FROM freespins fs
+          JOIN freespin_games fsg ON fsg.freespin_id = fs.id
+          WHERE fs.player_id = sess.player_id
+            AND fs.status::text = 'FINISHED'
+            AND fs.finished_at >= ${dayStart}::timestamptz
+            AND fs.finished_at < ${dayEnd}::timestamptz
+            AND fsg.game_id = sess.game_id
+            AND fs.finished_amount IS NOT NULL
+        ), 0)::text AS freespin_cost,
+        (
+          (COALESCE(SUM(tx.bet_amount), 0) - COALESCE(SUM(tx.win_amount), 0))
+          - COALESCE(SUM(tx.bet_amount_promo), 0)
+          - COALESCE((
+              SELECT SUM(fs.finished_amount)
+              FROM freespins fs
+              JOIN freespin_games fsg ON fsg.freespin_id = fs.id
+              WHERE fs.player_id = sess.player_id
+                AND fs.status::text = 'FINISHED'
+                AND fs.finished_at >= ${dayStart}::timestamptz
+                AND fs.finished_at < ${dayEnd}::timestamptz
+                AND fsg.game_id = sess.game_id
+                AND fs.finished_amount IS NOT NULL
+            ), 0)
+        )::text AS net_gaming_revenue,
         (COUNT(*) FILTER (WHERE tx.type::text = 'BET' AND tx.bet_amount_cash > 0))::int AS number_of_real_bets,
         (COUNT(*) FILTER (WHERE tx.type::text = 'BET' AND tx.bet_amount_promo > 0))::int AS number_of_bonus_bets,
         (COUNT(*) FILTER (WHERE tx.type::text = 'WIN' AND tx.win_amount_cash > 0))::int AS number_of_real_wins,
@@ -347,8 +388,7 @@ export class InternalGamesController {
       realWinAmount: r.real_win_amount,
       bonusBetAmount: r.bonus_bet_amount,
       bonusWinAmount: r.bonus_win_amount,
-      // Pending — see endpoint header comment. Another team owns the formula.
-      netGamingRevenue: null as number | null,
+      netGamingRevenue: r.net_gaming_revenue,
       numberOfRealBets: r.number_of_real_bets,
       numberOfBonusBets: r.number_of_bonus_bets,
       numberOfRealWins: r.number_of_real_wins,

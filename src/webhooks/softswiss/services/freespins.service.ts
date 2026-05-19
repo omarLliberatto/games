@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { FreespinFinishRequest } from '../types/freespins/freespin-finish';
 import { PrismaService } from '@db/prisma/prisma.service';
@@ -63,6 +64,24 @@ export class FreespinsService {
         '400',
       );
     }
+
+    // Capture the payout amount for downstream NGR accounting (consumed by
+    // the Optimove daily-aggregation endpoint). The webhook always sends a
+    // string-typed amount; an unparseable value leaves the field NULL rather
+    // than corrupting the row.
+    const finishedAmount = (() => {
+      const n = Number(data.amount);
+      return Number.isFinite(n) ? new Prisma.Decimal(n) : null;
+    })();
+
+    await this.prisma.freespin.update({
+      where: { id: data.issue_id },
+      data: {
+        status: 'FINISHED',
+        finishedAt: new Date(),
+        finishedAmount,
+      },
+    });
 
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId,

@@ -3,7 +3,6 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
-  IsEnum,
   IsISO8601,
   IsInt,
   IsObject,
@@ -13,35 +12,15 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { FreespinTriggerType } from '@prisma/client';
 
 export class FreespinEligibilityRuleDto {
-  @IsString()
-  ruleType: string;
-
-  @IsString()
-  operator: string;
-
-  @IsArray()
-  @IsString({ each: true })
-  comparisonValues: string[];
-
-  @IsOptional()
-  @IsString()
-  currency?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isLifetime?: boolean;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  durationValue?: number;
-
-  @IsOptional()
-  @IsString()
-  durationUnit?: string;
+  @IsString() ruleType: string;
+  @IsString() operator: string;
+  @IsArray() @IsString({ each: true }) comparisonValues: string[];
+  @IsOptional() @IsString() currency?: string;
+  @IsOptional() @IsBoolean() isLifetime?: boolean;
+  @IsOptional() @IsInt() @Min(1) durationValue?: number;
+  @IsOptional() @IsString() durationUnit?: string;
 }
 
 export class CreateFreespinCampaignDto {
@@ -49,25 +28,48 @@ export class CreateFreespinCampaignDto {
   @IsString()
   name: string;
 
-  @ApiPropertyOptional({ description: 'Multilingual display names { es, en, pt }' })
+  // ── New single-game format ──────────────────────────────────────────────────
+  @ApiPropertyOptional({ description: 'Single game UUID (preferred)' })
+  @IsOptional()
+  @IsUUID('4')
+  gameId?: string;
+
+  // ── Legacy multi-game format (kept for backward compatibility) ──────────────
+  @ApiPropertyOptional({ description: 'Array of game UUIDs (legacy)' })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  games?: string[];
+
+  // ── Multilingual names ──────────────────────────────────────────────────────
+  @ApiPropertyOptional({ description: 'Display names per locale { es, en, pt }' })
   @IsOptional()
   @IsObject()
   displayNames?: Record<string, string>;
 
-  @ApiPropertyOptional({ description: 'Multilingual descriptions { es, en, pt }' })
+  @ApiPropertyOptional({ description: 'Descriptions per locale { es, en, pt }' })
   @IsOptional()
   @IsObject()
   descriptions?: Record<string, string>;
 
-  @ApiProperty({ description: 'Single game ID for this promotion' })
-  @IsUUID('4')
-  gameId: string;
-
-  @ApiPropertyOptional({ enum: FreespinTriggerType, default: FreespinTriggerType.MANUAL })
+  // ── Legacy single-language fields ───────────────────────────────────────────
+  @ApiPropertyOptional()
   @IsOptional()
-  @IsEnum(FreespinTriggerType)
-  triggerType?: FreespinTriggerType;
+  @IsString()
+  displayName?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  // ── Trigger (stored for future use) ────────────────────────────────────────
+  @ApiPropertyOptional({ example: 'MANUAL' })
+  @IsOptional()
+  @IsString()
+  triggerType?: string;
+
+  // ── Eligibility rules (stored for future use) ───────────────────────────────
   @ApiPropertyOptional({ type: [FreespinEligibilityRuleDto] })
   @IsOptional()
   @IsArray()

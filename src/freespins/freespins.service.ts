@@ -15,10 +15,7 @@ import { PrismaService } from '@db/prisma/prisma.service';
 
 import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
 import { AssignFreespinCampaignDto } from './dtos/assign-freespin-campaign.dto';
-import {
-  CreateFreespinCampaignDto,
-  FreespinEligibilityRuleDto,
-} from './dtos/create-freespin-campaign.dto';
+import { CreateFreespinCampaignDto } from './dtos/create-freespin-campaign.dto';
 import { IssueFreespinsDto } from './dtos/issue-freespins';
 import { ListFreespinsDto } from './dtos/list-freespins.dto';
 import { UpdateFreespinCampaignDto } from './dtos/update-freespin-campaign.dto';
@@ -35,23 +32,22 @@ const gameSelect = {
 } satisfies Prisma.GameSelect;
 
 const campaignInclude = {
-  game: {
-    select: gameSelect,
-  },
-  audiences: true,
-  eligibilityRules: true,
-  _count: {
-    select: {
-      assignments: true,
+  games: {
+    include: {
+      game: { select: gameSelect },
     },
   },
+  audiences: true,
+  _count: { select: { assignments: true } },
 } satisfies Prisma.FreespinCampaignInclude;
 
 const assignmentInclude = {
   campaign: {
     include: {
-      game: {
-        select: gameSelect,
+      games: {
+        include: {
+          game: { select: gameSelect },
+        },
       },
     },
   },
@@ -71,6 +67,21 @@ const assignmentInclude = {
   },
 } satisfies Prisma.FreespinInclude;
 
+// Build a response that includes the new API shape on top of the old DB shape
+function enrichCampaign(campaign: any) {
+  const firstGame = campaign.games?.[0]?.game ?? null;
+  return {
+    ...campaign,
+    gameId: firstGame?.id ?? null,
+    game: firstGame,
+    // Expose stored JSON or reconstruct from legacy single fields
+    displayNames: campaign.displayNames ?? (campaign.displayName ? { es: campaign.displayName } : null),
+    descriptions: campaign.descriptions ?? (campaign.description ? { es: campaign.description } : null),
+    triggerType: campaign.triggerType ?? 'MANUAL',
+    eligibilityRules: campaign.eligibilityRules ?? [],
+  };
+}
+
 @Injectable()
 export class FreespinsService {
   private adapters: Record<string, IFreespinsAdapter>;
@@ -80,16 +91,11 @@ export class FreespinsService {
     private prisma: PrismaService,
     private playersService: PlayersService,
   ) {
-    this.adapters = {
-      softswiss: softswissAdapter,
-    };
+    this.adapters = { softswiss: softswissAdapter };
   }
 
   async issueFreespin(data: IssueFreespinsDto, tenantId: string) {
-    const validUntil = this.parseFutureDate(
-      data.validUntil,
-      'validUntil must be a future date',
-    );
+    const validUntil = this.parseFutureDate(data.validUntil, 'validUntil must be a future date');
     const games = await this.getSupportedGames(data.games);
     const adapter = this.getAdapter(games);
     const player = await this.playersService.getById(data.playerId, tenantId);
@@ -108,21 +114,13 @@ export class FreespinsService {
         payload: JSON.stringify({
           tenantId,
           provider: games[0].producerName,
-          games: games.map((game) => game.externalId),
+          games: games.map((g) => g.externalId),
         }),
         games: {
-          create: games.map((game) => ({
-            gameId: game.id,
-          })),
+          create: games.map((g) => ({ gameId: g.id })),
         },
       },
-      include: {
-        games: {
-          include: {
-            game: true,
-          },
-        },
-      },
+      include: { games: { include: { game: true } } },
     });
 
     try {
@@ -131,10 +129,7 @@ export class FreespinsService {
     } catch (error) {
       await this.prisma.freespin.update({
         where: { id: freespin.id },
-        data: {
-          status: FreespinStatus.FAILED,
-          failureReason: this.getErrorMessage(error),
-        },
+        data: { status: FreespinStatus.FAILED, failureReason: this.getErrorMessage(error) },
       });
       throw error;
     }
@@ -145,45 +140,44 @@ export class FreespinsService {
     const validTo = this.parseDate(data.validTo, 'validTo is invalid');
     this.assertDateRange(validFrom, validTo);
 
-    const game = await this.getSupportedGame(data.gameId);
+    // Accept either new single gameId or legacy games array
+    const gameIds = data.gameId ? [data.gameId] : (data.games ?? []);
+    const games = await this.getSupportedGames(gameIds);
 
-    return this.prisma.$transaction(async (tx) => {
-      const campaign = await tx.freespinCampaign.create({
-        data: {
-          tenantId,
-          name: data.name.trim(),
-          displayNames: data.displayNames ?? Prisma.JsonNull,
-          descriptions: data.descriptions ?? Prisma.JsonNull,
-          gameId: game.id,
-          triggerType: data.triggerType ?? 'MANUAL',
-          spins: data.freespinsQuantity,
-          betLevel: data.betLevel ?? 1,
-          activationDays: data.activationDays ?? 7,
-          expirationDays: data.expirationDays ?? 30,
-          validFrom,
-          validTo,
-          isActive: data.isActive ?? true,
+    // Map multilingual names to legacy single-value fields (use ES as primary)
+    const displayName = data.displayNames?.es || data.displayName || data.name.trim();
+    const description = data.descriptions?.es || data.description || undefined;
+
+    const campaign = await this.prisma.freespinCampaign.create({
+      data: {
+        tenantId,
+        name: data.name.trim(),
+        displayName,
+        description,
+        spins: data.freespinsQuantity,
+        betLevel: data.betLevel ?? 1,
+        activationDays: data.activationDays ?? 7,
+        expirationDays: data.expirationDays ?? 30,
+        validFrom,
+        validTo,
+        isActive: data.isActive ?? true,
+        games: {
+          create: games.map((g) => ({ gameId: g.id })),
         },
-        include: campaignInclude,
-      });
-
-      if (data.eligibilityRules?.length) {
-        await this.createEligibilityRules(tx, campaign.id, tenantId, data.eligibilityRules);
-      }
-
-      return tx.freespinCampaign.findFirst({
-        where: { id: campaign.id },
-        include: campaignInclude,
-      });
+      },
+      include: campaignInclude,
     });
+
+    return enrichCampaign(campaign);
   }
 
   async listCampaigns(tenantId: string) {
-    return this.prisma.freespinCampaign.findMany({
+    const campaigns = await this.prisma.freespinCampaign.findMany({
       where: { tenantId },
       include: campaignInclude,
       orderBy: { createdAt: 'desc' },
     });
+    return campaigns.map(enrichCampaign);
   }
 
   async getCampaign(id: string, tenantId: string) {
@@ -192,35 +186,28 @@ export class FreespinsService {
       include: campaignInclude,
     });
 
-    if (!campaign) {
-      throw new NotFoundException('Freespin campaign not found');
-    }
-
-    return campaign;
+    if (!campaign) throw new NotFoundException('Freespin campaign not found');
+    return enrichCampaign(campaign);
   }
 
-  async updateCampaign(
-    id: string,
-    tenantId: string,
-    data: UpdateFreespinCampaignDto,
-  ) {
-    const campaign = await this.getCampaign(id, tenantId);
-    const validFrom = data.validFrom
-      ? this.parseDate(data.validFrom, 'validFrom is invalid')
-      : campaign.validFrom;
-    const validTo = data.validTo
-      ? this.parseDate(data.validTo, 'validTo is invalid')
-      : campaign.validTo;
+  async updateCampaign(id: string, tenantId: string, data: UpdateFreespinCampaignDto) {
+    const existing = await this.prisma.freespinCampaign.findFirst({ where: { id, tenantId } });
+    if (!existing) throw new NotFoundException('Freespin campaign not found');
+
+    const validFrom = data.validFrom ? this.parseDate(data.validFrom, 'validFrom is invalid') : existing.validFrom;
+    const validTo = data.validTo ? this.parseDate(data.validTo, 'validTo is invalid') : existing.validTo;
     this.assertDateRange(validFrom, validTo);
 
-    const game = data.gameId ? await this.getSupportedGame(data.gameId) : null;
+    const gameIds = data.gameId ? [data.gameId] : data.games ?? null;
+    const games = gameIds ? await this.getSupportedGames(gameIds) : null;
+
+    const displayName = data.displayNames?.es || data.displayName;
+    const description = data.descriptions?.es || data.description;
 
     const updateData: Prisma.FreespinCampaignUpdateInput = {
       ...(data.name !== undefined ? { name: data.name.trim() } : {}),
-      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
-      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
-      ...(game ? { game: { connect: { id: game.id } } } : {}),
-      ...(data.triggerType !== undefined ? { triggerType: data.triggerType } : {}),
+      ...(displayName !== undefined ? { displayName } : {}),
+      ...(description !== undefined ? { description: description || null } : {}),
       ...(data.freespinsQuantity !== undefined ? { spins: data.freespinsQuantity } : {}),
       ...(data.betLevel !== undefined ? { betLevel: data.betLevel } : {}),
       ...(data.activationDays !== undefined ? { activationDays: data.activationDays } : {}),
@@ -230,52 +217,42 @@ export class FreespinsService {
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
     };
 
-    return this.prisma.$transaction(async (tx) => {
-      if (data.eligibilityRules !== undefined) {
-        await tx.freespinEligibilityRule.deleteMany({ where: { campaignId: id } });
-        if (data.eligibilityRules.length) {
-          await this.createEligibilityRules(tx, id, tenantId, data.eligibilityRules);
-        }
+    const campaign = await this.prisma.$transaction(async (tx) => {
+      if (games) {
+        await tx.freespinCampaignGame.deleteMany({ where: { campaignId: id } });
       }
-
       return tx.freespinCampaign.update({
         where: { id },
-        data: updateData,
+        data: {
+          ...updateData,
+          ...(games ? { games: { create: games.map((g) => ({ gameId: g.id })) } } : {}),
+        },
         include: campaignInclude,
       });
     });
+
+    return enrichCampaign(campaign);
   }
 
   async updateCampaignActive(id: string, tenantId: string, isActive: boolean) {
-    await this.getCampaign(id, tenantId);
-
-    return this.prisma.freespinCampaign.update({
+    await this.prisma.freespinCampaign.findFirstOrThrow({ where: { id, tenantId } });
+    const campaign = await this.prisma.freespinCampaign.update({
       where: { id },
       data: { isActive },
       include: campaignInclude,
     });
+    return enrichCampaign(campaign);
   }
 
-  async assignCampaign(
-    campaignId: string,
-    tenantId: string,
-    data: AssignFreespinCampaignDto,
-  ) {
+  async assignCampaign(campaignId: string, tenantId: string, data: AssignFreespinCampaignDto) {
     const campaign = await this.prisma.freespinCampaign.findFirst({
       where: { id: campaignId, tenantId },
+      include: { games: true },
     });
 
-    if (!campaign) {
-      throw new NotFoundException('Freespin campaign not found');
-    }
-
-    if (!campaign.isActive) {
-      throw new BadRequestException('Campaign is inactive');
-    }
-
-    if (campaign.validTo <= new Date()) {
-      throw new BadRequestException('Campaign is expired');
-    }
+    if (!campaign) throw new NotFoundException('Freespin campaign not found');
+    if (!campaign.isActive) throw new BadRequestException('Campaign is inactive');
+    if (campaign.validTo <= new Date()) throw new BadRequestException('Campaign is expired');
 
     const directPlayerIds = this.unique(data.playerIds ?? []);
     const segmentIds = this.unique(data.segmentIds ?? []);
@@ -298,17 +275,13 @@ export class FreespinsService {
     }
 
     const existing = await this.prisma.freespin.findMany({
-      where: {
-        campaignId,
-        playerId: { in: targetPlayerIds },
-      },
+      where: { campaignId, playerId: { in: targetPlayerIds } },
       select: { playerId: true },
     });
     const existingPlayerIds = new Set(existing.map((item) => item.playerId));
-    const newPlayerIds = targetPlayerIds.filter(
-      (playerId) => !existingPlayerIds.has(playerId),
-    );
+    const newPlayerIds = targetPlayerIds.filter((p) => !existingPlayerIds.has(p));
     const activationDeadline = addDays(new Date(), campaign.activationDays);
+    const gameIds = campaign.games.map((g) => g.gameId);
 
     await this.prisma.$transaction(async (tx) => {
       await this.createAudienceSnapshot(tx, {
@@ -330,12 +303,9 @@ export class FreespinsService {
             betLevel: campaign.betLevel,
             status: FreespinStatus.PENDING_ACTIVATION,
             activationDeadline,
-            payload: JSON.stringify({
-              tenantId,
-              campaignId,
-            }),
+            payload: JSON.stringify({ tenantId, campaignId }),
             games: {
-              create: [{ gameId: campaign.gameId }],
+              create: gameIds.map((gameId) => ({ gameId })),
             },
           },
         });
@@ -363,65 +333,36 @@ export class FreespinsService {
     });
   }
 
-  async getPlayerFreespins(
-    playerId: string,
-    tenantId: string,
-    status?: FreespinStatus,
-  ) {
+  async getPlayerFreespins(playerId: string, tenantId: string, status?: FreespinStatus) {
     return this.prisma.freespin.findMany({
-      where: {
-        playerId,
-        tenantId,
-        ...(status ? { status } : {}),
-      },
+      where: { playerId, tenantId, ...(status ? { status } : {}) },
       include: assignmentInclude,
       orderBy: { assignedAt: 'desc' },
     });
   }
 
-  async activatePlayerFreespin(
-    assignmentId: string,
-    playerId: string,
-    tenantId: string,
-  ) {
+  async activatePlayerFreespin(assignmentId: string, playerId: string, tenantId: string) {
     const freespin = await this.prisma.freespin.findFirst({
-      where: {
-        id: assignmentId,
-        playerId,
-        tenantId,
-      },
+      where: { id: assignmentId, playerId, tenantId },
       include: {
         campaign: true,
         games: {
           select: {
-            game: {
-              include: {
-                aggregator: true,
-                producer: true,
-              },
-            },
+            game: { include: { aggregator: true, producer: true } },
           },
         },
       },
     });
 
-    if (!freespin) {
-      throw new NotFoundException('Freespin assignment not found');
-    }
-
-    if (freespin.status === FreespinStatus.ISSUED) {
-      return freespin;
-    }
-
+    if (!freespin) throw new NotFoundException('Freespin assignment not found');
+    if (freespin.status === FreespinStatus.ISSUED) return freespin;
     if (freespin.status !== FreespinStatus.PENDING_ACTIVATION) {
       throw new BadRequestException('Freespin assignment cannot be activated');
     }
-
-    if (!freespin.campaign) {
-      throw new BadRequestException('Freespin assignment has no campaign');
-    }
+    if (!freespin.campaign) throw new BadRequestException('Freespin assignment has no campaign');
 
     const now = new Date();
+
     if (freespin.activationDeadline && freespin.activationDeadline <= now) {
       await this.prisma.freespin.update({
         where: { id: freespin.id },
@@ -430,13 +371,8 @@ export class FreespinsService {
       throw new BadRequestException('Freespin activation deadline expired');
     }
 
-    if (!freespin.campaign.isActive) {
-      throw new BadRequestException('Campaign is inactive');
-    }
-
-    if (now < freespin.campaign.validFrom) {
-      throw new BadRequestException('Campaign is not active yet');
-    }
+    if (!freespin.campaign.isActive) throw new BadRequestException('Campaign is inactive');
+    if (now < freespin.campaign.validFrom) throw new BadRequestException('Campaign is not active yet');
 
     if (now >= freespin.campaign.validTo) {
       await this.prisma.freespin.update({
@@ -447,17 +383,13 @@ export class FreespinsService {
     }
 
     const games = freespin.games.map((item) => item.game);
-    if (!games.length) {
-      throw new BadRequestException('No games linked to freespin');
-    }
+    if (!games.length) throw new BadRequestException('No games linked to freespin');
 
     const validUntil = this.minDate(
       addDays(now, freespin.campaign.expirationDays),
       freespin.campaign.validTo,
     );
-    if (validUntil <= now) {
-      throw new BadRequestException('Freespin validity window is expired');
-    }
+    if (validUntil <= now) throw new BadRequestException('Freespin validity window is expired');
 
     const adapter = this.getAdapter(games);
     const player = await this.playersService.getById(playerId, tenantId);
@@ -475,7 +407,7 @@ export class FreespinsService {
             tenantId,
             campaignId: freespin.campaignId,
             provider: games[0].producerName,
-            games: games.map((game) => game.externalId),
+            games: games.map((g) => g.externalId),
           }),
         },
         include: assignmentInclude,
@@ -483,10 +415,7 @@ export class FreespinsService {
     } catch (error) {
       await this.prisma.freespin.update({
         where: { id: freespin.id },
-        data: {
-          status: FreespinStatus.FAILED,
-          failureReason: this.getErrorMessage(error),
-        },
+        data: { status: FreespinStatus.FAILED, failureReason: this.getErrorMessage(error) },
       });
       throw error;
     }
@@ -498,19 +427,13 @@ export class FreespinsService {
       include: {
         games: {
           select: {
-            game: {
-              include: {
-                aggregator: true,
-                producer: true,
-              },
-            },
+            game: { include: { aggregator: true, producer: true } },
           },
         },
       },
     });
 
     if (!freespin) throw new NotFoundException('Freespin not found');
-
     if (freespin.status === FreespinStatus.CANCELED) return freespin;
 
     if (
@@ -529,14 +452,10 @@ export class FreespinsService {
     }
 
     const games = freespin.games.map((fg) => fg.game);
+    if (!games.length) throw new BadRequestException('No games linked to freespin');
 
-    if (!games.length)
-      throw new BadRequestException('No games linked to freespin');
-
-    const producerName = games[0].producerName;
     const adapter = this.getAdapter(games);
-
-    await adapter.cancel(issueId, producerName);
+    await adapter.cancel(issueId, games[0].producerName);
 
     return this.prisma.freespin.update({
       where: { id: issueId },
@@ -544,124 +463,58 @@ export class FreespinsService {
     });
   }
 
-  private async getSupportedGame(gameId: string) {
-    const game = await this.prisma.game.findFirst({
-      where: { id: gameId },
-      include: { aggregator: true, producer: true },
-    });
-
-    if (!game) {
-      throw new BadRequestException('Game not found');
-    }
-
-    if (game.aggregator.code !== 'softswiss') {
-      throw new BadRequestException('Only SoftSwiss games support freespin issue');
-    }
-
-    if (!game.hasFreespins) {
-      throw new BadRequestException('This game does not support freespins');
-    }
-
-    return game;
-  }
-
   private async getSupportedGames(gameIds: string[]) {
     const uniqueGameIds = this.unique(gameIds);
-    if (!uniqueGameIds.length) {
-      throw new BadRequestException('At least one game is required');
-    }
+    if (!uniqueGameIds.length) throw new BadRequestException('At least one game is required');
 
     const games = await this.prisma.game.findMany({
-      where: {
-        id: { in: uniqueGameIds },
-      },
-      include: {
-        aggregator: true,
-        producer: true,
-      },
+      where: { id: { in: uniqueGameIds } },
+      include: { aggregator: true, producer: true },
     });
 
     if (games.length !== uniqueGameIds.length) {
       throw new BadRequestException('One or more games were not found');
     }
 
-    const unsupportedAggregator = games.find(
-      (game) => game.aggregator.code !== 'softswiss',
-    );
+    const unsupportedAggregator = games.find((g) => g.aggregator.code !== 'softswiss');
     if (unsupportedAggregator) {
-      throw new BadRequestException(
-        'Only SoftSwiss games support freespin issue',
-      );
+      throw new BadRequestException('Only SoftSwiss games support freespin issue');
     }
 
-    const unsupportedFreespins = games.find((game) => !game.hasFreespins);
+    const unsupportedFreespins = games.find((g) => !g.hasFreespins);
     if (unsupportedFreespins) {
-      throw new BadRequestException(
-        'One or more games do not support freespins',
-      );
+      throw new BadRequestException('One or more games do not support freespins');
     }
 
-    const producerNames = new Set(games.map((game) => game.producerName));
+    const producerNames = new Set(games.map((g) => g.producerName));
     if (producerNames.size !== 1) {
-      throw new BadRequestException(
-        'All freespin games must belong to the same provider',
-      );
+      throw new BadRequestException('All freespin games must belong to the same provider');
     }
 
     return games;
   }
 
-  private async createEligibilityRules(
-    tx: Prisma.TransactionClient,
-    campaignId: string,
-    tenantId: string,
-    rules: FreespinEligibilityRuleDto[],
-  ) {
-    await tx.freespinEligibilityRule.createMany({
-      data: rules.map((rule) => ({
-        campaignId,
-        tenantId,
-        ruleType: rule.ruleType as any,
-        operator: rule.operator as any,
-        comparisonValues: rule.comparisonValues,
-        currency: rule.currency ?? null,
-        isLifetime: rule.isLifetime ?? false,
-        durationValue: rule.durationValue ?? null,
-        durationUnit: rule.durationUnit as any ?? null,
-      })),
-    });
-  }
-
   private getAdapter(games: FreespinIssueGame[]) {
     const aggregatorName = games[0].aggregator.code;
     const adapter = this.adapters[aggregatorName];
-    if (!adapter) {
-      throw new BadRequestException('Adapter not found for game aggregator');
-    }
-
+    if (!adapter) throw new BadRequestException('Adapter not found for game aggregator');
     return adapter;
   }
 
   private parseDate(value: string, message: string) {
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) {
-      throw new BadRequestException(message);
-    }
+    if (Number.isNaN(date.getTime())) throw new BadRequestException(message);
     return date;
   }
 
   private parseFutureDate(value: string, message: string) {
     const date = this.parseDate(value, message);
-    if (date <= new Date()) {
-      throw new BadRequestException(message);
-    }
+    if (date <= new Date()) throw new BadRequestException(message);
     return date;
   }
 
   private assertDateRange(validFrom: Date, validTo: Date) {
-    if (validTo <= validFrom) {
-      throw new BadRequestException('validTo must be after validFrom');
-    }
+    if (validTo <= validFrom) throw new BadRequestException('validTo must be after validFrom');
   }
 
   private minDate(first: Date, second: Date) {

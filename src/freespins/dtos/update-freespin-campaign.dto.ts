@@ -3,7 +3,6 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
-  IsEnum,
   IsISO8601,
   IsInt,
   IsObject,
@@ -13,34 +12,19 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { FreespinTriggerType } from '@prisma/client';
 import { FreespinEligibilityRuleDto } from './create-freespin-campaign.dto';
 
 export class UpdateFreespinCampaignDto {
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  name?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() name?: string;
 
-  @ApiPropertyOptional({ description: 'Multilingual display names { es, en, pt }' })
-  @IsOptional()
-  @IsObject()
-  displayNames?: Record<string, string>;
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') gameId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsArray() @IsUUID('4', { each: true }) games?: string[];
 
-  @ApiPropertyOptional({ description: 'Multilingual descriptions { es, en, pt }' })
-  @IsOptional()
-  @IsObject()
-  descriptions?: Record<string, string>;
-
-  @ApiPropertyOptional({ description: 'Single game ID for this promotion' })
-  @IsOptional()
-  @IsUUID('4')
-  gameId?: string;
-
-  @ApiPropertyOptional({ enum: FreespinTriggerType })
-  @IsOptional()
-  @IsEnum(FreespinTriggerType)
-  triggerType?: FreespinTriggerType;
+  @ApiPropertyOptional() @IsOptional() @IsObject() displayNames?: Record<string, string>;
+  @ApiPropertyOptional() @IsOptional() @IsObject() descriptions?: Record<string, string>;
+  @ApiPropertyOptional() @IsOptional() @IsString() displayName?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() description?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() triggerType?: string;
 
   @ApiPropertyOptional({ type: [FreespinEligibilityRuleDto] })
   @IsOptional()
@@ -49,46 +33,11 @@ export class UpdateFreespinCampaignDto {
   @Type(() => FreespinEligibilityRuleDto)
   eligibilityRules?: FreespinEligibilityRuleDto[];
 
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  freespinsQuantity?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  betLevel?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  activationDays?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  expirationDays?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsISO8601()
-  validFrom?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsISO8601()
-  validTo?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) freespinsQuantity?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) betLevel?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) activationDays?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) expirationDays?: number;
+  @ApiPropertyOptional() @IsOptional() @IsISO8601() validFrom?: string;
+  @ApiPropertyOptional() @IsOptional() @IsISO8601() validTo?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }

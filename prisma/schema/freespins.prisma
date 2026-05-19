@@ -13,62 +13,14 @@ enum FreespinAudienceType {
   CATEGORY
 }
 
-enum FreespinTriggerType {
-  MANUAL
-  DEPOSIT
-  REGISTER
-  LOGIN
-  VERIFICATION
-  BIRTHDAY
-}
-
-enum FreespinEligibilityRuleType {
-  MIN_WAGERED_PERIOD
-  MIN_TOTAL_DEPOSITED_PERIOD
-  MIN_TOTAL_DEPOSITED
-  GGR_POSITIVE_PERIOD
-  DEPOSIT_COUNT_PERIOD
-  LAST_LOGIN_DAYS_AGO
-  PLAYER_AGE_MINIMUM
-  KYC_LEVEL_MINIMUM
-  IS_VIP_TIER_MINIMUM
-  PLAYER_REGION
-  HAS_ACTIVE_BONUS
-  PLAYER_CATEGORY_IN
-  PLAYER_SEGMENT_IN
-}
-
-enum FreespinRuleOperator {
-  GT
-  LT
-  EQ
-  GTE
-  LTE
-  NEQ
-  IN
-  NOT_IN
-}
-
-enum FreespinTimeUnit {
-  DAYS
-  WEEKS
-  MONTHS
-  YEARS
-}
-
 model FreespinCampaign {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  tenantId    String   @map("tenant_id") @db.Uuid()
-  name        String
-
-  displayNames Json?   @map("display_names")
-  descriptions Json?   @map("descriptions")
-
-  gameId      String   @map("game_id") @db.Uuid()
-  game        Game     @relation(fields: [gameId], references: [id])
-
-  triggerType FreespinTriggerType @default(MANUAL) @map("trigger_type")
-
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId       String   @map("tenant_id") @db.Uuid()
+  name           String
+  displayName    String?  @map("display_name")
+  description    String?
+  imageUrl       String?  @map("image_url")
+  mobileImageUrl String?  @map("mobile_image_url")
   spins          Int
   betLevel       Int      @default(1) @map("bet_level")
   activationDays Int      @default(7) @map("activation_days")
@@ -79,36 +31,27 @@ model FreespinCampaign {
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  audiences        FreespinCampaignAudience[]
-  assignments      Freespin[]
-  eligibilityRules FreespinEligibilityRule[]
+  games     FreespinCampaignGame[]
+  audiences FreespinCampaignAudience[]
+  assignments Freespin[]
 
   @@unique([tenantId, name])
   @@index([tenantId])
   @@index([isActive])
-  @@index([gameId])
   @@map("freespin_campaigns")
 }
 
-model FreespinEligibilityRule {
-  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  tenantId   String   @map("tenant_id") @db.Uuid()
-  campaignId String   @map("campaign_id") @db.Uuid()
-
-  ruleType         FreespinEligibilityRuleType @map("rule_type")
-  operator         FreespinRuleOperator
-  comparisonValues String[]                    @map("comparison_values")
-  currency         String?
-  isLifetime       Boolean                     @default(false) @map("is_lifetime")
-  durationValue    Int?                        @map("duration_value")
-  durationUnit     FreespinTimeUnit?           @map("duration_unit")
-
-  createdAt DateTime @default(now()) @map("created_at")
+model FreespinCampaignGame {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  campaignId String @map("campaign_id") @db.Uuid()
+  gameId     String @map("game_id") @db.Uuid()
 
   campaign FreespinCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  game     Game             @relation(fields: [gameId], references: [id])
 
-  @@index([campaignId])
-  @@map("freespin_eligibility_rules")
+  @@unique([campaignId, gameId])
+  @@index([gameId])
+  @@map("freespin_campaign_games")
 }
 
 model FreespinCampaignAudience {

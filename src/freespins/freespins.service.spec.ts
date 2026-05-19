@@ -124,7 +124,7 @@ describe('FreespinsService', () => {
 
     expect(prisma.freespin.update).toHaveBeenCalledWith({
       where: { id: freespin.id },
-      data: { status: 'FAILED' },
+      data: { status: 'FAILED', failureReason: 'softswiss failed' },
     });
   });
 });

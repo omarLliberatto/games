@@ -19,6 +19,10 @@ export class SoftswissFreespinsAdapter implements IFreespinsAdapter {
   ) {}
 
   async issue(data: Freespin, player: Player, games: FreespinIssueGame[]) {
+    if (!data.validUntil) {
+      throw new Error('validUntil is required to issue SoftSwiss freespins');
+    }
+
     const payload = {
       casino_id: this.env.softswiss.CASINO_ID,
       issue_id: data.id,

@@ -2,23 +2,38 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Get,
   Headers,
   Param,
+  Patch,
   Post,
+  Query,
+  Req,
 } from '@nestjs/common';
-import { IssueFreespinsDto } from './dtos/issue-freespins';
-import { FreespinsService } from './freespins.service';
 import { ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
+
 import {
+  CurrentPlayer,
+  getTenantIdFromRequest,
   RequireAuthorizer,
   RequirePermissions,
 } from 'src/submodules/sm-play-common';
+import { RequestPlayerData } from 'src/submodules/sm-play-common/types/request-data';
+
+import { AssignFreespinCampaignDto } from './dtos/assign-freespin-campaign.dto';
+import { CreateFreespinCampaignDto } from './dtos/create-freespin-campaign.dto';
+import { IssueFreespinsDto } from './dtos/issue-freespins';
+import { ListFreespinsDto } from './dtos/list-freespins.dto';
+import { UpdateFreespinCampaignDto } from './dtos/update-freespin-campaign.dto';
+import { UpdateFreespinCampaignStatusDto } from './dtos/update-freespin-campaign-status.dto';
+import { FreespinsService } from './freespins.service';
 
 @Controller('freespins')
 @RequireAuthorizer('USERS')
 @ApiTags('Freespins')
 export class FreespinsController {
-  constructor(private freespinsService: FreespinsService) { }
+  constructor(private freespinsService: FreespinsService) {}
 
   @Post('issue')
   @RequirePermissions('FREESPIN_ISSUE')
@@ -26,16 +41,134 @@ export class FreespinsController {
     @Body() payload: IssueFreespinsDto,
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    if (!tenantId) {
-      throw new BadRequestException('x-tenant-id header is required');
-    }
+    this.assertTenantId(tenantId);
+    return this.freespinsService.issueFreespin(payload, tenantId);
+  }
 
-    return this.freespinsService.issueFreespin(payload, tenantId)
+  @Get('campaigns')
+  @RequirePermissions('FREESPIN_ISSUE')
+  listCampaigns(@Headers('x-tenant-id') tenantId: string) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.listCampaigns(tenantId);
+  }
+
+  @Post('campaigns')
+  @RequirePermissions('FREESPIN_ISSUE')
+  createCampaign(
+    @Body() payload: CreateFreespinCampaignDto,
+    @Headers('x-tenant-id') tenantId: string,
+  ) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.createCampaign(payload, tenantId);
+  }
+
+  @Get('campaigns/:id')
+  @RequirePermissions('FREESPIN_ISSUE')
+  getCampaign(
+    @Param('id') id: string,
+    @Headers('x-tenant-id') tenantId: string,
+  ) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.getCampaign(id, tenantId);
+  }
+
+  @Patch('campaigns/:id')
+  @RequirePermissions('FREESPIN_ISSUE')
+  updateCampaign(
+    @Param('id') id: string,
+    @Body() payload: UpdateFreespinCampaignDto,
+    @Headers('x-tenant-id') tenantId: string,
+  ) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.updateCampaign(id, tenantId, payload);
+  }
+
+  @Patch('campaigns/:id/status')
+  @RequirePermissions('FREESPIN_ISSUE')
+  updateCampaignStatus(
+    @Param('id') id: string,
+    @Body() payload: UpdateFreespinCampaignStatusDto,
+    @Headers('x-tenant-id') tenantId: string,
+  ) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.updateCampaignActive(
+      id,
+      tenantId,
+      payload.isActive,
+    );
+  }
+
+  @Post('campaigns/:id/assign')
+  @RequirePermissions('FREESPIN_ISSUE')
+  assignCampaign(
+    @Param('id') id: string,
+    @Body() payload: AssignFreespinCampaignDto,
+    @Headers('x-tenant-id') tenantId: string,
+  ) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.assignCampaign(id, tenantId, payload);
+  }
+
+  @Get('assignments')
+  @RequirePermissions('FREESPIN_ISSUE')
+  listAssignments(
+    @Query() query: ListFreespinsDto,
+    @Headers('x-tenant-id') tenantId: string,
+  ) {
+    this.assertTenantId(tenantId);
+    return this.freespinsService.listAssignments(tenantId, query);
   }
 
   @Post(':id/cancel')
   @RequirePermissions('FREESPIN_CANCEL')
-  cancelFreespin(@Param("id") issueId: string) {
-    return this.freespinsService.cancelFreespin(issueId)
+  cancelFreespin(@Param('id') issueId: string) {
+    return this.freespinsService.cancelFreespin(issueId);
+  }
+
+  @Get('player/me')
+  @RequireAuthorizer('PLAYERS')
+  getMyFreespins(
+    @Req() request: Request,
+    @CurrentPlayer() player: RequestPlayerData,
+    @Query() query: ListFreespinsDto,
+  ) {
+    const tenantId = this.getPlayerTenantId(request, player);
+    return this.freespinsService.getPlayerFreespins(
+      player.id,
+      tenantId,
+      query.status,
+    );
+  }
+
+  @Post('player/me/:id/activate')
+  @RequireAuthorizer('PLAYERS')
+  activateMyFreespin(
+    @Req() request: Request,
+    @CurrentPlayer() player: RequestPlayerData,
+    @Param('id') assignmentId: string,
+  ) {
+    const tenantId = this.getPlayerTenantId(request, player);
+    return this.freespinsService.activatePlayerFreespin(
+      assignmentId,
+      player.id,
+      tenantId,
+    );
+  }
+
+  private assertTenantId(tenantId?: string) {
+    if (!tenantId) {
+      throw new BadRequestException('x-tenant-id header is required');
+    }
+  }
+
+  private getPlayerTenantId(request: Request, player?: RequestPlayerData) {
+    const tenantId = getTenantIdFromRequest(request) || player?.tenant_id;
+    if (!tenantId) {
+      throw new BadRequestException('tenantId is required');
+    }
+    if (!player?.id) {
+      throw new BadRequestException('player is required');
+    }
+    return tenantId;
   }
 }

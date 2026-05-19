@@ -46,6 +46,17 @@ export interface ResponsibleGamingEffectiveStatus {
   restrictionReason?: string | null;
 }
 
+export interface FreespinAudienceRequest {
+  tenantId: string;
+  playerIds?: string[];
+  segmentIds?: string[];
+  categoryIds?: string[];
+}
+
+export interface FreespinAudienceResponse {
+  playerIds: string[];
+}
+
 @Injectable()
 export class PlayersService extends HttpService {
   private readonly logger = new Logger(PlayersService.name);
@@ -176,6 +187,33 @@ export class PlayersService extends HttpService {
 
       throw new InternalServerErrorException(
         'Error fetching player from core service',
+      );
+    }
+  }
+
+  async getFreespinAudiencePlayerIds(
+    payload: FreespinAudienceRequest,
+  ): Promise<FreespinAudienceResponse> {
+    try {
+      const { data } = await this.axiosRef.post<FreespinAudienceResponse>(
+        '/players/internal/freespin-audience',
+        payload,
+        {
+          headers: {
+            'x-internal-secret': this.env.players.INTERNAL_SECRET,
+          },
+        },
+      );
+
+      return data;
+    } catch (error) {
+      const status = error.response?.status;
+      if (status === 401 || status === 403) {
+        throw new UnauthorizedException();
+      }
+
+      throw new InternalServerErrorException(
+        'Error fetching freespin audience from players service',
       );
     }
   }

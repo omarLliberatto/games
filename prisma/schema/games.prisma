@@ -108,6 +108,7 @@ model Game {
 
   exclusions          GameExclusion[]
   freespins           FreespinGame[]
+  freespinCampaigns   FreespinCampaignGame[]
   playerSessions      PlayerGameSession[]
   playerRestrictions  PlayerGameRestriction[]
   PlayerFavoriteGames PlayerFavoriteGames[]

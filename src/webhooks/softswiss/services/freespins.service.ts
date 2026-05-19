@@ -67,6 +67,7 @@ export class FreespinsService {
       where: { id: data.issue_id },
       data: {
         status: 'FINISHED',
+        finishedAt: new Date(),
       },
     });
 

@@ -1,26 +1,105 @@
 enum FreespinStatus {
+  PENDING_ACTIVATION
   ISSUED
   FINISHED
   CANCELED
   FAILED
+  EXPIRED
+}
+
+enum FreespinAudienceType {
+  PLAYER
+  SEGMENT
+  CATEGORY
+}
+
+model FreespinCampaign {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId        String   @map("tenant_id") @db.Uuid()
+  name            String
+  displayName     String?  @map("display_name")
+  description     String?
+  imageUrl        String?  @map("image_url")
+  mobileImageUrl  String?  @map("mobile_image_url")
+  spins           Int
+  betLevel        Int      @default(1) @map("bet_level")
+  activationDays  Int      @default(7) @map("activation_days")
+  expirationDays  Int      @default(30) @map("expiration_days")
+  isActive        Boolean  @default(true) @map("is_active")
+  validFrom       DateTime @map("valid_from")
+  validTo         DateTime @map("valid_to")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  games       FreespinCampaignGame[]
+  audiences   FreespinCampaignAudience[]
+  assignments Freespin[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
+  @@index([isActive])
+  @@map("freespin_campaigns")
+}
+
+model FreespinCampaignGame {
+  id         String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  campaignId String @map("campaign_id") @db.Uuid()
+  gameId     String @map("game_id") @db.Uuid()
+
+  campaign FreespinCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  game     Game             @relation(fields: [gameId], references: [id])
+
+  @@unique([campaignId, gameId])
+  @@index([gameId])
+  @@map("freespin_campaign_games")
+}
+
+model FreespinCampaignAudience {
+  id            String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  campaignId    String               @map("campaign_id") @db.Uuid()
+  tenantId      String               @map("tenant_id") @db.Uuid()
+  type          FreespinAudienceType
+  referenceId   String?              @map("reference_id")
+  referenceName String?              @map("reference_name")
+  playerCount   Int                  @default(0) @map("player_count")
+  createdAt     DateTime             @default(now()) @map("created_at")
+
+  campaign FreespinCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([campaignId])
+  @@index([tenantId])
+  @@map("freespin_campaign_audiences")
 }
 
 model Freespin {
-  id       String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
-  playerId String @map("player_id")
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
+  tenantId   String? @map("tenant_id") @db.Uuid()
+  campaignId String? @map("campaign_id") @db.Uuid()
+  playerId   String  @map("player_id")
 
   spins      Int
   betLevel   Int            @map("bet_level")
-  validUntil DateTime       @map("valid_until")
+  validUntil DateTime?      @map("valid_until")
   payload    String?
   status     FreespinStatus @default(ISSUED)
 
-  createdAt DateTime @default(now())
+  activationDeadline DateTime? @map("activation_deadline")
+  assignedAt          DateTime  @default(now()) @map("assigned_at")
+  activatedAt         DateTime? @map("activated_at")
+  issuedAt            DateTime? @map("issued_at")
+  finishedAt          DateTime? @map("finished_at")
+  failureReason       String?   @map("failure_reason")
+  createdAt           DateTime  @default(now())
 
-  games FreespinGame[]
+  campaign FreespinCampaign? @relation(fields: [campaignId], references: [id])
+  games    FreespinGame[]
 
   @@index([playerId])
+  @@index([tenantId])
+  @@index([campaignId])
   @@index([status])
+  @@index([activationDeadline])
+  @@unique([campaignId, playerId])
   @@map("freespins")
 }
 

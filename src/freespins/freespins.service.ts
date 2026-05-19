@@ -148,27 +148,41 @@ export class FreespinsService {
     const displayName = data.displayNames?.es || data.displayName || data.name.trim();
     const description = data.descriptions?.es || data.description || undefined;
 
-    const campaign = await this.prisma.freespinCampaign.create({
-      data: {
-        tenantId,
-        name: data.name.trim(),
-        displayName,
-        description,
-        spins: data.freespinsQuantity,
-        betLevel: data.betLevel ?? 1,
-        activationDays: data.activationDays ?? 7,
-        expirationDays: data.expirationDays ?? 30,
-        validFrom,
-        validTo,
-        isActive: data.isActive ?? true,
-        games: {
-          create: games.map((g) => ({ gameId: g.id })),
+    try {
+      const campaign = await this.prisma.freespinCampaign.create({
+        data: {
+          tenantId,
+          name: data.name.trim(),
+          displayName,
+          description,
+          spins: data.freespinsQuantity,
+          betLevel: data.betLevel ?? 1,
+          activationDays: data.activationDays ?? 7,
+          expirationDays: data.expirationDays ?? 30,
+          validFrom,
+          validTo,
+          isActive: data.isActive ?? true,
+          games: {
+            create: games.map((g) => ({ gameId: g.id })),
+          },
         },
-      },
-      include: campaignInclude,
-    });
-
-    return enrichCampaign(campaign);
+        include: campaignInclude,
+      });
+      return enrichCampaign(campaign);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002') {
+          throw new BadRequestException(
+            `Ya existe una promoción con el nombre "${data.name}" para este tenant.`,
+          );
+        }
+        throw new BadRequestException(`DB error ${error.code}: ${error.message}`);
+      }
+      if (error instanceof Prisma.PrismaClientValidationError) {
+        throw new BadRequestException(`Prisma validation: ${error.message}`);
+      }
+      throw error;
+    }
   }
 
   async listCampaigns(tenantId: string) {

@@ -74,15 +74,6 @@ export class FreespinsService {
       return Number.isFinite(n) ? new Prisma.Decimal(n) : null;
     })();
 
-    await this.prisma.freespin.update({
-      where: { id: data.issue_id },
-      data: {
-        status: 'FINISHED',
-        finishedAt: new Date(),
-        finishedAmount,
-      },
-    });
-
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId,
       {
@@ -103,6 +94,7 @@ export class FreespinsService {
       data: {
         status: 'FINISHED',
         finishedAt: new Date(),
+        finishedAmount,
       },
     });
 

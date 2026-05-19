@@ -41,19 +41,20 @@ export class FreespinsService {
     }
 
     const currency = data.currency ?? this.defaultCurrency;
-
-    if (freespin.status === 'FINISHED') {
-      const balanceResponse = await this.walletsService.getBalance(
-        freespin.playerId,
-        currency,
-      );
-      const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
-      return { balance: balance.toString() };
-    }
-
     const playerData = await this.playersService.getPlayerData(
       freespin.playerId,
     );
+    const realWalletBalance = await this.walletsService.getMainBalance(
+      freespin.playerId,
+      currency,
+      playerData.tenantId,
+    );
+
+    if (freespin.status === 'FINISHED') {
+      const balance =
+        this.walletsService.extractBalance(realWalletBalance) ?? 0;
+      return { balance: balance.toString() };
+    }
 
     const gameExternalId = freespin.games[0]?.game.externalId;
     if (!gameExternalId) {
@@ -63,14 +64,6 @@ export class FreespinsService {
       );
     }
 
-    await this.prisma.freespin.update({
-      where: { id: data.issue_id },
-      data: {
-        status: 'FINISHED',
-        finishedAt: new Date(),
-      },
-    });
-
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId,
       {
@@ -79,8 +72,21 @@ export class FreespinsService {
         type: 'WIN',
         referenceId: data.issue_id,
         gameId: gameExternalId,
+        ...(realWalletBalance.walletId
+          ? { walletId: realWalletBalance.walletId }
+          : {}),
+        lockWithdraw: true,
       },
     );
+
+    await this.prisma.freespin.update({
+      where: { id: data.issue_id },
+      data: {
+        status: 'FINISHED',
+        finishedAt: new Date(),
+      },
+    });
+
     const balance = this.walletsService.extractBalance(walletTx) ?? 0;
     return { balance: balance.toString() };
   }

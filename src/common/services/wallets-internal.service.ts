@@ -7,7 +7,12 @@ import axios from 'axios';
 
 import { config } from 'src/config';
 
-export type WalletBalanceResponse = { balance?: string, currency?: string };
+export type WalletBalanceResponse = {
+  balance?: string;
+  currency?: string;
+  walletId?: string;
+  walletType?: string;
+};
 export type WalletTransactionResponse = { balance: string, id: string };
 export type WalletDetailsResponse = {
   id: string;
@@ -59,6 +64,17 @@ export class WalletsInternalService extends HttpService {
     return data;
   }
 
+  async getMainBalance(playerId: string, currency?: string, tenantId?: string) {
+    const { data } = await this.axiosRef.get<WalletBalanceResponse>(
+      `/internal/wallets/player/${playerId}/main-balance/${currency}`,
+      {
+        headers: this.getInternalHeaders(),
+        ...(tenantId ? { params: { tenantId } } : {}),
+      },
+    );
+    return data;
+  }
+
   async getWalletById(walletId: string) {
     const { data } = await this.axiosRef.get<WalletDetailsResponse>(
       `/internal/wallets/${walletId}`,
@@ -78,6 +94,7 @@ export class WalletsInternalService extends HttpService {
       gameId?: string;
       roundId?: string;
       walletId?: string;
+      lockWithdraw?: boolean;
     }
   ) {
     const internalGameId = await this.prisma.game.findFirst({

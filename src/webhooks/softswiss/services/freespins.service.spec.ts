@@ -11,6 +11,7 @@ describe('SoftSwiss FreespinsService', () => {
 
   const walletsService = {
     getBalance: jest.fn(),
+    getMainBalance: jest.fn(),
     extractBalance: jest.fn(),
     transactionSimulate: jest.fn(),
   } as unknown as WalletsInternalService;
@@ -38,6 +39,12 @@ describe('SoftSwiss FreespinsService', () => {
     (playersService.getPlayerData as jest.Mock).mockResolvedValue({
       tenantId: 'tenant-1',
     });
+    (walletsService.getMainBalance as jest.Mock).mockResolvedValue({
+      balance: '100.000000000000',
+      currency: 'USD',
+      walletId: 'real-wallet-1',
+      walletType: 'REAL',
+    });
     (prisma.freespin.update as jest.Mock).mockResolvedValue(undefined);
     (walletsService.transactionSimulate as jest.Mock).mockResolvedValue({
       balance: '125.000000000000',
@@ -63,6 +70,8 @@ describe('SoftSwiss FreespinsService', () => {
         type: 'WIN',
         referenceId: 'issue-1',
         gameId: 'provider:game-1',
+        walletId: 'real-wallet-1',
+        lockWithdraw: true,
       },
     );
   });
@@ -74,9 +83,11 @@ describe('SoftSwiss FreespinsService', () => {
     (playersService.getPlayerData as jest.Mock).mockResolvedValue({
       tenantId: 'tenant-1',
     });
-    (walletsService.getBalance as jest.Mock).mockResolvedValue({
+    (walletsService.getMainBalance as jest.Mock).mockResolvedValue({
       balance: '100.000000000000',
       currency: 'USD',
+      walletId: 'real-wallet-1',
+      walletType: 'REAL',
     });
     (walletsService.extractBalance as jest.Mock).mockReturnValue(
       '100.000000000000',

@@ -59,11 +59,13 @@ export class InternalGamesController {
   //
   // Granularity (CONTEXT.md §14.1):
   //   - 1 PlayerGameSession (with closedAt populated by the sweeper) = 1 Ticket
-  //   - 1 BET GameSessionTransaction = 1 Bets_Details row (Odds = matched WIN's
-  //     amount / this bet's amount, joined by roundId)
-  //   - WIN rows are NOT emitted as Bets_Details: that table has no amount
-  //     column, only Odds. Win data lives in Bets.Win_Amount (aggregated) and
-  //     Games table (per-day) — see Optimove §4.3 / §4.6.
+  //   - 1 GameSessionTransaction = 1 Bets_Details row, with `betType` carrying
+  //     the SessionTransactionType ('BET' | 'WIN') so Optimove can distinguish
+  //     wagers from winnings.
+  //   - `Odds` field is intentionally left empty for casino — per Optimove,
+  //     that column is sport-betting only. It will be populated when the
+  //     sport-betting vertical integrates (§14.2).
+  //   - No jackpot in MVP, so jackpotAmount handling is moot here.
   //
   // Open sessions (closedAt IS NULL) are intentionally excluded — Optimove
   // sees a ticket the first time it closes (Win or Loss). If real-time
@@ -165,15 +167,6 @@ export class InternalGamesController {
       const bets = sess.transactions.filter((t) => t.type === 'BET');
       const wins = sess.transactions.filter((t) => t.type === 'WIN');
 
-      // Index wins by roundId so each BET can find its outcome in O(1).
-      // Multiple WIN rows on the same round (rare but possible) get summed.
-      const winByRound = new Map<string, number>();
-      for (const w of wins) {
-        const amt =
-          w.winAmountCash.toNumber() + w.winAmountPromo.toNumber();
-        winByRound.set(w.roundId, (winByRound.get(w.roundId) ?? 0) + amt);
-      }
-
       const cashBetAmount = bets.reduce(
         (s, b) => s + b.betAmountCash.toNumber(),
         0,
@@ -198,18 +191,15 @@ export class InternalGamesController {
             : 'Loss';
 
       const isLive = sess.game.live;
-      // Bets_Details: one row per BET. Odds = matched WIN / this bet.
-      const details = bets.map((b) => {
-        const thisBetAmount =
-          b.betAmountCash.toNumber() + b.betAmountPromo.toNumber();
-        const matchedWin = winByRound.get(b.roundId) ?? 0;
-        const odds = thisBetAmount > 0 ? matchedWin / thisBetAmount : 0;
-        return {
-          betId: b.id,
-          odds: Number(odds.toFixed(4)),
-          isLive,
-        };
-      });
+
+      // Bets_Details: one row per transaction (BET and WIN). `betType` carries
+      // the SessionTransactionType so Optimove can distinguish wagers from
+      // winnings. `odds` is left undefined — sport-only field per §14.1.
+      const details = sess.transactions.map((t) => ({
+        betId: t.id,
+        betType: t.type,
+        isLive,
+      }));
 
       const txUpdatedAtMs = sess.transactions
         .map((t) => t.updatedAt.getTime())
@@ -228,7 +218,8 @@ export class InternalGamesController {
         bonusBetAmount: bonusBetAmount.toString(),
         betAmount: betAmount.toString(),
         winAmount: winAmount.toString(),
-        odds: betAmount > 0 ? Number((winAmount / betAmount).toFixed(4)) : 0,
+        // Sport-only field per Optimove. Casino sessions emit it empty.
+        odds: undefined as number | undefined,
         ticketType: 'Single',
         platform: sess.clientType === 'mobile' ? 'Mobile' : 'Web',
         ticketStatus,

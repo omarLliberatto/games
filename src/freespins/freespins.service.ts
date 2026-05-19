@@ -15,29 +15,31 @@ import { PrismaService } from '@db/prisma/prisma.service';
 
 import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
 import { AssignFreespinCampaignDto } from './dtos/assign-freespin-campaign.dto';
-import { CreateFreespinCampaignDto } from './dtos/create-freespin-campaign.dto';
+import {
+  CreateFreespinCampaignDto,
+  FreespinEligibilityRuleDto,
+} from './dtos/create-freespin-campaign.dto';
 import { IssueFreespinsDto } from './dtos/issue-freespins';
 import { ListFreespinsDto } from './dtos/list-freespins.dto';
 import { UpdateFreespinCampaignDto } from './dtos/update-freespin-campaign.dto';
 import { IFreespinsAdapter, FreespinIssueGame } from './interfaces/adapter.interface';
 
+const gameSelect = {
+  id: true,
+  title: true,
+  externalId: true,
+  producerName: true,
+  category: true,
+  thumbnails: true,
+  hasFreespins: true,
+} satisfies Prisma.GameSelect;
+
 const campaignInclude = {
-  games: {
-    include: {
-      game: {
-        select: {
-          id: true,
-          title: true,
-          externalId: true,
-          producerName: true,
-          category: true,
-          thumbnails: true,
-          hasFreespins: true,
-        },
-      },
-    },
+  game: {
+    select: gameSelect,
   },
   audiences: true,
+  eligibilityRules: true,
   _count: {
     select: {
       assignments: true,
@@ -46,7 +48,13 @@ const campaignInclude = {
 } satisfies Prisma.FreespinCampaignInclude;
 
 const assignmentInclude = {
-  campaign: true,
+  campaign: {
+    include: {
+      game: {
+        select: gameSelect,
+      },
+    },
+  },
   games: {
     include: {
       game: {
@@ -137,28 +145,36 @@ export class FreespinsService {
     const validTo = this.parseDate(data.validTo, 'validTo is invalid');
     this.assertDateRange(validFrom, validTo);
 
-    const games = await this.getSupportedGames(data.games);
+    const game = await this.getSupportedGame(data.gameId);
 
-    return this.prisma.freespinCampaign.create({
-      data: {
-        tenantId,
-        name: data.name.trim(),
-        displayName: data.displayName?.trim() || data.name.trim(),
-        description: data.description?.trim(),
-        imageUrl: data.imageUrl,
-        mobileImageUrl: data.mobileImageUrl,
-        spins: data.freespinsQuantity,
-        betLevel: data.betLevel ?? 1,
-        activationDays: data.activationDays ?? 7,
-        expirationDays: data.expirationDays ?? 30,
-        validFrom,
-        validTo,
-        isActive: data.isActive ?? true,
-        games: {
-          create: games.map((game) => ({ gameId: game.id })),
+    return this.prisma.$transaction(async (tx) => {
+      const campaign = await tx.freespinCampaign.create({
+        data: {
+          tenantId,
+          name: data.name.trim(),
+          displayNames: data.displayNames ?? Prisma.JsonNull,
+          descriptions: data.descriptions ?? Prisma.JsonNull,
+          gameId: game.id,
+          triggerType: data.triggerType ?? 'MANUAL',
+          spins: data.freespinsQuantity,
+          betLevel: data.betLevel ?? 1,
+          activationDays: data.activationDays ?? 7,
+          expirationDays: data.expirationDays ?? 30,
+          validFrom,
+          validTo,
+          isActive: data.isActive ?? true,
         },
-      },
-      include: campaignInclude,
+        include: campaignInclude,
+      });
+
+      if (data.eligibilityRules?.length) {
+        await this.createEligibilityRules(tx, campaign.id, tenantId, data.eligibilityRules);
+      }
+
+      return tx.freespinCampaign.findFirst({
+        where: { id: campaign.id },
+        include: campaignInclude,
+      });
     });
   }
 
@@ -197,53 +213,34 @@ export class FreespinsService {
       : campaign.validTo;
     this.assertDateRange(validFrom, validTo);
 
-    const games = data.games ? await this.getSupportedGames(data.games) : null;
+    const game = data.gameId ? await this.getSupportedGame(data.gameId) : null;
+
     const updateData: Prisma.FreespinCampaignUpdateInput = {
       ...(data.name !== undefined ? { name: data.name.trim() } : {}),
-      ...(data.displayName !== undefined
-        ? { displayName: data.displayName.trim() }
-        : {}),
-      ...(data.description !== undefined
-        ? { description: data.description?.trim() || null }
-        : {}),
-      ...(data.imageUrl !== undefined ? { imageUrl: data.imageUrl || null } : {}),
-      ...(data.mobileImageUrl !== undefined
-        ? { mobileImageUrl: data.mobileImageUrl || null }
-        : {}),
-      ...(data.freespinsQuantity !== undefined
-        ? { spins: data.freespinsQuantity }
-        : {}),
+      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
+      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
+      ...(game ? { game: { connect: { id: game.id } } } : {}),
+      ...(data.triggerType !== undefined ? { triggerType: data.triggerType } : {}),
+      ...(data.freespinsQuantity !== undefined ? { spins: data.freespinsQuantity } : {}),
       ...(data.betLevel !== undefined ? { betLevel: data.betLevel } : {}),
-      ...(data.activationDays !== undefined
-        ? { activationDays: data.activationDays }
-        : {}),
-      ...(data.expirationDays !== undefined
-        ? { expirationDays: data.expirationDays }
-        : {}),
+      ...(data.activationDays !== undefined ? { activationDays: data.activationDays } : {}),
+      ...(data.expirationDays !== undefined ? { expirationDays: data.expirationDays } : {}),
       ...(data.validFrom !== undefined ? { validFrom } : {}),
       ...(data.validTo !== undefined ? { validTo } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
     };
 
     return this.prisma.$transaction(async (tx) => {
-      if (games) {
-        await tx.freespinCampaignGame.deleteMany({
-          where: { campaignId: id },
-        });
+      if (data.eligibilityRules !== undefined) {
+        await tx.freespinEligibilityRule.deleteMany({ where: { campaignId: id } });
+        if (data.eligibilityRules.length) {
+          await this.createEligibilityRules(tx, id, tenantId, data.eligibilityRules);
+        }
       }
 
       return tx.freespinCampaign.update({
         where: { id },
-        data: {
-          ...updateData,
-          ...(games
-            ? {
-                games: {
-                  create: games.map((game) => ({ gameId: game.id })),
-                },
-              }
-            : {}),
-        },
+        data: updateData,
         include: campaignInclude,
       });
     });
@@ -266,9 +263,6 @@ export class FreespinsService {
   ) {
     const campaign = await this.prisma.freespinCampaign.findFirst({
       where: { id: campaignId, tenantId },
-      include: {
-        games: true,
-      },
     });
 
     if (!campaign) {
@@ -315,7 +309,6 @@ export class FreespinsService {
       (playerId) => !existingPlayerIds.has(playerId),
     );
     const activationDeadline = addDays(new Date(), campaign.activationDays);
-    const gameIds = campaign.games.map((game) => game.gameId);
 
     await this.prisma.$transaction(async (tx) => {
       await this.createAudienceSnapshot(tx, {
@@ -342,7 +335,7 @@ export class FreespinsService {
               campaignId,
             }),
             games: {
-              create: gameIds.map((gameId) => ({ gameId })),
+              create: [{ gameId: campaign.gameId }],
             },
           },
         });
@@ -546,11 +539,30 @@ export class FreespinsService {
     await adapter.cancel(issueId, producerName);
 
     return this.prisma.freespin.update({
-      where: {
-        id: issueId,
-      },
+      where: { id: issueId },
       data: { status: FreespinStatus.CANCELED },
     });
+  }
+
+  private async getSupportedGame(gameId: string) {
+    const game = await this.prisma.game.findFirst({
+      where: { id: gameId },
+      include: { aggregator: true, producer: true },
+    });
+
+    if (!game) {
+      throw new BadRequestException('Game not found');
+    }
+
+    if (game.aggregator.code !== 'softswiss') {
+      throw new BadRequestException('Only SoftSwiss games support freespin issue');
+    }
+
+    if (!game.hasFreespins) {
+      throw new BadRequestException('This game does not support freespins');
+    }
+
+    return game;
   }
 
   private async getSupportedGames(gameIds: string[]) {
@@ -597,6 +609,27 @@ export class FreespinsService {
     }
 
     return games;
+  }
+
+  private async createEligibilityRules(
+    tx: Prisma.TransactionClient,
+    campaignId: string,
+    tenantId: string,
+    rules: FreespinEligibilityRuleDto[],
+  ) {
+    await tx.freespinEligibilityRule.createMany({
+      data: rules.map((rule) => ({
+        campaignId,
+        tenantId,
+        ruleType: rule.ruleType as any,
+        operator: rule.operator as any,
+        comparisonValues: rule.comparisonValues,
+        currency: rule.currency ?? null,
+        isLifetime: rule.isLifetime ?? false,
+        durationValue: rule.durationValue ?? null,
+        durationUnit: rule.durationUnit as any ?? null,
+      })),
+    });
   }
 
   private getAdapter(games: FreespinIssueGame[]) {

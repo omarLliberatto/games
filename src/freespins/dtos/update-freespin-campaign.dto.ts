@@ -3,13 +3,18 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsEnum,
   IsISO8601,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { FreespinTriggerType } from '@prisma/client';
+import { FreespinEligibilityRuleDto } from './create-freespin-campaign.dto';
 
 export class UpdateFreespinCampaignDto {
   @ApiPropertyOptional()
@@ -17,31 +22,32 @@ export class UpdateFreespinCampaignDto {
   @IsString()
   name?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Multilingual display names { es, en, pt }' })
   @IsOptional()
-  @IsString()
-  displayName?: string;
+  @IsObject()
+  displayNames?: Record<string, string>;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Multilingual descriptions { es, en, pt }' })
   @IsOptional()
-  @IsString()
-  description?: string;
+  @IsObject()
+  descriptions?: Record<string, string>;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Single game ID for this promotion' })
   @IsOptional()
-  @IsString()
-  imageUrl?: string;
+  @IsUUID('4')
+  gameId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ enum: FreespinTriggerType })
   @IsOptional()
-  @IsString()
-  mobileImageUrl?: string;
+  @IsEnum(FreespinTriggerType)
+  triggerType?: FreespinTriggerType;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ type: [FreespinEligibilityRuleDto] })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
-  games?: string[];
+  @ValidateNested({ each: true })
+  @Type(() => FreespinEligibilityRuleDto)
+  eligibilityRules?: FreespinEligibilityRuleDto[];
 
   @ApiPropertyOptional()
   @IsOptional()

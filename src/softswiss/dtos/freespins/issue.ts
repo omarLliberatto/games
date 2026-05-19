@@ -6,7 +6,7 @@ export interface IssueSoftswissFreespins {
   games: string[];
   freespins_quantity: number;
   bet_level: number;
-  valid_until: Date;
+  valid_until: Date | string;
   player: Player;
   payload?: string;
 }

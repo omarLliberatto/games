@@ -1,0 +1,169 @@
+import { BadRequestException } from '@nestjs/common';
+
+import { PlayersService } from '@common/services/players.service';
+import { PrismaService } from '@db/prisma/prisma.service';
+
+import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
+import { FreespinsService } from './freespins.service';
+
+describe('FreespinsService', () => {
+  let service: FreespinsService;
+
+  const softswissAdapter = {
+    issue: jest.fn(),
+    cancel: jest.fn(),
+  } as unknown as SoftswissFreespinsAdapter;
+
+  const prisma = {
+    game: {
+      findMany: jest.fn(),
+    },
+    freespin: {
+      create: jest.fn(),
+      update: jest.fn(),
+      findUnique: jest.fn(),
+    },
+  } as unknown as PrismaService;
+
+  const playersService = {
+    getById: jest.fn(),
+  } as unknown as PlayersService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    service = new FreespinsService(
+      softswissAdapter,
+      prisma,
+      playersService,
+    );
+  });
+
+  it('issues one SoftSwiss freespin with multiple games', async () => {
+    const games = [buildGame('game-1'), buildGame('game-2')];
+    const freespin = buildFreespin();
+
+    (prisma.game.findMany as jest.Mock).mockResolvedValue(games);
+    (playersService.getById as jest.Mock).mockResolvedValue({ id: 'player-1' });
+    (prisma.freespin.create as jest.Mock).mockResolvedValue(freespin);
+    (softswissAdapter.issue as jest.Mock).mockResolvedValue(undefined);
+
+    await expect(
+      service.issueFreespin(
+        {
+          playerId: 'player-1',
+          games: ['game-1', 'game-2'],
+          freespinsQuantity: 20,
+          betLevel: 2,
+          validUntil: futureDate(),
+        },
+        'tenant-1',
+      ),
+    ).resolves.toBe(freespin);
+
+    expect(prisma.freespin.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          playerId: 'player-1',
+          spins: 20,
+          betLevel: 2,
+          games: {
+            create: [{ gameId: 'game-1' }, { gameId: 'game-2' }],
+          },
+        }),
+      }),
+    );
+    expect(softswissAdapter.issue).toHaveBeenCalledWith(
+      freespin,
+      { id: 'player-1' },
+      games,
+    );
+  });
+
+  it('rejects games without freespin support', async () => {
+    (prisma.game.findMany as jest.Mock).mockResolvedValue([
+      buildGame('game-1', { hasFreespins: false }),
+    ]);
+
+    await expect(
+      service.issueFreespin(
+        {
+          playerId: 'player-1',
+          games: ['game-1'],
+          freespinsQuantity: 10,
+          validUntil: futureDate(),
+        },
+        'tenant-1',
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(prisma.freespin.create).not.toHaveBeenCalled();
+    expect(softswissAdapter.issue).not.toHaveBeenCalled();
+  });
+
+  it('marks freespin as failed when SoftSwiss issue fails', async () => {
+    const games = [buildGame('game-1')];
+    const freespin = buildFreespin();
+    const error = new Error('softswiss failed');
+
+    (prisma.game.findMany as jest.Mock).mockResolvedValue(games);
+    (playersService.getById as jest.Mock).mockResolvedValue({ id: 'player-1' });
+    (prisma.freespin.create as jest.Mock).mockResolvedValue(freespin);
+    (softswissAdapter.issue as jest.Mock).mockRejectedValue(error);
+
+    await expect(
+      service.issueFreespin(
+        {
+          playerId: 'player-1',
+          games: ['game-1'],
+          freespinsQuantity: 10,
+          validUntil: futureDate(),
+        },
+        'tenant-1',
+      ),
+    ).rejects.toThrow(error);
+
+    expect(prisma.freespin.update).toHaveBeenCalledWith({
+      where: { id: freespin.id },
+      data: { status: 'FAILED' },
+    });
+  });
+});
+
+function futureDate() {
+  return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+}
+
+function buildFreespin() {
+  return {
+    id: 'issue-1',
+    playerId: 'player-1',
+    spins: 10,
+    betLevel: 1,
+    validUntil: new Date(futureDate()),
+    payload: null,
+    status: 'ISSUED',
+    createdAt: new Date(),
+  };
+}
+
+function buildGame(
+  id: string,
+  overrides: Partial<{
+    aggregatorCode: string;
+    hasFreespins: boolean;
+    producerName: string;
+  }> = {},
+) {
+  return {
+    id,
+    externalId: `provider:${id}`,
+    producerName: overrides.producerName ?? 'provider',
+    hasFreespins: overrides.hasFreespins ?? true,
+    aggregator: {
+      code: overrides.aggregatorCode ?? 'softswiss',
+    },
+    producer: {
+      id: 'producer-1',
+    },
+  };
+}

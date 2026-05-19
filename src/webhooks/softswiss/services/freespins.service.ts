@@ -1,10 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 
 import { FreespinFinishRequest } from '../types/freespins/freespin-finish';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
 import { PlayersService } from '@common/services/players.service';
-import { Decimal } from '@prisma/client/runtime/library';
 
 @Injectable()
 export class FreespinsService {
@@ -21,19 +20,47 @@ export class FreespinsService {
   async handleFreespinFinish(data: FreespinFinishRequest) {
     const freespin = await this.prisma.freespin.findUnique({
       where: { id: data.issue_id },
+      include: {
+        games: {
+          select: {
+            game: {
+              select: {
+                externalId: true,
+              },
+            },
+          },
+        },
+      },
     });
+
+    if (!freespin) {
+      throw this.softswissInvalidArgument(
+        'Freespin issue was not found',
+        '404',
+      );
+    }
+
+    const currency = data.currency ?? this.defaultCurrency;
+
+    if (freespin.status === 'FINISHED') {
+      const balanceResponse = await this.walletsService.getBalance(
+        freespin.playerId,
+        currency,
+      );
+      const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
+      return { balance: balance.toString() };
+    }
 
     const playerData = await this.playersService.getPlayerData(
       freespin.playerId,
     );
 
-    if (freespin.status === 'FINISHED') {
-      const balanceResponse = await this.walletsService.getBalance(
-        freespin.playerId,
-        (data as any).currency ?? this.defaultCurrency,
+    const gameExternalId = freespin.games[0]?.game.externalId;
+    if (!gameExternalId) {
+      throw this.softswissInvalidArgument(
+        'Freespin issue has no linked games',
+        '400',
       );
-      const balance = this.walletsService.extractBalance(balanceResponse) ?? 0;
-      return { balance: balance.toString() };
     }
 
     await this.prisma.freespin.update({
@@ -50,9 +77,24 @@ export class FreespinsService {
         amount: data.amount,
         type: 'WIN',
         referenceId: data.issue_id,
+        gameId: gameExternalId,
       },
     );
     const balance = this.walletsService.extractBalance(walletTx) ?? 0;
     return { balance: balance.toString() };
+  }
+
+  private softswissInvalidArgument(message: string, apiCode: string) {
+    return new BadRequestException({
+      isRaw: true,
+      body: {
+        code: 'invalid_argument',
+        msg: message,
+        meta: {
+          api_code: apiCode,
+          api_message: message,
+        },
+      },
+    });
   }
 }

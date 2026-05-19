@@ -69,7 +69,7 @@ export class FreespinsHooksController {
       issueId: body?.issue_id,
     });
 
-    const response = { message: 'Predador de perereca' };
+    const response = {};
     logSoftswissWebhookSuccess(this.logger, webhook, response, {
       issueId: body?.issue_id,
     });

@@ -19,6 +19,8 @@ model Freespin {
 
   games FreespinGame[]
 
+  @@index([playerId])
+  @@index([status])
   @@map("freespins")
 }
 
@@ -30,5 +32,7 @@ model FreespinGame {
   game     Game     @relation(fields: [gameId], references: [id])
   freespin Freespin @relation(fields: [freespinId], references: [id])
 
+  @@index([gameId])
+  @@index([freespinId])
   @@map("freespin_games")
 }

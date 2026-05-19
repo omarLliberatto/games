@@ -1,4 +1,8 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { IFreespinsAdapter } from './interfaces/adapter.interface';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
@@ -15,52 +19,100 @@ export class FreespinsService {
     private playersService: PlayersService,
   ) {
     this.adapters = {
-      'softswiss': softswissAdapter
-    }
+      softswiss: softswissAdapter,
+    };
   }
 
   async issueFreespin(data: IssueFreespinsDto, tenantId: string) {
+    const gameIds = [...new Set(data.games)];
+    if (!gameIds.length) {
+      throw new BadRequestException('At least one game is required');
+    }
+
+    const validUntil = new Date(data.validUntil);
+    if (Number.isNaN(validUntil.getTime()) || validUntil <= new Date()) {
+      throw new BadRequestException('validUntil must be a future date');
+    }
+
     const games = await this.prisma.game.findMany({
       where: {
-        id: { in: data.games }
+        id: { in: gameIds },
       },
       include: {
         aggregator: true,
         producer: true,
-      }
-    })
+      },
+    });
 
-    for (let game of games) {
-      const adapter = this.adapters[game.aggregator.code]
+    if (games.length !== gameIds.length) {
+      throw new BadRequestException('One or more games were not found');
+    }
 
-      if (!adapter)
-        throw new BadRequestException('Adapter not found for game aggregator')
+    const unsupportedAggregator = games.find(
+      (game) => game.aggregator.code !== 'softswiss',
+    );
+    if (unsupportedAggregator) {
+      throw new BadRequestException(
+        'Only SoftSwiss games support freespin issue',
+      );
+    }
 
-      const freespin = await this.prisma.freespin.create({
-        data: {
-          playerId: data.playerId,
-          spins: data.freespinsQuantity,
-          betLevel: 1,
-          validUntil: data.validUntil,
-          games: {
-            create: {
-              gameId: game.id,
-            }
-          }
-        }
-      })
+    const unsupportedFreespins = games.find((game) => !game.hasFreespins);
+    if (unsupportedFreespins) {
+      throw new BadRequestException(
+        'One or more games do not support freespins',
+      );
+    }
 
-      const player = await this.playersService.getById(data.playerId, tenantId);
+    const producerNames = new Set(games.map((game) => game.producerName));
+    if (producerNames.size !== 1) {
+      throw new BadRequestException(
+        'All freespin games must belong to the same provider',
+      );
+    }
 
-      await adapter.issue(freespin, player, game)
-        .catch(async (error) => {
-          await this.prisma.freespin.update({
-            where: { id: freespin.id },
-            data: { status: 'FAILED' }
-          })
-          throw error
-        });
+    const aggregatorName = games[0].aggregator.code;
+    const adapter = this.adapters[aggregatorName];
+    if (!adapter) {
+      throw new BadRequestException('Adapter not found for game aggregator');
+    }
+
+    const player = await this.playersService.getById(data.playerId, tenantId);
+    const freespin = await this.prisma.freespin.create({
+      data: {
+        playerId: data.playerId,
+        spins: data.freespinsQuantity,
+        betLevel: data.betLevel ?? 1,
+        validUntil,
+        payload: JSON.stringify({
+          tenantId,
+          provider: games[0].producerName,
+          games: games.map((game) => game.externalId),
+        }),
+        games: {
+          create: games.map((game) => ({
+            gameId: game.id,
+          })),
+        },
+      },
+      include: {
+        games: {
+          include: {
+            game: true,
+          },
+        },
+      },
+    });
+
+    try {
+      await adapter.issue(freespin, player, games);
       return freespin;
+    } catch (error) {
+      await this.prisma.freespin.update({
+        where: { id: freespin.id },
+        data: { status: 'FAILED' },
+      });
+      throw error;
     }
   }
 
@@ -73,29 +125,36 @@ export class FreespinsService {
             game: {
               include: {
                 aggregator: true,
-              }
+              },
             },
-          }
+          },
         },
-      }
-    })
+      },
+    });
 
-    const games = freespin.games.map((fg) => fg.game)
+    if (!freespin) throw new NotFoundException('Freespin not found');
 
-    if (!games.length) throw new BadRequestException('No games linked to freespin')
+    if (freespin.status === 'CANCELED') return freespin;
 
-    // TODO: what if linked games are from different producers?
+    const games = freespin.games.map((fg) => fg.game);
+
+    if (!games.length)
+      throw new BadRequestException('No games linked to freespin');
+
     const producerName = games[0].producerName;
     const aggregatorName = games[0].aggregator.code;
     const adapter = this.adapters[aggregatorName];
+    if (!adapter) {
+      throw new BadRequestException('Adapter not found for game aggregator');
+    }
 
     await adapter.cancel(issueId, producerName);
 
     return this.prisma.freespin.update({
       where: {
-        id: issueId
+        id: issueId,
       },
-      data: { status: 'CANCELED' }
-    })
+      data: { status: 'CANCELED' },
+    });
   }
 }

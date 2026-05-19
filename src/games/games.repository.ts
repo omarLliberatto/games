@@ -1204,6 +1204,9 @@ export class GamesRepository {
     if (params.producer) where.producerId = params.producer;
     if (params.category) where.category = params.category;
     if (typeof params.live === 'boolean') where.live = params.live;
+    if (typeof params.hasFreespins === 'boolean') {
+      where.hasFreespins = params.hasFreespins;
+    }
 
     let restrictions: GameRestrictionSet = {
       allGamesBlocked: false,
@@ -1251,7 +1254,6 @@ export class GamesRepository {
             payout: true,
             volatilityRating: true,
             hitRate: true,
-            hasFreespins: true,
             hasJackpot: true,
             lines: true,
             ways: true,
@@ -1348,7 +1350,6 @@ export class GamesRepository {
         payout: true,
         volatilityRating: true,
         hitRate: true,
-        hasFreespins: true,
         hasJackpot: true,
         lines: true,
         ways: true,

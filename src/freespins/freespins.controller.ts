@@ -11,7 +11,7 @@ import { FreespinsService } from './freespins.service';
 import { ApiTags } from '@nestjs/swagger';
 import {
   RequireAuthorizer,
-  RequirePermission,
+  RequirePermissions,
 } from 'src/submodules/sm-play-common';
 
 @Controller('freespins')
@@ -21,7 +21,7 @@ export class FreespinsController {
   constructor(private freespinsService: FreespinsService) { }
 
   @Post('issue')
-  @RequirePermission('FREESPIN_ISSUE')
+  @RequirePermissions('FREESPIN_ISSUE')
   issueFreespin(
     @Body() payload: IssueFreespinsDto,
     @Headers('x-tenant-id') tenantId: string,
@@ -34,7 +34,7 @@ export class FreespinsController {
   }
 
   @Post(':id/cancel')
-  @RequirePermission('FREESPIN_CANCEL')
+  @RequirePermissions('FREESPIN_CANCEL')
   cancelFreespin(@Param("id") issueId: string) {
     return this.freespinsService.cancelFreespin(issueId)
   }

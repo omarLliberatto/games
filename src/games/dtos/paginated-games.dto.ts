@@ -54,6 +54,19 @@ export class PaginatedGamesDto extends PaginationQueryDto {
   live: boolean;
 
   @IsOptional()
+  @Transform(({ value }) => {
+    if (typeof value === 'boolean') return value;
+    if (typeof value === 'string') return value.toLowerCase() === 'true';
+    return undefined;
+  })
+  @IsBoolean()
+  @ApiProperty({
+    required: false,
+    example: true,
+  })
+  hasFreespins: boolean;
+
+  @IsOptional()
   @Transform(({ value }) => (value === '' ? undefined : value))
   @IsEnum(GameCategory)
   @ApiProperty({

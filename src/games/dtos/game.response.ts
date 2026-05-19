@@ -21,7 +21,6 @@ export class GameListDto extends OmitType(Game, [
   'payout',
   'volatilityRating',
   'hitRate',
-  'hasFreespins',
   'hasJackpot',
   'lines',
   'ways',

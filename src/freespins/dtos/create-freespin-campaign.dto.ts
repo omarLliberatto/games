@@ -24,6 +24,10 @@ export class FreespinEligibilityRuleDto {
 }
 
 export class CreateFreespinCampaignDto {
+  @ApiProperty({ description: 'Tenant UUID' })
+  @IsUUID('4')
+  tenantId: string;
+
   @ApiProperty()
   @IsString()
   name: string;

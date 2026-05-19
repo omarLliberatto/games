@@ -15,6 +15,8 @@ import {
 import { FreespinEligibilityRuleDto } from './create-freespin-campaign.dto';
 
 export class UpdateFreespinCampaignDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID('4') tenantId?: string;
+
   @ApiPropertyOptional() @IsOptional() @IsString() name?: string;
 
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') gameId?: string;

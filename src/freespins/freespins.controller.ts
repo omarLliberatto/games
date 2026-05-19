@@ -52,11 +52,8 @@ export class FreespinsController {
 
   @Post('campaigns')
   @RequirePermissions('FREESPIN_ISSUE')
-  createCampaign(
-    @Body() payload: CreateFreespinCampaignDto,
-    @Headers('x-tenant-id') tenantId: string,
-  ) {
-    return this.freespinsService.createCampaign(payload, this.assertTenantId(tenantId));
+  createCampaign(@Body() payload: CreateFreespinCampaignDto) {
+    return this.freespinsService.createCampaign(payload, payload.tenantId);
   }
 
   @Get('campaigns/:id')
@@ -73,29 +70,32 @@ export class FreespinsController {
   updateCampaign(
     @Param('id') id: string,
     @Body() payload: UpdateFreespinCampaignDto,
-    @Headers('x-tenant-id') tenantId: string,
   ) {
-    return this.freespinsService.updateCampaign(id, this.assertTenantId(tenantId), payload);
+    const tenantId = payload.tenantId ?? '';
+    if (!tenantId) throw new BadRequestException('tenantId is required in body');
+    return this.freespinsService.updateCampaign(id, tenantId, payload);
   }
 
   @Patch('campaigns/:id/status')
   @RequirePermissions('FREESPIN_ISSUE')
   updateCampaignStatus(
     @Param('id') id: string,
-    @Body() payload: UpdateFreespinCampaignStatusDto,
+    @Body() payload: UpdateFreespinCampaignStatusDto & { tenantId?: string },
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    return this.freespinsService.updateCampaignActive(id, this.assertTenantId(tenantId), payload.isActive);
+    const tid = payload.tenantId ?? this.assertTenantId(tenantId);
+    return this.freespinsService.updateCampaignActive(id, tid, payload.isActive);
   }
 
   @Post('campaigns/:id/assign')
   @RequirePermissions('FREESPIN_ISSUE')
   assignCampaign(
     @Param('id') id: string,
-    @Body() payload: AssignFreespinCampaignDto,
+    @Body() payload: AssignFreespinCampaignDto & { tenantId?: string },
     @Headers('x-tenant-id') tenantId: string,
   ) {
-    return this.freespinsService.assignCampaign(id, this.assertTenantId(tenantId), payload);
+    const tid = payload.tenantId ?? this.assertTenantId(tenantId);
+    return this.freespinsService.assignCampaign(id, tid, payload);
   }
 
   @Get('assignments')

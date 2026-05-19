@@ -67,17 +67,33 @@ const assignmentInclude = {
   },
 } satisfies Prisma.FreespinInclude;
 
+// Extra metadata stored in imageUrl when DB columns don't exist yet
+const META_PREFIX = '__meta:';
+
+function parseMeta(imageUrl: string | null | undefined): Record<string, any> {
+  if (!imageUrl?.startsWith(META_PREFIX)) return {};
+  try {
+    return JSON.parse(imageUrl.slice(META_PREFIX.length));
+  } catch {
+    return {};
+  }
+}
+
+function buildMeta(existing: Record<string, any>, updates: Record<string, any>): string {
+  return META_PREFIX + JSON.stringify({ ...existing, ...updates });
+}
+
 // Build a response that includes the new API shape on top of the old DB shape
 function enrichCampaign(campaign: any) {
   const firstGame = campaign.games?.[0]?.game ?? null;
+  const meta = parseMeta(campaign.imageUrl);
   return {
     ...campaign,
     gameId: firstGame?.id ?? null,
     game: firstGame,
-    // Expose stored JSON or reconstruct from legacy single fields
     displayNames: campaign.displayNames ?? (campaign.displayName ? { es: campaign.displayName } : null),
     descriptions: campaign.descriptions ?? (campaign.description ? { es: campaign.description } : null),
-    triggerType: campaign.triggerType ?? 'MANUAL',
+    triggerType: meta.triggerType ?? 'MANUAL',
     eligibilityRules: campaign.eligibilityRules ?? [],
   };
 }
@@ -148,6 +164,8 @@ export class FreespinsService {
     const displayName = data.displayNames?.es || data.displayName || data.name.trim();
     const description = data.descriptions?.es || data.description || undefined;
 
+    const imageUrl = buildMeta({}, { triggerType: data.triggerType ?? 'MANUAL' });
+
     try {
       const campaign = await this.prisma.freespinCampaign.create({
         data: {
@@ -155,6 +173,7 @@ export class FreespinsService {
           name: data.name.trim(),
           displayName,
           description,
+          imageUrl,
           spins: data.freespinsQuantity,
           betLevel: data.betLevel ?? 1,
           activationDays: data.activationDays ?? 7,
@@ -218,10 +237,17 @@ export class FreespinsService {
     const displayName = data.displayNames?.es || data.displayName;
     const description = data.descriptions?.es || data.description;
 
+    // Merge triggerType into metadata stored in imageUrl
+    const currentMeta = parseMeta(existing.imageUrl);
+    const newMeta = data.triggerType !== undefined
+      ? buildMeta(currentMeta, { triggerType: data.triggerType })
+      : existing.imageUrl;
+
     const updateData: Prisma.FreespinCampaignUpdateInput = {
       ...(data.name !== undefined ? { name: data.name.trim() } : {}),
       ...(displayName !== undefined ? { displayName } : {}),
       ...(description !== undefined ? { description: description || null } : {}),
+      ...(data.triggerType !== undefined ? { imageUrl: newMeta } : {}),
       ...(data.freespinsQuantity !== undefined ? { spins: data.freespinsQuantity } : {}),
       ...(data.betLevel !== undefined ? { betLevel: data.betLevel } : {}),
       ...(data.activationDays !== undefined ? { activationDays: data.activationDays } : {}),

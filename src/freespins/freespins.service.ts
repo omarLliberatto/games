@@ -98,6 +98,11 @@ function enrichCampaign(campaign: any) {
   };
 }
 
+function enrichAssignment(assignment: any) {
+  if (!assignment.campaign) return assignment;
+  return { ...assignment, campaign: enrichCampaign(assignment.campaign) };
+}
+
 @Injectable()
 export class FreespinsService {
   private adapters: Record<string, IFreespinsAdapter>;
@@ -374,11 +379,12 @@ export class FreespinsService {
   }
 
   async getPlayerFreespins(playerId: string, tenantId: string, status?: FreespinStatus) {
-    return this.prisma.freespin.findMany({
+    const assignments = await this.prisma.freespin.findMany({
       where: { playerId, tenantId, ...(status ? { status } : {}) },
       include: assignmentInclude,
       orderBy: { assignedAt: 'desc' },
     });
+    return assignments.map(enrichAssignment);
   }
 
   async activatePlayerFreespin(assignmentId: string, playerId: string, tenantId: string) {
@@ -436,7 +442,7 @@ export class FreespinsService {
 
     try {
       await adapter.issue({ ...freespin, validUntil }, player, games);
-      return this.prisma.freespin.update({
+      const updated = await this.prisma.freespin.update({
         where: { id: freespin.id },
         data: {
           status: FreespinStatus.ISSUED,
@@ -452,6 +458,7 @@ export class FreespinsService {
         },
         include: assignmentInclude,
       });
+      return enrichAssignment(updated);
     } catch (error) {
       await this.prisma.freespin.update({
         where: { id: freespin.id },

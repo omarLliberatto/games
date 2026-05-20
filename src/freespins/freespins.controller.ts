@@ -9,6 +9,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
@@ -16,14 +17,17 @@ import { Request } from 'express';
 import {
   CurrentPlayer,
   getTenantIdFromRequest,
+  Public,
   RequireAuthorizer,
   RequirePermissions,
 } from 'src/submodules/sm-play-common';
 import { RequestPlayerData } from 'src/submodules/sm-play-common/types/request-data';
+import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 
 import { AssignFreespinCampaignDto } from './dtos/assign-freespin-campaign.dto';
 import { CreateFreespinCampaignDto } from './dtos/create-freespin-campaign.dto';
 import { IssueFreespinsDto } from './dtos/issue-freespins';
+import { InternalAssignFreespinCampaignDto } from './dtos/internal-assign-freespin-campaign.dto';
 import { ListFreespinsDto } from './dtos/list-freespins.dto';
 import { UpdateFreespinCampaignDto } from './dtos/update-freespin-campaign.dto';
 import { UpdateFreespinCampaignStatusDto } from './dtos/update-freespin-campaign-status.dto';
@@ -111,6 +115,16 @@ export class FreespinsController {
   @RequirePermissions('FREESPIN_CANCEL')
   cancelFreespin(@Param('id') issueId: string) {
     return this.freespinsService.cancelFreespin(issueId);
+  }
+
+  @Post('internal/campaigns/:id/assign-player')
+  @Public()
+  @UseGuards(ApiKeyGuard)
+  assignCampaignToPlayerInternal(
+    @Param('id') id: string,
+    @Body() payload: InternalAssignFreespinCampaignDto,
+  ) {
+    return this.freespinsService.assignCampaignToPlayerInternal(id, payload);
   }
 
   @Get('player/me')

@@ -19,6 +19,7 @@ import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapte
 import { AssignFreespinCampaignDto } from './dtos/assign-freespin-campaign.dto';
 import { CreateFreespinCampaignDto } from './dtos/create-freespin-campaign.dto';
 import { IssueFreespinsDto } from './dtos/issue-freespins';
+import { InternalAssignFreespinCampaignDto } from './dtos/internal-assign-freespin-campaign.dto';
 import { ListFreespinsDto } from './dtos/list-freespins.dto';
 import { UpdateFreespinCampaignDto } from './dtos/update-freespin-campaign.dto';
 import { IFreespinsAdapter, FreespinIssueGame } from './interfaces/adapter.interface';
@@ -408,6 +409,57 @@ export class FreespinsService {
       orderBy: { assignedAt: 'desc' },
       take: 200,
     });
+  }
+
+  async assignCampaignToPlayerInternal(campaignId: string, data: InternalAssignFreespinCampaignDto) {
+    const campaign = await this.prisma.freespinCampaign.findFirst({
+      where: { id: campaignId, tenantId: data.tenantId },
+      include: { games: true },
+    });
+
+    if (!campaign) throw new NotFoundException('Freespin campaign not found');
+    if (!campaign.isActive) throw new BadRequestException('Campaign is inactive');
+    if (campaign.validTo <= new Date()) throw new BadRequestException('Campaign is expired');
+
+    const existing = await this.prisma.freespin.findUnique({
+      where: {
+        campaignId_playerId: {
+          campaignId,
+          playerId: data.playerId,
+        },
+      },
+      include: assignmentInclude,
+    });
+
+    if (existing) return enrichAssignment(existing);
+
+    const activationDeadline = addDays(new Date(), campaign.activationDays);
+    const gameIds = campaign.games.map((game) => game.gameId);
+    if (!gameIds.length) throw new BadRequestException('Campaign has no games');
+
+    const assignment = await this.prisma.freespin.create({
+      data: {
+        tenantId: data.tenantId,
+        campaignId,
+        playerId: data.playerId,
+        spins: campaign.spins,
+        betLevel: campaign.betLevel,
+        status: FreespinStatus.PENDING_ACTIVATION,
+        activationDeadline,
+        payload: JSON.stringify({
+          tenantId: data.tenantId,
+          campaignId,
+          source: 'PROMO_CODE',
+          idempotencyKey: data.idempotencyKey,
+        }),
+        games: {
+          create: gameIds.map((gameId) => ({ gameId })),
+        },
+      },
+      include: assignmentInclude,
+    });
+
+    return enrichAssignment(assignment);
   }
 
   async getPlayerFreespins(playerId: string, tenantId: string, status?: FreespinStatus) {

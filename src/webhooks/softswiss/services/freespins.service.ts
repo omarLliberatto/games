@@ -41,8 +41,11 @@ export class FreespinsService {
       );
     }
 
-    const currency = data.currency ?? this.defaultCurrency;
     const playerData = await this.playersService.getPlayerData(
+      freespin.playerId,
+    );
+    const currency = await this.resolveCurrency(
+      data.currency,
       freespin.playerId,
     );
     const realWalletBalance = await this.walletsService.getMainBalance(
@@ -100,6 +103,16 @@ export class FreespinsService {
 
     const balance = this.walletsService.extractBalance(walletTx) ?? 0;
     return { balance: balance.toString() };
+  }
+
+  private async resolveCurrency(
+    currency: string | undefined,
+    playerId: string,
+  ) {
+    if (currency) return currency;
+
+    const balance = await this.walletsService.getBalance(playerId);
+    return balance.currency ?? this.defaultCurrency;
   }
 
   private softswissInvalidArgument(message: string, apiCode: string) {

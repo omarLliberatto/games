@@ -58,7 +58,7 @@ export class WalletsInternalService extends HttpService {
 
   async getBalance(playerId: string, currency?: string) {
     const { data } = await this.axiosRef.get<WalletBalanceResponse>(
-      `/internal/wallets/player/${playerId}/balance/${currency}`,
+      `/internal/wallets/player/${playerId}/balance/${currency ?? 'current'}`,
       { headers: this.getInternalHeaders() },
     );
     return data;

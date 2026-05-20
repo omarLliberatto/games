@@ -76,6 +76,48 @@ describe('SoftSwiss FreespinsService', () => {
     );
   });
 
+  it('resolves wallet currency when SoftSwiss finish omits currency', async () => {
+    (prisma.freespin.findUnique as jest.Mock).mockResolvedValue(
+      buildFreespin('ISSUED'),
+    );
+    (playersService.getPlayerData as jest.Mock).mockResolvedValue({
+      tenantId: 'tenant-1',
+    });
+    (walletsService.getBalance as jest.Mock).mockResolvedValue({
+      balance: '100000.000000000000',
+      currency: 'PYG',
+      walletId: 'real-wallet-1',
+      walletType: 'REAL',
+    });
+    (walletsService.getMainBalance as jest.Mock).mockResolvedValue({
+      balance: '100000.000000000000',
+      currency: 'PYG',
+      walletId: 'real-wallet-1',
+      walletType: 'REAL',
+    });
+    (prisma.freespin.update as jest.Mock).mockResolvedValue(undefined);
+    (walletsService.transactionSimulate as jest.Mock).mockResolvedValue({
+      balance: '101400.000000000000',
+      id: 'wallet-tx-1',
+    });
+    (walletsService.extractBalance as jest.Mock).mockReturnValue(
+      '101400.000000000000',
+    );
+
+    await expect(
+      service.handleFreespinFinish({
+        issue_id: 'issue-1',
+        amount: '1400',
+      }),
+    ).resolves.toEqual({ balance: '101400.000000000000' });
+
+    expect(walletsService.getMainBalance).toHaveBeenCalledWith(
+      'player-1',
+      'PYG',
+      'tenant-1',
+    );
+  });
+
   it('returns current balance without crediting duplicated finish', async () => {
     (prisma.freespin.findUnique as jest.Mock).mockResolvedValue(
       buildFreespin('FINISHED'),

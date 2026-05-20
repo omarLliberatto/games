@@ -22,6 +22,10 @@ export interface TenantGlobalStatusResponse {
   allGamesBlocked: boolean;
 }
 
+export interface TenantSessionConfigResponse {
+  casinoMinKycLevel?: string;
+}
+
 @Injectable()
 export class GameRestrictionsService {
   private readonly logger = new Logger(GameRestrictionsService.name);
@@ -86,6 +90,25 @@ export class GameRestrictionsService {
       return {
         allGamesBlocked: true,
       };
+    }
+  }
+
+  async getCasinoMinKycLevel(tenantId: string): Promise<string> {
+    try {
+      const response = await firstValueFrom(
+        this.coreHttpService.get<TenantSessionConfigResponse>(
+          '/public/config/session',
+          {
+            params: { tenantId },
+          },
+        ),
+      );
+
+      return response.data?.casinoMinKycLevel || 'LEVEL_0';
+    } catch (error) {
+      this.logger.error(error.stack);
+
+      return 'LEVEL_1';
     }
   }
 }

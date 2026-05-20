@@ -14,6 +14,7 @@ import { addDays } from 'date-fns';
 
 import { PlayersService } from '@common/services/players.service';
 import { PrismaService } from '@db/prisma/prisma.service';
+import { GamesService } from 'src/games/games.service';
 
 import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
 import { AssignFreespinCampaignDto } from './dtos/assign-freespin-campaign.dto';
@@ -33,6 +34,7 @@ const gameSelect = {
   category: true,
   thumbnails: true,
   hasFreespins: true,
+  producerId: true,
 } satisfies Prisma.GameSelect;
 
 const campaignInclude = {
@@ -63,6 +65,7 @@ const assignmentInclude = {
           title: true,
           externalId: true,
           producerName: true,
+          producerId: true,
           category: true,
           thumbnails: true,
         },
@@ -116,6 +119,7 @@ export class FreespinsService {
     private softswissAdapter: SoftswissFreespinsAdapter,
     private prisma: PrismaService,
     private playersService: PlayersService,
+    private gamesService: GamesService,
   ) {
     this.adapters = { softswiss: softswissAdapter };
   }
@@ -152,7 +156,11 @@ export class FreespinsService {
     const validUntil = this.parseFutureDate(data.validUntil, 'validUntil must be a future date');
     const games = await this.getSupportedGames(data.games);
     const adapter = this.getAdapter(games);
-    const player = await this.playersService.getById(data.playerId, tenantId);
+    const player = await this.gamesService.assertPlayerCanLaunchGames({
+      playerId: data.playerId,
+      gameIds: games.map((game) => game.id),
+      tenantId,
+    });
 
     const freespin = await this.prisma.freespin.create({
       data: {
@@ -468,7 +476,10 @@ export class FreespinsService {
       include: assignmentInclude,
       orderBy: { assignedAt: 'desc' },
     });
-    return assignments.map(enrichAssignment);
+    const accessMap = await this.getGameAccessMap(assignments, playerId, tenantId);
+    return assignments.map((assignment) =>
+      this.applyGameAccessMetadata(enrichAssignment(assignment), accessMap),
+    );
   }
 
   async activatePlayerFreespin(assignmentId: string, playerId: string, tenantId: string) {
@@ -522,7 +533,11 @@ export class FreespinsService {
     if (validUntil <= now) throw new BadRequestException('Freespin validity window is expired');
 
     const adapter = this.getAdapter(games);
-    const player = await this.playersService.getById(playerId, tenantId);
+    const player = await this.gamesService.assertPlayerCanLaunchGames({
+      playerId,
+      gameIds: games.map((game) => game.id),
+      tenantId,
+    });
 
     try {
       await adapter.issue({ ...freespin, validUntil }, player, games);
@@ -737,6 +752,97 @@ export class FreespinsService {
 
   private minDate(first: Date, second: Date) {
     return first <= second ? first : second;
+  }
+
+  private async getGameAccessMap(
+    assignments: any[],
+    playerId: string,
+    tenantId: string,
+  ): Promise<
+    Map<
+      string,
+      { isBlocked: boolean; blockReason?: string; restrictionType?: string }
+    >
+  > {
+    const gameIds = [
+      ...new Set(
+        assignments
+          .flatMap((assignment) => [
+            ...(assignment.games ?? []).map((item) => item.game?.id),
+            ...(assignment.campaign?.games ?? []).map((item) => item.game?.id),
+          ])
+          .filter(Boolean),
+      ),
+    ];
+
+    const entries: Array<
+      readonly [
+        string,
+        { isBlocked: boolean; blockReason?: string; restrictionType?: string },
+      ]
+    > = await Promise.all(
+      gameIds.map(async (gameId): Promise<
+        readonly [
+          string,
+          { isBlocked: boolean; blockReason?: string; restrictionType?: string },
+        ]
+      > => {
+        try {
+          const game = await this.gamesService.findById(
+            gameId,
+            tenantId,
+            undefined,
+            playerId,
+          );
+          return [
+            gameId,
+            {
+              isBlocked: game.isBlocked === true,
+              blockReason: game.blockReason,
+              restrictionType: game.restrictionType,
+            },
+          ] as const;
+        } catch {
+          return [
+            gameId,
+            { isBlocked: true, blockReason: 'GAME_RESTRICTED' },
+          ] as const;
+        }
+      }),
+    );
+
+    return new Map(entries);
+  }
+
+  private applyGameAccessMetadata(
+    assignment: any,
+    accessMap: Map<
+      string,
+      { isBlocked: boolean; blockReason?: string; restrictionType?: string }
+    >,
+  ) {
+    const apply = (game: any) => {
+      if (!game?.id) return game;
+      return { ...game, ...(accessMap.get(game.id) ?? {}) };
+    };
+
+    return {
+      ...assignment,
+      campaign: assignment.campaign
+        ? {
+            ...assignment.campaign,
+            game: apply(assignment.campaign.game),
+            games: assignment.campaign.games?.map((item) => ({
+              ...item,
+              game: apply(item.game),
+            })),
+          }
+        : assignment.campaign,
+      games: assignment.games?.map((item) => ({
+        ...item,
+        game: apply(item.game),
+      })),
+    };
   }
 
   private unique(values: string[]) {

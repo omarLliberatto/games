@@ -12,6 +12,6 @@ import { SessionsSweeperService } from './sessions-sweeper.service';
   imports: [GeolocationModule, HttpModule, AuditModule],
   controllers: [GamesController, InternalGamesController, DashboardInternalController],
   providers: [GamesService, GamesRepository, SessionsSweeperService],
-  exports: [GamesRepository],
+  exports: [GamesService, GamesRepository],
 })
 export class GamesModule {}

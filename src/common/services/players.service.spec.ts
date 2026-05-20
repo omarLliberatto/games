@@ -74,4 +74,18 @@ describe('PlayersService', () => {
     );
     expect(() => service.assertKycLevelOneApproved('LEVEL_1')).not.toThrow();
   });
+
+  it('uses the configured minimum KYC level for betting', () => {
+    const service = new PlayersService(env as any, {} as any);
+
+    expect(() =>
+      service.assertKycLevelApproved('LEVEL_0', 'LEVEL_0'),
+    ).not.toThrow();
+    expect(() =>
+      service.assertKycLevelApproved('LEVEL_1', 'LEVEL_2'),
+    ).toThrow('KYC LEVEL_2 approval is required before betting');
+    expect(() =>
+      service.assertKycLevelApproved('LEVEL_2', 'LEVEL_2'),
+    ).not.toThrow();
+  });
 });

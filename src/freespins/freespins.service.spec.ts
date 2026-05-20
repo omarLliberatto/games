@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 
 import { PlayersService } from '@common/services/players.service';
 import { PrismaService } from '@db/prisma/prisma.service';
+import { GamesService } from 'src/games/games.service';
 
 import { SoftswissFreespinsAdapter } from './adapters/softswiss-freespins.adapter';
 import { FreespinsService } from './freespins.service';
@@ -33,12 +34,21 @@ describe('FreespinsService', () => {
     getById: jest.fn(),
   } as unknown as PlayersService;
 
+  const gamesService = {
+    assertPlayerCanLaunchGames: jest.fn(),
+    findById: jest.fn(),
+  } as unknown as GamesService;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    (gamesService.assertPlayerCanLaunchGames as jest.Mock).mockResolvedValue({
+      id: 'player-1',
+    });
     service = new FreespinsService(
       softswissAdapter,
       prisma,
       playersService,
+      gamesService,
     );
   });
 
@@ -47,7 +57,7 @@ describe('FreespinsService', () => {
     const freespin = buildFreespin();
 
     (prisma.game.findMany as jest.Mock).mockResolvedValue(games);
-    (playersService.getById as jest.Mock).mockResolvedValue({ id: 'player-1' });
+    (gamesService.assertPlayerCanLaunchGames as jest.Mock).mockResolvedValue({ id: 'player-1' });
     (prisma.freespin.create as jest.Mock).mockResolvedValue(freespin);
     (softswissAdapter.issue as jest.Mock).mockResolvedValue(undefined);
 
@@ -110,7 +120,7 @@ describe('FreespinsService', () => {
     const error = new Error('softswiss failed');
 
     (prisma.game.findMany as jest.Mock).mockResolvedValue(games);
-    (playersService.getById as jest.Mock).mockResolvedValue({ id: 'player-1' });
+    (gamesService.assertPlayerCanLaunchGames as jest.Mock).mockResolvedValue({ id: 'player-1' });
     (prisma.freespin.create as jest.Mock).mockResolvedValue(freespin);
     (softswissAdapter.issue as jest.Mock).mockRejectedValue(error);
 
@@ -130,6 +140,29 @@ describe('FreespinsService', () => {
       where: { id: freespin.id },
       data: { status: 'FAILED', failureReason: 'softswiss failed' },
     });
+  });
+
+  it('rejects issuing freespins when the player cannot access a linked game', async () => {
+    const games = [buildGame('game-1')];
+    const error = new BadRequestException('Game is restricted');
+
+    (prisma.game.findMany as jest.Mock).mockResolvedValue(games);
+    (gamesService.assertPlayerCanLaunchGames as jest.Mock).mockRejectedValue(error);
+
+    await expect(
+      service.issueFreespin(
+        {
+          playerId: 'player-1',
+          games: ['game-1'],
+          freespinsQuantity: 10,
+          validUntil: futureDate(),
+        },
+        'tenant-1',
+      ),
+    ).rejects.toThrow(error);
+
+    expect(prisma.freespin.create).not.toHaveBeenCalled();
+    expect(softswissAdapter.issue).not.toHaveBeenCalled();
   });
 
   it('assigns matching LOGIN trigger campaigns to the event player', async () => {

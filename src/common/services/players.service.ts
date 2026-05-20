@@ -243,9 +243,23 @@ export class PlayersService extends HttpService {
   }
 
   assertKycLevelOneApproved(verificationLevel: string | null | undefined) {
-    if (this.parseKycLevel(verificationLevel) < 1) {
+    this.assertKycLevelApproved(verificationLevel, 'LEVEL_1');
+  }
+
+  assertKycLevelApproved(
+    verificationLevel: string | null | undefined,
+    requiredLevel: string | null | undefined,
+  ) {
+    const requiredRank = this.parseKycLevel(requiredLevel);
+    if (requiredRank <= 0) {
+      return;
+    }
+
+    if (this.parseKycLevel(verificationLevel) < requiredRank) {
       throw new ForbiddenException(
-        'KYC Level 1 approval is required before betting',
+        requiredRank === 1
+          ? 'KYC Level 1 approval is required before betting'
+          : `KYC ${requiredLevel} approval is required before betting`,
       );
     }
   }

@@ -58,7 +58,6 @@ import {
 } from 'src/submodules/sm-play-common';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import {
-  RequireKycLevelOneCheck,
   SkipPlayerBlockedGuard,
 } from '@common/decorators/skip-player-blocked-guard.decorator';
 
@@ -229,7 +228,6 @@ export class GamesController {
   @Header('Pragma', 'no-cache')
   @Header('Expires', '0')
   @ApiResponse({ status: 200, type: LaunchGameResponseDto })
-  @RequireKycLevelOneCheck()
   launchGame(@Body() body: LaunchGameDto, @Req() request: Request) {
     const playerIp = this.extractIp(request) || request.ip;
     const { clientType, restrictionDeviceType } = getClientDeviceContext(

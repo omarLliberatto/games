@@ -13,6 +13,7 @@ import { PlayersService } from '@common/services/players.service';
 import { SoftSwissHttpService } from '@common/services/softswiss-http.service';
 import { GameRestrictionsService } from '@common/services/game-restrictions.service';
 import { type RestrictionDeviceType } from '@common/types/device-type';
+import { Player } from '@common/types/player';
 
 import { GamesRepository } from './games.repository';
 import { AuditService } from 'src/audit/audit.service';
@@ -126,35 +127,12 @@ export class GamesService {
     params: CreateSessionForUserParams,
     tenantId: string,
   ) {
-    const player = await this.playersService.getById(params.playerId, tenantId);
-    this.playersService.assertKycLevelOneApproved(player.verificationLevel);
-
-    // Validar acceso al juego usando el servicio de core
-    const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+    const player = await this.assertPlayerCanLaunchGames({
+      playerId: params.playerId,
+      gameIds: [params.gameId],
       tenantId,
-      {
-        gameId: params.gameId,
-        playerId: player.id,
-        deviceType: params.restrictionDeviceType,
-      },
-    );
-
-    if (!accessCheck.allowed) {
-      throw new ForbiddenException(accessCheck.reason || 'Game is restricted');
-    }
-
-    const checkAccessInGames = await this.checkAccessInGames(
-      player.id,
-      params.gameId,
-      tenantId,
-      params.restrictionDeviceType,
-    );
-
-    if (!checkAccessInGames.hasAccess) {
-      throw new ForbiddenException(
-        checkAccessInGames.reason || 'Game is restricted',
-      );
-    }
+      restrictionDeviceType: params.restrictionDeviceType,
+    });
 
     const session = await this.gamesRepository.createSessionForPlayer({
       ...params,
@@ -208,6 +186,69 @@ export class GamesService {
         }),
       ),
     );
+  }
+
+  async assertPlayerCanLaunchGames(params: {
+    playerId: string;
+    gameIds: string[];
+    tenantId: string;
+    restrictionDeviceType?: RestrictionDeviceType;
+    player?: Player;
+  }): Promise<Player> {
+    const player =
+      params.player ??
+      (await this.playersService.getById(params.playerId, params.tenantId));
+    const requiredKycLevel =
+      await this.gameRestrictionsService.getCasinoMinKycLevel(params.tenantId);
+
+    this.playersService.assertKycLevelApproved(
+      player.verificationLevel,
+      requiredKycLevel,
+    );
+
+    for (const gameId of params.gameIds) {
+      await this.assertGameAccess(
+        player.id,
+        gameId,
+        params.tenantId,
+        params.restrictionDeviceType,
+      );
+    }
+
+    return player;
+  }
+
+  private async assertGameAccess(
+    playerId: string,
+    gameId: string,
+    tenantId: string,
+    restrictionDeviceType?: RestrictionDeviceType,
+  ) {
+    const accessCheck = await this.gameRestrictionsService.checkGameAccess(
+      tenantId,
+      {
+        gameId,
+        playerId,
+        deviceType: restrictionDeviceType,
+      },
+    );
+
+    if (!accessCheck.allowed) {
+      throw new ForbiddenException(accessCheck.reason || 'Game is restricted');
+    }
+
+    const checkAccessInGames = await this.checkAccessInGames(
+      playerId,
+      gameId,
+      tenantId,
+      restrictionDeviceType,
+    );
+
+    if (!checkAccessInGames.hasAccess) {
+      throw new ForbiddenException(
+        checkAccessInGames.reason || 'Game is restricted',
+      );
+    }
   }
 
   getPlayerTransactions(

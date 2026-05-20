@@ -10,4 +10,6 @@ export interface CreateSessionForUserParams {
   restrictionDeviceType: RestrictionDeviceType;
   locale?: string;
   tenantId?: string;
+  returnUrl?: string;
+  depositUrl?: string;
 }

@@ -156,6 +156,9 @@ export class GamesService {
     };
     // --- Fin del Fix ---
 
+    const returnUrl = params.returnUrl ?? process.env.GAMES_LIST_URL;
+    const depositUrl = params.depositUrl ?? returnUrl;
+
     const payload = {
       ip: params.playerIp,
       game: session.game.externalId,
@@ -166,8 +169,8 @@ export class GamesService {
       player: requestPlayer, // <-- FIX: Usar el objeto 'requestPlayer' mapeado
       locale: params.locale ?? 'es',
       urls: {
-        return_url: process.env.GAMES_LIST_URL,
-        deposit_url: process.env.GAMES_LIST_URL,
+        return_url: returnUrl,
+        deposit_url: depositUrl,
       },
       casino_id: this.env.softswiss.CASINO_ID,
     };

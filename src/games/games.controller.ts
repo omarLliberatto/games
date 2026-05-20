@@ -136,6 +136,100 @@ export class GamesController {
     return playerId;
   }
 
+  private getHeaderValue(request: Request, name: string): string | undefined {
+    const value = request.headers[name.toLowerCase()];
+    return Array.isArray(value) ? value[0] : value;
+  }
+
+  private getFirstHeaderPart(value: string | undefined): string | undefined {
+    return value?.split(',')[0]?.trim() || undefined;
+  }
+
+  private getUrlOrigin(value: string | undefined): string | undefined {
+    if (!value) return undefined;
+    try {
+      return new URL(value).origin;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private normalizeLocale(locale: string | undefined): string | undefined {
+    if (!locale) return undefined;
+    return /^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale) ? locale : undefined;
+  }
+
+  private resolveLaunchLocale(request: Request, locale: string | undefined) {
+    const explicitLocale = this.normalizeLocale(locale);
+    if (explicitLocale) return explicitLocale;
+
+    const referer = this.getHeaderValue(request, 'referer');
+    if (referer) {
+      try {
+        const [refererLocale] = new URL(referer).pathname
+          .split('/')
+          .filter(Boolean);
+        const normalizedRefererLocale = this.normalizeLocale(refererLocale);
+        if (normalizedRefererLocale) return normalizedRefererLocale;
+      } catch {
+        return 'es';
+      }
+    }
+
+    return 'es';
+  }
+
+  private resolveLaunchReturnPath(request: Request) {
+    const referer = this.getHeaderValue(request, 'referer');
+    if (!referer) return '/casino';
+
+    try {
+      const pathname = new URL(referer).pathname;
+      return pathname.split('/').includes('live-games')
+        ? '/live-games'
+        : '/casino';
+    } catch {
+      return '/casino';
+    }
+  }
+
+  private resolveFrontendOrigin(request: Request): string | undefined {
+    const refererOrigin = this.getUrlOrigin(
+      this.getHeaderValue(request, 'referer'),
+    );
+    if (refererOrigin) return refererOrigin;
+
+    const origin = this.getUrlOrigin(this.getHeaderValue(request, 'origin'));
+    if (origin) return origin;
+
+    const forwardedHost = this.getFirstHeaderPart(
+      this.getHeaderValue(request, 'x-forwarded-host'),
+    );
+    if (forwardedHost) {
+      const forwardedProto =
+        this.getFirstHeaderPart(
+          this.getHeaderValue(request, 'x-forwarded-proto'),
+        ) || 'https';
+      const protocol = forwardedProto === 'http' ? 'http' : 'https';
+      return `${protocol}://${forwardedHost}`;
+    }
+
+    const host = this.getFirstHeaderPart(this.getHeaderValue(request, 'host'));
+    if (!host) return undefined;
+
+    return `${request.protocol || 'https'}://${host}`;
+  }
+
+  private resolveLaunchReturnUrl(request: Request, locale: string | undefined) {
+    const origin = this.resolveFrontendOrigin(request);
+    if (!origin) return undefined;
+
+    return `${origin}/${this.resolveLaunchLocale(
+      request,
+      locale,
+    )}${this.resolveLaunchReturnPath(request)}`;
+  }
+
   @Get('internal/games/search')
   @Public()
   @UseGuards(ApiKeyGuard)
@@ -250,6 +344,7 @@ export class GamesController {
         playerId,
         locale: body.locale,
         restrictionDeviceType,
+        returnUrl: this.resolveLaunchReturnUrl(request, body.locale),
       },
       tenantId,
     );
@@ -275,6 +370,8 @@ export class GamesController {
       playerIp?: string;
       clientType?: ClientType;
       locale?: string;
+      returnUrl?: string;
+      depositUrl?: string;
     },
     @Query('tenantId') tenantIdQuery?: string,
   ) {
@@ -290,6 +387,8 @@ export class GamesController {
         gameId: body.gameId,
         playerId: body.playerId,
         locale: body.locale,
+        returnUrl: body.returnUrl,
+        depositUrl: body.depositUrl,
         restrictionDeviceType:
           body.clientType === ClientType.mobile ? 'mobile' : 'desktop',
       },

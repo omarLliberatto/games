@@ -4,6 +4,7 @@ import {
   Injectable,
   InternalServerErrorException,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { catchError, lastValueFrom, map } from 'rxjs';
@@ -47,6 +48,8 @@ export type LaunchGamePlayer = {
 
 @Injectable()
 export class GamesService {
+  private readonly logger = new Logger(GamesService.name);
+
   constructor(
     private http: SoftSwissHttpService,
     private playersService: PlayersService,
@@ -175,17 +178,57 @@ export class GamesService {
       casino_id: this.env.softswiss.CASINO_ID,
     };
 
+    this.logger.log(
+      `[Games][launch] launching real game ${JSON.stringify({
+        tenantId,
+        playerId: player.id,
+        gameId: params.gameId,
+        externalGameId: session.game.externalId,
+        sessionId: session.id,
+        clientType: params.clientType,
+        returnUrl,
+      })}`,
+    );
+
     return lastValueFrom(
       this.http.post('/v2/casino_a8r.Launcher/Real', payload).pipe(
-        map((response) => response.data),
+        map((response) => {
+          this.logger.log(
+            `[Games][launch] SoftSwiss launch success ${JSON.stringify({
+              tenantId,
+              playerId: player.id,
+              gameId: params.gameId,
+              sessionId: session.id,
+            })}`,
+          );
+          return response.data;
+        }),
         catchError((error) => {
           const status = error.response?.status ?? 500;
-          const message =
+          const rawMessage =
             error.response?.data?.message ??
             error.response?.data ??
             'Error launching real game';
+          const message =
+            typeof rawMessage === 'string'
+              ? rawMessage
+              : JSON.stringify(rawMessage);
 
-          throw new HttpException(message, status);
+          this.logger.error(
+            `[Games][launch] SoftSwiss launch failed ${JSON.stringify({
+              tenantId,
+              playerId: player.id,
+              gameId: params.gameId,
+              externalGameId: session.game.externalId,
+              sessionId: session.id,
+              status,
+              message,
+              responseData: error.response?.data,
+              returnUrl,
+            })}`,
+          );
+
+          throw new HttpException({ message }, status);
         }),
       ),
     );

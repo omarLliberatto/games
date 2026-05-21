@@ -97,13 +97,10 @@ export class InternalGamesController {
     }
 
     const dateFormat = granularity === 'month' ? 'YYYY-MM-01' : 'YYYY-MM-DD';
-    const periodExpression = Prisma.sql`
-      CASE
-        WHEN ${granularity} = 'month'
-          THEN DATE_TRUNC('month', tx.created_at AT TIME ZONE ${timezone})
-        ELSE DATE_TRUNC('day', tx.created_at AT TIME ZONE ${timezone})
-      END
-    `;
+    const periodExpression =
+      granularity === 'month'
+        ? Prisma.sql`DATE_TRUNC('month', tx.created_at AT TIME ZONE ${timezone})`
+        : Prisma.sql`DATE_TRUNC('day', tx.created_at AT TIME ZONE ${timezone})`;
     const currencyFilter = currency
       ? Prisma.sql`AND tx.currency = ${currency}`
       : Prisma.empty;

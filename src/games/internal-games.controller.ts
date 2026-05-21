@@ -111,8 +111,12 @@ export class InternalGamesController {
       select: {
         createdAt: true,
         currency: true,
+        betAmount: true,
         betAmountCash: true,
+        betAmountPromo: true,
+        winAmount: true,
         winAmountCash: true,
+        winAmountPromo: true,
         type: true,
         session: {
           select: {
@@ -156,8 +160,16 @@ export class InternalGamesController {
         totalRealGgr: 0,
         playerIds: new Set<string>(),
       };
-      const betAmount = Number(transaction.betAmountCash || 0);
-      const winAmount = Number(transaction.winAmountCash || 0);
+      const betAmount = this.resolveRealAmount(
+        transaction.betAmount,
+        transaction.betAmountCash,
+        transaction.betAmountPromo,
+      );
+      const winAmount = this.resolveRealAmount(
+        transaction.winAmount,
+        transaction.winAmountCash,
+        transaction.winAmountPromo,
+      );
 
       current.totalRealBetAmount += betAmount;
       current.totalRealWinAmount += winAmount;
@@ -196,6 +208,22 @@ export class InternalGamesController {
           return dateOrder || left.currency.localeCompare(right.currency);
         }),
     };
+  }
+
+  private resolveRealAmount(
+    totalAmount: unknown,
+    cashAmount: unknown,
+    promoAmount: unknown,
+  ): number {
+    const total = Number(totalAmount || 0);
+    const cash = Number(cashAmount || 0);
+    const promo = Number(promoAmount || 0);
+
+    if (cash !== 0 || promo !== 0) {
+      return cash;
+    }
+
+    return total;
   }
 
   private formatRegulatoryPeriodDate(

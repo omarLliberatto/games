@@ -97,6 +97,7 @@ export class InternalGamesController {
     }
 
     const dateFormat = granularity === 'month' ? 'YYYY-MM-01' : 'YYYY-MM-DD';
+    const dateTruncGranularity = Prisma.raw(`'${granularity}'`);
     const currencyFilter = currency
       ? Prisma.sql`AND tx.currency = ${currency}`
       : Prisma.empty;
@@ -115,7 +116,7 @@ export class InternalGamesController {
     const rows = await this.prisma.$queryRaw<TotalGamingActivityGamesRow[]>`
       SELECT
         TO_CHAR(
-          DATE_TRUNC(${granularity}, tx.created_at AT TIME ZONE ${timezone}),
+          DATE_TRUNC(${dateTruncGranularity}, tx.created_at AT TIME ZONE ${timezone}),
           ${dateFormat}
         ) AS date,
         tx.currency AS currency,
@@ -139,7 +140,7 @@ export class InternalGamesController {
         AND tx.status::text = 'OK'
         ${currencyFilter}
       GROUP BY
-        DATE_TRUNC(${granularity}, tx.created_at AT TIME ZONE ${timezone}),
+        DATE_TRUNC(${dateTruncGranularity}, tx.created_at AT TIME ZONE ${timezone}),
         tx.currency
       ORDER BY date ASC, tx.currency ASC
     `;

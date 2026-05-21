@@ -310,6 +310,7 @@ export class InternalGamesController {
       player_id: string;
       game_id: string;
       platform: string;
+      currency: string;
       real_bet_amount: string;
       real_win_amount: string;
       bonus_bet_amount: string;
@@ -323,12 +324,19 @@ export class InternalGamesController {
       number_of_sessions: number;
     };
 
+    // `tx.currency` is added to GROUP BY so each row carries the native ISO
+    // 4217 code (Optimove converts on its side). In our model currency is
+    // stable per player, so this typically does not multiply rows — it just
+    // attaches the code. If a player ever holds multiple wallets, they would
+    // produce one row per currency, which Optimove dedups by the composite
+    // PK (Game_Date, Player_ID, Game_ID, Platform, Currency).
     const rows = await this.prisma.$queryRaw<AggRow[]>`
       SELECT
         ${date}::text AS game_date,
         sess.player_id AS player_id,
         sess.game_id::text AS game_id,
         sess.client_type::text AS platform,
+        tx.currency AS currency,
         COALESCE(SUM(tx.bet_amount_cash), 0)::text AS real_bet_amount,
         COALESCE(SUM(tx.win_amount_cash), 0)::text AS real_win_amount,
         COALESCE(SUM(tx.bet_amount_promo), 0)::text AS bonus_bet_amount,
@@ -370,8 +378,8 @@ export class InternalGamesController {
         AND tx.created_at >= ${dayStart}::timestamptz
         AND tx.created_at < ${dayEnd}::timestamptz
         AND tx.status::text = 'OK'
-      GROUP BY sess.player_id, sess.game_id, sess.client_type
-      ORDER BY sess.player_id, sess.game_id, sess.client_type
+      GROUP BY sess.player_id, sess.game_id, sess.client_type, tx.currency
+      ORDER BY sess.player_id, sess.game_id, sess.client_type, tx.currency
       OFFSET ${offset}
       LIMIT ${parsedLimit + 1}
     `;
@@ -384,6 +392,7 @@ export class InternalGamesController {
       playerId: r.player_id,
       gameId: r.game_id,
       platform: r.platform === 'mobile' ? 'Mobile' : 'Web',
+      currency: r.currency,
       realBetAmount: r.real_bet_amount,
       realWinAmount: r.real_win_amount,
       bonusBetAmount: r.bonus_bet_amount,

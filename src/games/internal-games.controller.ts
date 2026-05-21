@@ -11,6 +11,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
@@ -53,6 +54,113 @@ export class InternalGamesController {
         releasedAt: true,
       },
     });
+  }
+
+  @Get('reports/total-gaming-activity-source')
+  async getTotalGamingActivitySource(
+    @Query('tenantId') tenantId: string,
+    @Query('dateFrom') dateFromValue: string,
+    @Query('dateTo') dateToValue: string,
+    @Query('timezone') timezone: string,
+    @Query('granularity') granularityValue?: string,
+    @Query('currency') currencyValue?: string,
+  ) {
+    if (!tenantId) {
+      throw new BadRequestException('tenantId query parameter is required');
+    }
+    if (!timezone?.trim()) {
+      throw new BadRequestException('timezone query parameter is required');
+    }
+
+    const dateFrom = new Date(dateFromValue);
+    const dateTo = new Date(dateToValue);
+
+    if (Number.isNaN(dateFrom.getTime()) || Number.isNaN(dateTo.getTime())) {
+      throw new BadRequestException(
+        'dateFrom and dateTo must be valid ISO dates',
+      );
+    }
+    if (dateFrom.getTime() > dateTo.getTime()) {
+      throw new BadRequestException(
+        'dateFrom must be before or equal to dateTo',
+      );
+    }
+
+    const granularity = granularityValue === 'month' ? 'month' : 'day';
+    if (granularityValue && !['day', 'month'].includes(granularityValue)) {
+      throw new BadRequestException('granularity must be day or month');
+    }
+
+    const currency = currencyValue?.trim().toUpperCase();
+    if (currency && !/^[A-Z]{3}$/.test(currency)) {
+      throw new BadRequestException('currency must be a valid ISO 4217 code');
+    }
+
+    const dateFormat = granularity === 'month' ? 'YYYY-MM-01' : 'YYYY-MM-DD';
+    const currencyFilter = currency
+      ? Prisma.sql`AND tx.currency = ${currency}`
+      : Prisma.empty;
+
+    type TotalGamingActivityGamesRow = {
+      date: string;
+      currency: string;
+      totalRealBetAmount: string;
+      totalRealBetCount: number;
+      totalRealWinAmount: string;
+      totalRealWinCount: number;
+      totalRealGgr: string;
+      totalUniquePlayers: number;
+    };
+
+    const rows = await this.prisma.$queryRaw<TotalGamingActivityGamesRow[]>`
+      SELECT
+        TO_CHAR(
+          DATE_TRUNC(${granularity}, tx.created_at AT TIME ZONE ${timezone}),
+          ${dateFormat}
+        ) AS date,
+        tx.currency AS currency,
+        COALESCE(SUM(tx.bet_amount_cash), 0)::text AS "totalRealBetAmount",
+        (COUNT(*) FILTER (
+          WHERE tx.type::text = 'BET'
+            AND tx.bet_amount_cash > 0
+        ))::int AS "totalRealBetCount",
+        COALESCE(SUM(tx.win_amount_cash), 0)::text AS "totalRealWinAmount",
+        (COUNT(*) FILTER (
+          WHERE tx.type::text = 'WIN'
+            AND tx.win_amount_cash > 0
+        ))::int AS "totalRealWinCount",
+        (COALESCE(SUM(tx.bet_amount_cash), 0) - COALESCE(SUM(tx.win_amount_cash), 0))::text AS "totalRealGgr",
+        (COUNT(DISTINCT sess.player_id))::int AS "totalUniquePlayers"
+      FROM game_session_transactions tx
+      JOIN player_game_sessions sess ON sess.id = tx.session_id
+      WHERE sess.tenant_id = ${tenantId}
+        AND tx.created_at >= ${dateFrom}::timestamptz
+        AND tx.created_at <= ${dateTo}::timestamptz
+        AND tx.status::text = 'OK'
+        ${currencyFilter}
+      GROUP BY
+        DATE_TRUNC(${granularity}, tx.created_at AT TIME ZONE ${timezone}),
+        tx.currency
+      ORDER BY date ASC, tx.currency ASC
+    `;
+
+    return {
+      tenantId,
+      dateFrom: dateFrom.toISOString(),
+      dateTo: dateTo.toISOString(),
+      timezone,
+      granularity,
+      rows: rows.map((row) => ({
+        date: row.date,
+        currency: row.currency,
+        totalRealBetAmount: Number(row.totalRealBetAmount || 0),
+        totalRealBetCount: Number(row.totalRealBetCount || 0),
+        totalRealWinAmount: Number(row.totalRealWinAmount || 0),
+        totalRealWinCount: Number(row.totalRealWinCount || 0),
+        totalRealGgr: Number(row.totalRealGgr || 0),
+        totalUniquePlayers: Number(row.totalUniquePlayers || 0),
+      })),
+    };
   }
 
   // Tickets feed for Optimove `Bets` + `Bets_Details` tables (§4.3 / §4.4).
@@ -177,8 +285,7 @@ export class InternalGamesController {
       );
       const betAmount = cashBetAmount + bonusBetAmount;
       const winAmount = wins.reduce(
-        (s, w) =>
-          s + w.winAmountCash.toNumber() + w.winAmountPromo.toNumber(),
+        (s, w) => s + w.winAmountCash.toNumber() + w.winAmountPromo.toNumber(),
         0,
       );
       const hasRollback = sess.transactions.some((t) => t.rollbackId !== null);
@@ -406,9 +513,9 @@ export class InternalGamesController {
     }));
 
     const nextCursor = hasMore
-      ? Buffer.from(
-          JSON.stringify({ offset: offset + parsedLimit }),
-        ).toString('base64')
+      ? Buffer.from(JSON.stringify({ offset: offset + parsedLimit })).toString(
+          'base64',
+        )
       : null;
 
     return { items, nextCursor };

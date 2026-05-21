@@ -11,7 +11,7 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { Prisma } from '@prisma/client';
+import { TransactionStatus, SessionTransactionType } from '@prisma/client';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
@@ -96,57 +96,83 @@ export class InternalGamesController {
       throw new BadRequestException('currency must be a valid ISO 4217 code');
     }
 
-    const dateFormat = granularity === 'month' ? 'YYYY-MM-01' : 'YYYY-MM-DD';
-    const periodExpression =
-      granularity === 'month'
-        ? Prisma.sql`DATE_TRUNC('month', tx.created_at AT TIME ZONE ${timezone})`
-        : Prisma.sql`DATE_TRUNC('day', tx.created_at AT TIME ZONE ${timezone})`;
-    const currencyFilter = currency
-      ? Prisma.sql`AND tx.currency = ${currency}`
-      : Prisma.empty;
+    const transactions = await this.prisma.gameSessionTransaction.findMany({
+      where: {
+        createdAt: {
+          gte: dateFrom,
+          lte: dateTo,
+        },
+        status: TransactionStatus.OK,
+        ...(currency ? { currency } : {}),
+        session: {
+          tenantId,
+        },
+      },
+      select: {
+        createdAt: true,
+        currency: true,
+        betAmountCash: true,
+        winAmountCash: true,
+        type: true,
+        session: {
+          select: {
+            playerId: true,
+          },
+        },
+      },
+      orderBy: {
+        createdAt: 'asc',
+      },
+    });
 
-    type TotalGamingActivityGamesRow = {
-      date: string;
-      currency: string;
-      totalRealBetAmount: string;
-      totalRealBetCount: number;
-      totalRealWinAmount: string;
-      totalRealWinCount: number;
-      totalRealGgr: string;
-      totalUniquePlayers: number;
-    };
+    const rows = new Map<
+      string,
+      {
+        date: string;
+        currency: string;
+        totalRealBetAmount: number;
+        totalRealBetCount: number;
+        totalRealWinAmount: number;
+        totalRealWinCount: number;
+        totalRealGgr: number;
+        playerIds: Set<string>;
+      }
+    >();
 
-    const rows = await this.prisma.$queryRaw<TotalGamingActivityGamesRow[]>`
-      SELECT
-        TO_CHAR(
-          ${periodExpression},
-          ${dateFormat}
-        ) AS date,
-        tx.currency AS currency,
-        COALESCE(SUM(tx.bet_amount_cash), 0)::text AS "totalRealBetAmount",
-        (COUNT(*) FILTER (
-          WHERE tx.type::text = 'BET'
-            AND tx.bet_amount_cash > 0
-        ))::int AS "totalRealBetCount",
-        COALESCE(SUM(tx.win_amount_cash), 0)::text AS "totalRealWinAmount",
-        (COUNT(*) FILTER (
-          WHERE tx.type::text = 'WIN'
-            AND tx.win_amount_cash > 0
-        ))::int AS "totalRealWinCount",
-        (COALESCE(SUM(tx.bet_amount_cash), 0) - COALESCE(SUM(tx.win_amount_cash), 0))::text AS "totalRealGgr",
-        (COUNT(DISTINCT sess.player_id))::int AS "totalUniquePlayers"
-      FROM game_session_transactions tx
-      JOIN player_game_sessions sess ON sess.id = tx.session_id
-      WHERE sess.tenant_id = ${tenantId}
-        AND tx.created_at >= ${dateFrom}::timestamptz
-        AND tx.created_at <= ${dateTo}::timestamptz
-        AND tx.status::text = 'OK'
-        ${currencyFilter}
-      GROUP BY
-        ${periodExpression},
-        tx.currency
-      ORDER BY date ASC, tx.currency ASC
-    `;
+    for (const transaction of transactions) {
+      const date = this.formatRegulatoryPeriodDate(
+        transaction.createdAt,
+        timezone,
+        granularity,
+      );
+      const key = `${date}|${transaction.currency}`;
+      const current = rows.get(key) ?? {
+        date,
+        currency: transaction.currency,
+        totalRealBetAmount: 0,
+        totalRealBetCount: 0,
+        totalRealWinAmount: 0,
+        totalRealWinCount: 0,
+        totalRealGgr: 0,
+        playerIds: new Set<string>(),
+      };
+      const betAmount = Number(transaction.betAmountCash || 0);
+      const winAmount = Number(transaction.winAmountCash || 0);
+
+      current.totalRealBetAmount += betAmount;
+      current.totalRealWinAmount += winAmount;
+      current.totalRealGgr += betAmount - winAmount;
+
+      if (transaction.type === SessionTransactionType.BET && betAmount > 0) {
+        current.totalRealBetCount += 1;
+      }
+      if (transaction.type === SessionTransactionType.WIN && winAmount > 0) {
+        current.totalRealWinCount += 1;
+      }
+
+      current.playerIds.add(transaction.session.playerId);
+      rows.set(key, current);
+    }
 
     return {
       tenantId,
@@ -154,17 +180,44 @@ export class InternalGamesController {
       dateTo: dateTo.toISOString(),
       timezone,
       granularity,
-      rows: rows.map((row) => ({
-        date: row.date,
-        currency: row.currency,
-        totalRealBetAmount: Number(row.totalRealBetAmount || 0),
-        totalRealBetCount: Number(row.totalRealBetCount || 0),
-        totalRealWinAmount: Number(row.totalRealWinAmount || 0),
-        totalRealWinCount: Number(row.totalRealWinCount || 0),
-        totalRealGgr: Number(row.totalRealGgr || 0),
-        totalUniquePlayers: Number(row.totalUniquePlayers || 0),
-      })),
+      rows: [...rows.values()]
+        .map((row) => ({
+          date: row.date,
+          currency: row.currency,
+          totalRealBetAmount: row.totalRealBetAmount,
+          totalRealBetCount: row.totalRealBetCount,
+          totalRealWinAmount: row.totalRealWinAmount,
+          totalRealWinCount: row.totalRealWinCount,
+          totalRealGgr: row.totalRealGgr,
+          totalUniquePlayers: row.playerIds.size,
+        }))
+        .sort((left, right) => {
+          const dateOrder = left.date.localeCompare(right.date);
+          return dateOrder || left.currency.localeCompare(right.currency);
+        }),
     };
+  }
+
+  private formatRegulatoryPeriodDate(
+    date: Date,
+    timezone: string,
+    granularity: 'day' | 'month',
+  ): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const values = Object.fromEntries(
+      parts.map((part) => [part.type, part.value]),
+    ) as Record<string, string>;
+
+    if (granularity === 'month') {
+      return `${values.year}-${values.month}-01`;
+    }
+
+    return `${values.year}-${values.month}-${values.day}`;
   }
 
   // Tickets feed for Optimove `Bets` + `Bets_Details` tables (§4.3 / §4.4).

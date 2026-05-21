@@ -10,6 +10,7 @@ import {
 import { ApiHeader, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsISO4217CurrencyCode,
   IsIn,
@@ -65,6 +66,11 @@ class DashboardBlock3SourceQueryDto extends DashboardBlock1SourceQueryDto {
   @IsOptional()
   @IsIn(['5', '10', '20'])
   top?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  currencyBreakdown?: boolean;
 }
 
 class DashboardMetricItemsQueryDto extends DashboardBlock1SourceQueryDto {
@@ -187,6 +193,7 @@ export class DashboardInternalController {
       dateTo,
       Number(query.top ?? 10),
       query.currency,
+      query.currencyBreakdown,
     );
   }
 

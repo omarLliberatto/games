@@ -37,7 +37,23 @@ const gameSelect = {
   producerId: true,
 } satisfies Prisma.GameSelect;
 
-const campaignInclude = {
+const campaignSelect = {
+  id: true,
+  tenantId: true,
+  name: true,
+  displayName: true,
+  description: true,
+  imageUrl: true,
+  mobileImageUrl: true,
+  spins: true,
+  betLevel: true,
+  activationDays: true,
+  expirationDays: true,
+  isActive: true,
+  validFrom: true,
+  validTo: true,
+  createdAt: true,
+  updatedAt: true,
   games: {
     include: {
       game: { select: gameSelect },
@@ -45,17 +61,30 @@ const campaignInclude = {
   },
   audiences: true,
   _count: { select: { assignments: true } },
-} satisfies Prisma.FreespinCampaignInclude;
+} satisfies Prisma.FreespinCampaignSelect;
+
+const campaignIssueSelect = {
+  id: true,
+  imageUrl: true,
+  spins: true,
+  betLevel: true,
+  activationDays: true,
+  isActive: true,
+  validTo: true,
+  games: { select: { gameId: true } },
+} satisfies Prisma.FreespinCampaignSelect;
+
+const activationCampaignSelect = {
+  id: true,
+  isActive: true,
+  validFrom: true,
+  validTo: true,
+  expirationDays: true,
+} satisfies Prisma.FreespinCampaignSelect;
 
 const assignmentInclude = {
   campaign: {
-    include: {
-      games: {
-        include: {
-          game: { select: gameSelect },
-        },
-      },
-    },
+    select: campaignSelect,
   },
   games: {
     include: {
@@ -210,7 +239,11 @@ export class FreespinsService {
     const displayName = data.displayNames?.es || data.displayName || data.name.trim();
     const description = data.descriptions?.es || data.description || undefined;
 
-    const imageUrl = buildMeta({}, { triggerType: data.triggerType ?? 'MANUAL' });
+    const imageUrl = buildMeta({}, {
+      triggerType: data.triggerType ?? 'MANUAL',
+      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
+      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
+    });
 
     try {
       const campaign = await this.prisma.freespinCampaign.create({
@@ -219,8 +252,6 @@ export class FreespinsService {
           name: data.name.trim(),
           displayName,
           description,
-          ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
-          ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
           imageUrl,
           spins: data.freespinsQuantity,
           betLevel: data.betLevel ?? 1,
@@ -233,7 +264,7 @@ export class FreespinsService {
             create: games.map((g) => ({ gameId: g.id })),
           },
         },
-        include: campaignInclude,
+        select: campaignSelect,
       });
       return enrichCampaign(campaign);
     } catch (error) {
@@ -255,7 +286,7 @@ export class FreespinsService {
   async listCampaigns(tenantId: string) {
     const campaigns = await this.prisma.freespinCampaign.findMany({
       where: { tenantId },
-      include: campaignInclude,
+      select: campaignSelect,
       orderBy: { createdAt: 'desc' },
     });
     return campaigns.map(enrichCampaign);
@@ -264,7 +295,7 @@ export class FreespinsService {
   async getCampaign(id: string, tenantId: string) {
     const campaign = await this.prisma.freespinCampaign.findFirst({
       where: { id, tenantId },
-      include: campaignInclude,
+      select: campaignSelect,
     });
 
     if (!campaign) throw new NotFoundException('Freespin campaign not found');
@@ -272,7 +303,10 @@ export class FreespinsService {
   }
 
   async updateCampaign(id: string, tenantId: string, data: UpdateFreespinCampaignDto) {
-    const existing = await this.prisma.freespinCampaign.findFirst({ where: { id, tenantId } });
+    const existing = await this.prisma.freespinCampaign.findFirst({
+      where: { id, tenantId },
+      select: { id: true, validFrom: true, validTo: true, imageUrl: true },
+    });
     if (!existing) throw new NotFoundException('Freespin campaign not found');
 
     const validFrom = data.validFrom ? this.parseDate(data.validFrom, 'validFrom is invalid') : existing.validFrom;
@@ -287,17 +321,21 @@ export class FreespinsService {
 
     // Merge triggerType into metadata stored in imageUrl
     const currentMeta = parseMeta(existing.imageUrl);
-    const newMeta = data.triggerType !== undefined
-      ? buildMeta(currentMeta, { triggerType: data.triggerType })
+    const metaUpdates = {
+      ...(data.triggerType !== undefined ? { triggerType: data.triggerType } : {}),
+      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
+      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
+    };
+    const hasMetaUpdates = Object.keys(metaUpdates).length > 0;
+    const newMeta = hasMetaUpdates
+      ? buildMeta(currentMeta, metaUpdates)
       : existing.imageUrl;
 
     const updateData: Prisma.FreespinCampaignUpdateInput = {
       ...(data.name !== undefined ? { name: data.name.trim() } : {}),
       ...(displayName !== undefined ? { displayName } : {}),
       ...(description !== undefined ? { description: description || null } : {}),
-      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
-      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
-      ...(data.triggerType !== undefined ? { imageUrl: newMeta } : {}),
+      ...(hasMetaUpdates ? { imageUrl: newMeta } : {}),
       ...(data.freespinsQuantity !== undefined ? { spins: data.freespinsQuantity } : {}),
       ...(data.betLevel !== undefined ? { betLevel: data.betLevel } : {}),
       ...(data.activationDays !== undefined ? { activationDays: data.activationDays } : {}),
@@ -317,7 +355,7 @@ export class FreespinsService {
           ...updateData,
           ...(games ? { games: { create: games.map((g) => ({ gameId: g.id })) } } : {}),
         },
-        include: campaignInclude,
+        select: campaignSelect,
       });
     });
 
@@ -325,11 +363,14 @@ export class FreespinsService {
   }
 
   async updateCampaignActive(id: string, tenantId: string, isActive: boolean) {
-    await this.prisma.freespinCampaign.findFirstOrThrow({ where: { id, tenantId } });
+    await this.prisma.freespinCampaign.findFirstOrThrow({
+      where: { id, tenantId },
+      select: { id: true },
+    });
     const campaign = await this.prisma.freespinCampaign.update({
       where: { id },
       data: { isActive },
-      include: campaignInclude,
+      select: campaignSelect,
     });
     return enrichCampaign(campaign);
   }
@@ -337,7 +378,7 @@ export class FreespinsService {
   async assignCampaign(campaignId: string, tenantId: string, data: AssignFreespinCampaignDto) {
     const campaign = await this.prisma.freespinCampaign.findFirst({
       where: { id: campaignId, tenantId },
-      include: { games: true },
+      select: campaignIssueSelect,
     });
 
     if (!campaign) throw new NotFoundException('Freespin campaign not found');
@@ -426,7 +467,7 @@ export class FreespinsService {
   async assignCampaignToPlayerInternal(campaignId: string, data: InternalAssignFreespinCampaignDto) {
     const campaign = await this.prisma.freespinCampaign.findFirst({
       where: { id: campaignId, tenantId: data.tenantId },
-      include: { games: true },
+      select: campaignIssueSelect,
     });
 
     if (!campaign) throw new NotFoundException('Freespin campaign not found');
@@ -490,7 +531,7 @@ export class FreespinsService {
     const freespin = await this.prisma.freespin.findFirst({
       where: { id: assignmentId, playerId, tenantId },
       include: {
-        campaign: true,
+        campaign: { select: activationCampaignSelect },
         games: {
           select: {
             game: { include: { aggregator: true, producer: true } },
@@ -631,7 +672,7 @@ export class FreespinsService {
         validFrom: { lte: now },
         validTo: { gt: now },
       },
-      include: { games: true },
+      select: campaignIssueSelect,
     });
 
     const matchedCampaigns = campaigns.filter((campaign) => {

@@ -200,7 +200,9 @@ describe('FreespinsService', () => {
         tenantId: 'tenant-1',
         isActive: true,
       }),
-      include: { games: true },
+      select: expect.objectContaining({
+        games: { select: { gameId: true } },
+      }),
     });
     expect(prisma.freespin.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

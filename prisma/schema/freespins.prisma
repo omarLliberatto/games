@@ -19,6 +19,8 @@ model FreespinCampaign {
   name           String
   displayName    String?  @map("display_name")
   description    String?
+  displayNames   Json?    @map("display_names")
+  descriptions   Json?
   imageUrl       String?  @map("image_url")
   mobileImageUrl String?  @map("mobile_image_url")
   spins          Int

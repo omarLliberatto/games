@@ -72,6 +72,9 @@ describe('SoftSwiss FreespinsService', () => {
         gameId: 'provider:game-1',
         walletId: 'real-wallet-1',
         lockWithdraw: true,
+        description: 'Mini carga por free spins ganadas (issue-1)',
+        source: 'Free Spins',
+        category: 'CASINO',
       },
     );
   });

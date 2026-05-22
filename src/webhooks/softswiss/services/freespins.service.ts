@@ -89,6 +89,9 @@ export class FreespinsService {
           ? { walletId: realWalletBalance.walletId }
           : {}),
         lockWithdraw: true,
+        description: `Mini carga por free spins ganadas (${data.issue_id})`,
+        source: 'Free Spins',
+        category: 'CASINO',
       },
     );
 

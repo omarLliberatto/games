@@ -28,6 +28,8 @@ export type WalletTransactionType =
   | 'BET_REVERSAL'
   | 'WIN_REVERSAL';
 
+export type WalletTransactionCategory = 'CASINO' | 'SPORTS' | 'OTHER';
+
 @Injectable()
 export class WalletsInternalService extends HttpService {
   constructor(
@@ -95,6 +97,9 @@ export class WalletsInternalService extends HttpService {
       roundId?: string;
       walletId?: string;
       lockWithdraw?: boolean;
+      description?: string;
+      source?: string;
+      category?: WalletTransactionCategory;
     }
   ) {
     const internalGameId = await this.prisma.game.findFirst({

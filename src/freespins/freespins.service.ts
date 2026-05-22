@@ -43,6 +43,8 @@ const campaignSelect = {
   name: true,
   displayName: true,
   description: true,
+  displayNames: true,
+  descriptions: true,
   imageUrl: true,
   mobileImageUrl: true,
   spins: true,
@@ -127,10 +129,17 @@ function enrichCampaign(campaign: any) {
     ...campaign,
     gameId: firstGame?.id ?? null,
     game: firstGame,
-    displayNames: campaign.displayNames ?? (campaign.displayName ? { es: campaign.displayName } : null),
-    descriptions: campaign.descriptions ?? (campaign.description ? { es: campaign.description } : null),
+    displayNames:
+      campaign.displayNames ??
+      meta.displayNames ??
+      (campaign.displayName ? { es: campaign.displayName } : null),
+    descriptions:
+      campaign.descriptions ??
+      meta.descriptions ??
+      (campaign.description ? { es: campaign.description } : null),
     triggerType: meta.triggerType ?? 'MANUAL',
-    eligibilityRules: campaign.eligibilityRules ?? [],
+    namesMode: meta.namesMode ?? null,
+    eligibilityRules: meta.eligibilityRules ?? [],
   };
 }
 
@@ -241,8 +250,8 @@ export class FreespinsService {
 
     const imageUrl = buildMeta({}, {
       triggerType: data.triggerType ?? 'MANUAL',
-      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
-      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
+      ...(data.namesMode !== undefined ? { namesMode: data.namesMode } : {}),
+      eligibilityRules: data.eligibilityRules ?? [],
     });
 
     try {
@@ -252,6 +261,8 @@ export class FreespinsService {
           name: data.name.trim(),
           displayName,
           description,
+          ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
+          ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
           imageUrl,
           spins: data.freespinsQuantity,
           betLevel: data.betLevel ?? 1,
@@ -319,12 +330,12 @@ export class FreespinsService {
     const displayName = data.displayNames?.es || data.displayName;
     const description = data.descriptions?.es || data.description;
 
-    // Merge triggerType into metadata stored in imageUrl
+    // Merge triggerType, namesMode and eligibilityRules into metadata stored in imageUrl
     const currentMeta = parseMeta(existing.imageUrl);
     const metaUpdates = {
       ...(data.triggerType !== undefined ? { triggerType: data.triggerType } : {}),
-      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
-      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
+      ...(data.namesMode !== undefined ? { namesMode: data.namesMode } : {}),
+      ...(data.eligibilityRules !== undefined ? { eligibilityRules: data.eligibilityRules } : {}),
     };
     const hasMetaUpdates = Object.keys(metaUpdates).length > 0;
     const newMeta = hasMetaUpdates
@@ -335,6 +346,8 @@ export class FreespinsService {
       ...(data.name !== undefined ? { name: data.name.trim() } : {}),
       ...(displayName !== undefined ? { displayName } : {}),
       ...(description !== undefined ? { description: description || null } : {}),
+      ...(data.displayNames !== undefined ? { displayNames: data.displayNames } : {}),
+      ...(data.descriptions !== undefined ? { descriptions: data.descriptions } : {}),
       ...(hasMetaUpdates ? { imageUrl: newMeta } : {}),
       ...(data.freespinsQuantity !== undefined ? { spins: data.freespinsQuantity } : {}),
       ...(data.betLevel !== undefined ? { betLevel: data.betLevel } : {}),

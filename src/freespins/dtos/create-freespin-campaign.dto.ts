@@ -73,6 +73,12 @@ export class CreateFreespinCampaignDto {
   @IsString()
   triggerType?: string;
 
+  // ── Names mode: 'auto' (generated) | 'manual' (editor) ──────────────────────
+  @ApiPropertyOptional({ example: 'manual' })
+  @IsOptional()
+  @IsString()
+  namesMode?: string;
+
   // ── Eligibility rules (stored for future use) ───────────────────────────────
   @ApiPropertyOptional({ type: [FreespinEligibilityRuleDto] })
   @IsOptional()

@@ -27,6 +27,7 @@ export class UpdateFreespinCampaignDto {
   @ApiPropertyOptional() @IsOptional() @IsString() displayName?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() description?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() triggerType?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() namesMode?: string;
 
   @ApiPropertyOptional({ type: [FreespinEligibilityRuleDto] })
   @IsOptional()

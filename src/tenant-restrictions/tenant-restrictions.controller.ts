@@ -24,7 +24,7 @@ import { RemoveGameExclusionCommand } from "./commands/impl/remove-game-exclusio
 import { RemoveProducerExclusionCommand } from "./commands/impl/remove-producer-exclusion.command";
 import {
   RequireAuthorizer,
-  RequirePermission,
+  RequirePermissions,
 } from "src/submodules/sm-play-common";
 
 @UseGuards(JwtGuard)
@@ -37,7 +37,7 @@ export class TenantRestrictionsController {
   ) {}
 
   @Get("games")
-  @RequirePermission("GAME_RESTRICTION_READ")
+  @RequirePermissions("GAME_RESTRICTION_READ")
   async getGameExclusions(@Query("tenantId", ParseUUIDPipe) tenantId: string) {
     return this.queryBus.execute(
       new GetTenantGameExclusionsQuery(tenantId),
@@ -45,7 +45,7 @@ export class TenantRestrictionsController {
   }
 
   @Post("games")
-  @RequirePermission("GAME_RESTRICTION_CREATE")
+  @RequirePermissions("GAME_RESTRICTION_CREATE")
   @HttpCode(HttpStatus.CREATED)
   async addGameExclusion(@Body(ValidationPipe) dto: AddGameExclusionDto) {
     return this.commandBus.execute(
@@ -54,7 +54,7 @@ export class TenantRestrictionsController {
   }
 
   @Delete("games/:exclusionId")
-  @RequirePermission("GAME_RESTRICTION_DELETE")
+  @RequirePermissions("GAME_RESTRICTION_DELETE")
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeGameExclusion(
     @Param("exclusionId", ParseUUIDPipe) exclusionId: string,
@@ -66,7 +66,7 @@ export class TenantRestrictionsController {
   }
 
   @Get("producers")
-  @RequirePermission("PRODUCER_RESTRICTION_READ")
+  @RequirePermissions("PRODUCER_RESTRICTION_READ")
   async getProducerExclusions(
     @Query("tenantId", ParseUUIDPipe) tenantId: string,
   ) {
@@ -76,7 +76,7 @@ export class TenantRestrictionsController {
   }
 
   @Post("producers")
-  @RequirePermission("PRODUCER_RESTRICTION_CREATE")
+  @RequirePermissions("PRODUCER_RESTRICTION_CREATE")
   @HttpCode(HttpStatus.CREATED)
   async addProducerExclusion( @Body(ValidationPipe) dto: AddProducerExclusionDto,) {
     return this.commandBus.execute(
@@ -89,7 +89,7 @@ export class TenantRestrictionsController {
   }
 
   @Delete("producers/:exclusionId")
-  @RequirePermission("PRODUCER_RESTRICTION_DELETE")
+  @RequirePermissions("PRODUCER_RESTRICTION_DELETE")
   @HttpCode(HttpStatus.NO_CONTENT)
   async removeProducerExclusion(
     @Param("exclusionId", ParseUUIDPipe) exclusionId: string,

@@ -7,7 +7,7 @@ import { JwtGuard } from './auth/guards/jwt-auth.guard';
 import {
   Public,
   RequireAuthorizer,
-  RequirePermission,
+  RequirePermissions,
 } from './submodules/sm-play-common';
 
 @Controller()
@@ -25,7 +25,7 @@ export class AppController {
   }
 
   @Get('logs')
-  @RequirePermission('GAME_LOG_READ')
+  @RequirePermissions('GAME_LOG_READ')
   async getLogs(
     @Query() query: { page?: number; count?: number; path?: string },
   ) {

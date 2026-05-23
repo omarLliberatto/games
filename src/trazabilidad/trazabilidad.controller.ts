@@ -13,13 +13,13 @@ import { TrazabilidadService } from './trazabilidad.service';
 import {
   Public,
   RequireAuthorizer,
-  RequirePermission,
+  RequirePermissions,
 } from 'src/submodules/sm-play-common';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 
 @ApiTags('Trazabilidad')
 @RequireAuthorizer('USERS')
-@RequirePermission('VIEW_TRAZABILIDAD')
+@RequirePermissions('VIEW_TRAZABILIDAD')
 @Controller('trazabilidad')
 @SkipPlayerBlockedGuard()
 export class TrazabilidadController {

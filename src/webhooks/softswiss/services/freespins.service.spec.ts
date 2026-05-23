@@ -77,6 +77,14 @@ describe('SoftSwiss FreespinsService', () => {
         category: 'CASINO',
       },
     );
+    expect(prisma.freespin.update).toHaveBeenCalledWith({
+      where: { id: 'issue-1' },
+      data: expect.objectContaining({
+        status: 'FINISHED',
+        finishedAmount: expect.anything(),
+        currency: 'USD',
+      }),
+    });
   });
 
   it('resolves wallet currency when SoftSwiss finish omits currency', async () => {
@@ -119,6 +127,13 @@ describe('SoftSwiss FreespinsService', () => {
       'PYG',
       'tenant-1',
     );
+    expect(prisma.freespin.update).toHaveBeenCalledWith({
+      where: { id: 'issue-1' },
+      data: expect.objectContaining({
+        status: 'FINISHED',
+        currency: 'PYG',
+      }),
+    });
   });
 
   it('returns current balance without crediting duplicated finish', async () => {

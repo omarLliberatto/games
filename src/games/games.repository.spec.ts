@@ -137,13 +137,12 @@ describe('GamesRepository', () => {
     });
   });
 
-  it('calculates dashboard block 2 NGR from GGR, bonus bets, and finished freespins', async () => {
+  it('returns dashboard block 2 GGR and finished freespin amount', async () => {
     const { repository, prisma } = createRepository();
     prisma.gameSessionTransaction.aggregate.mockResolvedValue({
       _sum: {
         betAmount: 1000,
         winAmount: 700,
-        betAmountPromo: 100,
       },
     });
     prisma.$queryRaw.mockResolvedValue([{ amount: 50 }]);
@@ -158,9 +157,7 @@ describe('GamesRepository', () => {
       totalBet: 1000,
       totalWin: 700,
       ggr: 300,
-      bonusBetAmount: 100,
       freespinFinishedAmount: 50,
-      ngr: 150,
     });
   });
 

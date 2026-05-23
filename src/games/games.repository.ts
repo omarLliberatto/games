@@ -202,19 +202,7 @@ export class GamesRepository {
     currency?: string,
   ) {
     const freespinCurrencyFilter = currency
-      ? Prisma.sql`
-          AND EXISTS (
-            SELECT 1
-            FROM game_session_transactions t
-            JOIN player_game_sessions s ON s.id = t.session_id
-            WHERE s.tenant_id = ${tenantId}
-              AND s.player_id = fs.player_id
-              AND t.currency = ${currency}
-              AND t.created_at >= ${dateFrom}
-              AND t.created_at <= ${dateTo}
-              AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
-          )
-        `
+      ? Prisma.sql`AND fs.currency = ${currency}`
       : Prisma.empty;
 
     const [aggregate, freespins] = await this.prisma.$transaction([
@@ -233,7 +221,6 @@ export class GamesRepository {
         _sum: {
           betAmount: true,
           winAmount: true,
-          betAmountPromo: true,
         },
       }),
       this.prisma.$queryRaw<Array<{ amount: number | string | null }>>(Prisma.sql`
@@ -250,7 +237,6 @@ export class GamesRepository {
 
     const totalBet = Number(aggregate._sum.betAmount || 0);
     const totalWin = Number(aggregate._sum.winAmount || 0);
-    const bonusBetAmount = Number(aggregate._sum.betAmountPromo || 0);
     const freespinFinishedAmount = Number(freespins[0]?.amount || 0);
     const ggr = totalBet - totalWin;
 
@@ -261,9 +247,7 @@ export class GamesRepository {
       totalBet,
       totalWin,
       ggr,
-      bonusBetAmount,
       freespinFinishedAmount,
-      ngr: ggr - bonusBetAmount - freespinFinishedAmount,
     };
   }
 
@@ -634,7 +618,12 @@ export class GamesRepository {
     const amountFilters = this.dashboardAmountFilters(options, metricExpression);
     const orderBy = this.gameAggregateOrderBy(metric, options.sortBy, options.sortOrder);
     const offset = (options.page - 1) * options.limit;
-    const freespinAggregate = this.dashboardFreespinGameAggregate(tenantId, dateFrom, dateTo);
+    const freespinAggregate = this.dashboardFreespinGameAggregate(
+      tenantId,
+      dateFrom,
+      dateTo,
+      options.currency,
+    );
 
     const base = Prisma.sql`
       FROM game_session_transactions t
@@ -970,7 +959,9 @@ export class GamesRepository {
     return this.dashboardOrderBy(columns[metric] ?? '"ggr"', sortOrder);
   }
 
-  private dashboardFreespinGameAggregate(tenantId: string, dateFrom: Date, dateTo: Date) {
+  private dashboardFreespinGameAggregate(tenantId: string, dateFrom: Date, dateTo: Date, currency?: string) {
+    const currencyFilter = currency ? Prisma.sql`AND fs.currency = ${currency}` : Prisma.empty;
+
     return Prisma.sql`
       SELECT
         fsg.game_id,
@@ -982,6 +973,7 @@ export class GamesRepository {
         AND fs.finished_at >= ${dateFrom}
         AND fs.finished_at <= ${dateTo}
         AND fs.finished_amount IS NOT NULL
+        ${currencyFilter}
       GROUP BY fsg.game_id
     `;
   }

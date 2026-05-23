@@ -101,6 +101,7 @@ export class FreespinsService {
         status: 'FINISHED',
         finishedAt: new Date(),
         finishedAmount,
+        currency,
       },
     });
 

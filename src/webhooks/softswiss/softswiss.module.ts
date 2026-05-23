@@ -13,10 +13,11 @@ import { LiveGamesGrpcService } from './services/live-games.service';
 import { JwtModule } from '@nestjs/jwt';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
-import { FreespinsHooksController } from './controllers/freespins.controller'; 
+import { FreespinsHooksController } from './controllers/freespins.controller';
 import { FreespinsService } from './services/freespins.service';
 import { RoundFinishedEventsService } from './services/round-finished-events.service';
 import { RolloverEventsService } from './services/rollover-events.service';
+import { AuditModule } from 'src/audit/audit.module';
 
 @Module({
   imports: [
@@ -28,8 +29,14 @@ import { RolloverEventsService } from './services/rollover-events.service';
       }),
     }),
     GamesModule,
+    AuditModule,
   ],
-  controllers: [SessionsBetsController, PromoController, LiveGamesController, FreespinsHooksController],
+  controllers: [
+    SessionsBetsController,
+    PromoController,
+    LiveGamesController,
+    FreespinsHooksController,
+  ],
   providers: [
     SessionsBetsService,
     SessionsBetsRepository,

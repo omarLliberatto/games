@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { FreespinFinishRequest } from '../types/freespins/freespin-finish';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
 import { PlayersService } from '@common/services/players.service';
+import { AuditService } from 'src/audit/audit.service';
 
 @Injectable()
 export class FreespinsService {
@@ -12,6 +13,7 @@ export class FreespinsService {
     private walletsService: WalletsInternalService,
     private playersService: PlayersService,
     private prisma: PrismaService,
+    @Optional() private auditService?: AuditService,
   ) {}
 
   private get defaultCurrency() {
@@ -29,6 +31,11 @@ export class FreespinsService {
                 externalId: true,
               },
             },
+          },
+        },
+        campaign: {
+          select: {
+            maxPrizeAmount: true,
           },
         },
       },
@@ -72,16 +79,23 @@ export class FreespinsService {
     // the Optimove daily-aggregation endpoint). The webhook always sends a
     // string-typed amount; an unparseable value leaves the field NULL rather
     // than corrupting the row.
-    const finishedAmount = (() => {
-      const n = Number(data.amount);
-      return Number.isFinite(n) ? new Prisma.Decimal(n) : null;
-    })();
+    const amountOriginal = this.parseDecimal(data.amount);
+    const maxPrizeAmount = freespin.campaign?.maxPrizeAmount ?? null;
+    const amountCredited = this.applyPrizeCap(amountOriginal, maxPrizeAmount);
+    const isCapped =
+      amountOriginal !== null &&
+      maxPrizeAmount !== null &&
+      amountOriginal.gt(maxPrizeAmount);
+    const amountToCredit = isCapped
+      ? (amountCredited?.toString() ?? data.amount)
+      : data.amount;
+    const finishedAmount = amountCredited;
 
     const walletTx = await this.walletsService.transactionSimulate(
       playerData.tenantId,
       {
         playerId: freespin.playerId,
-        amount: data.amount,
+        amount: amountToCredit,
         type: 'WIN',
         referenceId: data.issue_id,
         gameId: gameExternalId,
@@ -94,6 +108,24 @@ export class FreespinsService {
         category: 'CASINO',
       },
     );
+
+    await this.auditService?.logSignificantEvent({
+      tableName: 'freespin_win_credits',
+      recordId: data.issue_id,
+      action: 'CREATE',
+      userId: freespin.playerId,
+      reason: 'Mini carga por free spins ganadas',
+      newData: {
+        playerId: freespin.playerId,
+        tenantId: playerData.tenantId,
+        freespinId: data.issue_id,
+        gameId: gameExternalId,
+        amountOriginal: data.amount,
+        amountCredited: amountToCredit,
+        lockedWithdraw: true,
+        walletTransactionId: this.getWalletTransactionId(walletTx),
+      },
+    });
 
     await this.prisma.freespin.update({
       where: { id: data.issue_id },
@@ -131,5 +163,32 @@ export class FreespinsService {
         },
       },
     });
+  }
+
+  private parseDecimal(value: string) {
+    try {
+      const decimal = new Prisma.Decimal(value);
+      return decimal.isFinite() ? decimal : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private applyPrizeCap(
+    amount: Prisma.Decimal | null,
+    maxPrizeAmount: Prisma.Decimal | null,
+  ) {
+    if (!amount) return null;
+    if (!maxPrizeAmount) return amount;
+    return amount.gt(maxPrizeAmount) ? maxPrizeAmount : amount;
+  }
+
+  private getWalletTransactionId(walletTx: unknown) {
+    if (!walletTx || typeof walletTx !== 'object' || !('id' in walletTx)) {
+      return undefined;
+    }
+
+    const id = (walletTx as { id?: unknown }).id;
+    return id === undefined || id === null ? undefined : String(id);
   }
 }

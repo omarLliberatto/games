@@ -7,9 +7,12 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
 } from 'class-validator';
 import { addDays } from 'date-fns';
+
+import { FREESPIN_LIMITS } from '../freespins.constants';
 
 export class IssueFreespinsDto {
   @ApiProperty({
@@ -25,6 +28,7 @@ export class IssueFreespinsDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(FREESPIN_LIMITS.maxFreespinsQuantity)
   freespinsQuantity: number;
 
   @ApiPropertyOptional({
@@ -35,6 +39,7 @@ export class IssueFreespinsDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(FREESPIN_LIMITS.maxBetLevel)
   betLevel?: number;
 
   @ApiProperty({

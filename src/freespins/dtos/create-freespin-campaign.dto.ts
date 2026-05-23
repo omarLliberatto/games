@@ -5,13 +5,17 @@ import {
   IsBoolean,
   IsISO8601,
   IsInt,
+  IsNumber,
   IsObject,
   IsOptional,
   IsString,
   IsUUID,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
+
+import { FREESPIN_LIMITS } from '../freespins.constants';
 
 export class FreespinEligibilityRuleDto {
   @IsString() ruleType: string;
@@ -46,12 +50,16 @@ export class CreateFreespinCampaignDto {
   games?: string[];
 
   // ── Multilingual names ──────────────────────────────────────────────────────
-  @ApiPropertyOptional({ description: 'Display names per locale { es, en, pt }' })
+  @ApiPropertyOptional({
+    description: 'Display names per locale { es, en, pt }',
+  })
   @IsOptional()
   @IsObject()
   displayNames?: Record<string, string>;
 
-  @ApiPropertyOptional({ description: 'Descriptions per locale { es, en, pt }' })
+  @ApiPropertyOptional({
+    description: 'Descriptions per locale { es, en, pt }',
+  })
   @IsOptional()
   @IsObject()
   descriptions?: Record<string, string>;
@@ -91,6 +99,7 @@ export class CreateFreespinCampaignDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(FREESPIN_LIMITS.maxFreespinsQuantity)
   freespinsQuantity: number;
 
   @ApiPropertyOptional({ example: 1, default: 1 })
@@ -98,6 +107,7 @@ export class CreateFreespinCampaignDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(FREESPIN_LIMITS.maxBetLevel)
   betLevel?: number;
 
   @ApiPropertyOptional({ example: 7, default: 7 })
@@ -105,6 +115,7 @@ export class CreateFreespinCampaignDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(FREESPIN_LIMITS.maxActivationDays)
   activationDays?: number;
 
   @ApiPropertyOptional({ example: 30, default: 30 })
@@ -112,7 +123,32 @@ export class CreateFreespinCampaignDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(FREESPIN_LIMITS.maxExpirationDays)
   expirationDays?: number;
+
+  @ApiPropertyOptional({ example: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(FREESPIN_LIMITS.maxPrizeAmount)
+  maxPrizeAmount?: number | null;
+
+  @ApiPropertyOptional({ example: 1000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(FREESPIN_LIMITS.maxCampaignClaims)
+  maxClaims?: number | null;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(FREESPIN_LIMITS.maxCampaignClaims)
+  maxClaimsPerPlayer?: number | null;
 
   @ApiProperty()
   @IsISO8601()

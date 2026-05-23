@@ -21,6 +21,13 @@ describe('GamesRepository', () => {
         create: jest.fn(),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      gameSessionTransaction: {
+        aggregate: jest.fn(),
+      },
+      $queryRaw: jest.fn(),
+      $transaction: jest.fn((operations: Array<Promise<unknown>>) =>
+        Promise.all(operations),
+      ),
       ...prismaOverrides,
     } as any;
 
@@ -127,6 +134,33 @@ describe('GamesRepository', () => {
       id: 'game-1',
       isBlocked: true,
       blockReason: 'PRODUCER_RESTRICTED',
+    });
+  });
+
+  it('calculates dashboard block 2 NGR from GGR, bonus bets, and finished freespins', async () => {
+    const { repository, prisma } = createRepository();
+    prisma.gameSessionTransaction.aggregate.mockResolvedValue({
+      _sum: {
+        betAmount: 1000,
+        winAmount: 700,
+        betAmountPromo: 100,
+      },
+    });
+    prisma.$queryRaw.mockResolvedValue([{ amount: 50 }]);
+
+    const result = await repository.getDashboardBlock2Source(
+      '11111111-1111-1111-1111-111111111111',
+      new Date('2026-05-01T00:00:00.000Z'),
+      new Date('2026-05-01T23:59:59.999Z'),
+    );
+
+    expect(result).toMatchObject({
+      totalBet: 1000,
+      totalWin: 700,
+      ggr: 300,
+      bonusBetAmount: 100,
+      freespinFinishedAmount: 50,
+      ngr: 150,
     });
   });
 

@@ -31,6 +31,7 @@ import { GamesDashboardMetric, GamesRepository } from './games.repository';
 const GAMES_DASHBOARD_METRICS = [
   'activeGamePlayers',
   'ggr',
+  'ngr',
   'mgn',
   'totalBet',
   'totalWin',

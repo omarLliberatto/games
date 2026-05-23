@@ -142,8 +142,6 @@ export class InternalGamesController {
         playerIds: Set<string>;
       }
     >();
-    const tenantPlayerIds = new Set<string>();
-
     for (const transaction of transactions) {
       const date = this.formatRegulatoryPeriodDate(
         transaction.createdAt,
@@ -184,11 +182,8 @@ export class InternalGamesController {
       }
 
       current.playerIds.add(transaction.session.playerId);
-      tenantPlayerIds.add(transaction.session.playerId);
       rows.set(key, current);
     }
-
-    const uniquePlayers = [...tenantPlayerIds].sort();
 
     return {
       tenantId,
@@ -196,8 +191,6 @@ export class InternalGamesController {
       dateTo: dateTo.toISOString(),
       timezone,
       granularity,
-      totalUniquePlayers: uniquePlayers.length,
-      uniquePlayers,
       rows: [...rows.values()]
         .map((row) => ({
           date: row.date,

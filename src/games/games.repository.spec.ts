@@ -145,7 +145,9 @@ describe('GamesRepository', () => {
         winAmount: 700,
       },
     });
-    prisma.$queryRaw.mockResolvedValue([{ amount: 50 }]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ amount: 50 }])
+      .mockResolvedValueOnce([{ globalRounds: 25 }]);
 
     const result = await repository.getDashboardBlock2Source(
       '11111111-1111-1111-1111-111111111111',
@@ -157,6 +159,7 @@ describe('GamesRepository', () => {
       totalBet: 1000,
       totalWin: 700,
       ggr: 300,
+      globalRounds: 25,
       freespinFinishedAmount: 50,
     });
   });

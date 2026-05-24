@@ -33,6 +33,8 @@ const GAMES_DASHBOARD_METRICS = [
   'ggr',
   'ngr',
   'mgn',
+  'holdPct',
+  'avgBet',
   'totalBet',
   'totalWin',
   'mostPlayedGames',
@@ -257,7 +259,9 @@ export class DashboardInternalController {
     return { dateFrom, dateTo };
   }
 
-  private isGamesDashboardMetric(metric: string): metric is GamesDashboardMetric {
+  private isGamesDashboardMetric(
+    metric: string,
+  ): metric is GamesDashboardMetric {
     return GAMES_DASHBOARD_METRICS.includes(metric as GamesDashboardMetric);
   }
 

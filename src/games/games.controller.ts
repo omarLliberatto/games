@@ -1,5 +1,3 @@
-import { isIP } from 'node:net';
-
 import {
   Body,
   Controller,
@@ -30,6 +28,7 @@ import {
   getClientDeviceContext,
   getRestrictionDeviceType,
 } from '@common/utils/client-device-type';
+import { getPublicClientIp } from '@common/utils/request-ip.util';
 
 import { GameListDto } from './dtos/game.response';
 import { LaunchGameDto, LaunchGameResponseDto } from './dtos/launch-game.dto';
@@ -57,9 +56,7 @@ import {
   getTenantIdFromRequest,
 } from 'src/submodules/sm-play-common';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
-import {
-  SkipPlayerBlockedGuard,
-} from '@common/decorators/skip-player-blocked-guard.decorator';
+import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
 const PaginatedGamesResponse = createPaginatedResponseDto(GameListDto);
 
@@ -72,48 +69,7 @@ export class GamesController {
   constructor(private gamesService: GamesService) {}
 
   private extractIp(req: any): string | null {
-    const forwardedIp = this.extractIpFromForwardedHeader(
-      req.headers?.forwarded,
-    );
-    if (forwardedIp) return forwardedIp;
-
-    const forwardedFor = req.headers?.['x-forwarded-for'];
-    const ipFromHeader = Array.isArray(forwardedFor)
-      ? forwardedFor[0]
-      : forwardedFor?.split(',')[0]?.trim();
-    return ipFromHeader || req.ip || req.socket?.remoteAddress || null;
-  }
-
-  private extractIpFromForwardedHeader(
-    forwarded: string | string[] | undefined,
-  ) {
-    const value = Array.isArray(forwarded) ? forwarded[0] : forwarded;
-    if (!value) return null;
-
-    const firstForwardedEntry = value.split(',')[0];
-    const forParameter = firstForwardedEntry
-      .split(';')
-      .map((part) => part.trim())
-      .find((part) => part.toLowerCase().startsWith('for='));
-
-    if (!forParameter) return null;
-
-    const ip = this.normalizeForwardedForValue(forParameter.slice(4));
-
-    return ip && isIP(ip) ? ip : null;
-  }
-
-  private normalizeForwardedForValue(value: string) {
-    const normalized = value.trim().replace(/^"|"$/g, '');
-    if (!normalized || normalized.toLowerCase() === 'unknown') return null;
-
-    const ipv6Match = normalized.match(/^\[([^\]]+)\](?::\d+)?$/);
-    if (ipv6Match) return ipv6Match[1];
-
-    const ipv4WithPortMatch = normalized.match(/^(\d+\.\d+\.\d+\.\d+):\d+$/);
-    if (ipv4WithPortMatch) return ipv4WithPortMatch[1];
-
-    return normalized;
+    return getPublicClientIp(req);
   }
 
   private resolveActor(req: any): string {
@@ -614,7 +570,13 @@ export class GamesController {
     @Req() request: Request,
     @Res() res: Response,
   ) {
-    return this.exportPlayerGameSessionsCsv(playerId, tenantId, filters, request, res);
+    return this.exportPlayerGameSessionsCsv(
+      playerId,
+      tenantId,
+      filters,
+      request,
+      res,
+    );
   }
 
   @Get('internal/games/players/:playerId/promo-transactions')
@@ -645,7 +607,13 @@ export class GamesController {
     @Req() request: Request,
     @Res() res: Response,
   ) {
-    return this.exportPlayerPromoTransactionsCsv(playerId, tenantId, filters, request, res);
+    return this.exportPlayerPromoTransactionsCsv(
+      playerId,
+      tenantId,
+      filters,
+      request,
+      res,
+    );
   }
 
   // --- Endpoints CRUD para Restricciones de Jugador (Internos) ---
@@ -866,7 +834,11 @@ export class GamesController {
     @Query('device') device?: string,
     @CurrentPlayer() player?: { id: string },
   ) {
-    return this.gamesService.getPublicFeaturedGames(tenantId, device, player?.id);
+    return this.gamesService.getPublicFeaturedGames(
+      tenantId,
+      device,
+      player?.id,
+    );
   }
 
   private generatePlayerTransactionsCsv(

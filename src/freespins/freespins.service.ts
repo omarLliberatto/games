@@ -7,6 +7,7 @@ import {
 import { OnEvent } from '@nestjs/event-emitter';
 import { FreespinAudienceType, FreespinStatus, Prisma } from '@prisma/client';
 import { addDays } from 'date-fns';
+import axios from 'axios';
 
 import { PlayersService } from '@common/services/players.service';
 import { PrismaService } from '@db/prisma/prisma.service';
@@ -1101,7 +1102,25 @@ export class FreespinsService {
     return [...new Set(values.filter(Boolean))];
   }
 
-  private getErrorMessage(error: unknown) {
+  private getErrorMessage(error: unknown): string {
+    if (axios.isAxiosError(error)) {
+      const status = error.response?.status;
+      const data = error.response?.data as
+        | { code?: string; error?: string; message?: string | string[] }
+        | undefined;
+
+      const rawMessage = data?.message ?? data?.error ?? data?.code;
+      const detail = Array.isArray(rawMessage)
+        ? rawMessage.join(', ')
+        : typeof rawMessage === 'string'
+          ? rawMessage
+          : data
+            ? JSON.stringify(data)
+            : undefined;
+
+      const prefix = status ? `[HTTP ${status}]` : '[HTTP]';
+      return detail ? `${prefix} ${detail}` : `${prefix} ${error.message}`;
+    }
     return error instanceof Error ? error.message : 'Unknown error';
   }
 

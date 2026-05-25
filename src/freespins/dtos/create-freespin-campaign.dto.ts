@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 
 import { FREESPIN_LIMITS } from '../freespins.constants';
+import { AvailabilityScheduleDto } from '../../common/dtos/availability-schedule.dto';
 
 export class FreespinEligibilityRuleDto {
   @IsString() ruleType: string;
@@ -162,4 +163,11 @@ export class CreateFreespinCampaignDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ type: AvailabilityScheduleDto })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => AvailabilityScheduleDto)
+  availabilitySchedule?: AvailabilityScheduleDto | null;
 }

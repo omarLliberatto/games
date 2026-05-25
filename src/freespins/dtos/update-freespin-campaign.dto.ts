@@ -16,6 +16,7 @@ import {
 } from 'class-validator';
 import { FreespinEligibilityRuleDto } from './create-freespin-campaign.dto';
 import { FREESPIN_LIMITS } from '../freespins.constants';
+import { AvailabilityScheduleDto } from '../../common/dtos/availability-schedule.dto';
 
 export class UpdateFreespinCampaignDto {
   @ApiPropertyOptional() @IsOptional() @IsUUID('4') tenantId?: string;
@@ -101,4 +102,11 @@ export class UpdateFreespinCampaignDto {
   @ApiPropertyOptional() @IsOptional() @IsISO8601() validFrom?: string;
   @ApiPropertyOptional() @IsOptional() @IsISO8601() validTo?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+
+  @ApiPropertyOptional({ type: AvailabilityScheduleDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => AvailabilityScheduleDto)
+  availabilitySchedule?: AvailabilityScheduleDto | null;
 }

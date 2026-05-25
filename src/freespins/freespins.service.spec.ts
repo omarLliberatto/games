@@ -49,6 +49,7 @@ describe('FreespinsService', () => {
       prisma,
       playersService,
       gamesService,
+      { getTimezone: jest.fn().mockResolvedValue('UTC') } as any,
     );
   });
 

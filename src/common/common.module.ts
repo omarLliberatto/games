@@ -6,6 +6,7 @@ import { CoreHttpService } from './services/core-http.service';
 import { GameRestrictionsService } from './services/game-restrictions.service';
 import { WalletsInternalService } from './services/wallets-internal.service';
 import { PlayersService } from './services/players.service';
+import { TenantTimezoneService } from './services/tenant-timezone.service';
 import { PlayerBlockedGuard } from './guards/player-blocked.guard';
 
 @Global()
@@ -17,6 +18,7 @@ import { PlayerBlockedGuard } from './guards/player-blocked.guard';
     CoreHttpService,
     GameRestrictionsService,
     WalletsInternalService,
+    TenantTimezoneService,
     PlayerBlockedGuard,
   ],
   providers: [
@@ -25,6 +27,7 @@ import { PlayerBlockedGuard } from './guards/player-blocked.guard';
     CoreHttpService,
     GameRestrictionsService,
     WalletsInternalService,
+    TenantTimezoneService,
     PlayerBlockedGuard,
   ],
 })

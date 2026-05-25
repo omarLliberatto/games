@@ -10,6 +10,13 @@ import { addDays } from 'date-fns';
 import axios from 'axios';
 
 import { PlayersService } from '@common/services/players.service';
+import { TenantTimezoneService } from '@common/services/tenant-timezone.service';
+import {
+  AvailabilitySchedule,
+  describeScheduleForPlayer,
+  evaluateSchedule,
+  validateScheduleShape,
+} from '@common/utils/availability-schedule';
 import { PrismaService } from '@db/prisma/prisma.service';
 import { GamesService } from 'src/games/games.service';
 
@@ -57,6 +64,7 @@ const campaignSelect = {
   isActive: true,
   validFrom: true,
   validTo: true,
+  availabilitySchedule: true,
   createdAt: true,
   updatedAt: true,
   games: {
@@ -70,6 +78,7 @@ const campaignSelect = {
 
 const campaignIssueSelect = {
   id: true,
+  tenantId: true,
   imageUrl: true,
   spins: true,
   betLevel: true,
@@ -78,14 +87,17 @@ const campaignIssueSelect = {
   maxClaimsPerPlayer: true,
   isActive: true,
   validTo: true,
+  availabilitySchedule: true,
   games: { select: { gameId: true } },
 } satisfies Prisma.FreespinCampaignSelect;
 
 const activationCampaignSelect = {
   id: true,
+  tenantId: true,
   isActive: true,
   validFrom: true,
   validTo: true,
+  availabilitySchedule: true,
   expirationDays: true,
   maxClaims: true,
   maxClaimsPerPlayer: true,
@@ -188,8 +200,32 @@ export class FreespinsService {
     private prisma: PrismaService,
     private playersService: PlayersService,
     private gamesService: GamesService,
+    private tenantTimezoneService: TenantTimezoneService,
   ) {
     this.adapters = { softswiss: softswissAdapter };
+  }
+
+  private normalizeSchedule(value: unknown): AvailabilitySchedule | null | undefined {
+    if (value === undefined) return undefined;
+    try {
+      return validateScheduleShape(value);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'availabilitySchedule is invalid.';
+      throw new BadRequestException(message);
+    }
+  }
+
+  private async assertScheduleAvailableNow(
+    schedule: unknown,
+    tenantId: string,
+  ): Promise<void> {
+    const normalized = (schedule ?? null) as AvailabilitySchedule | null;
+    if (!normalized) return;
+    const timezone = await this.tenantTimezoneService.getTimezone(tenantId);
+    const evaluation = evaluateSchedule(normalized, new Date(), timezone);
+    if (!evaluation.available) {
+      throw new BadRequestException(describeScheduleForPlayer(normalized));
+    }
   }
 
   @OnEvent(SqsEventTypes.PLAYER_LOGIN)
@@ -329,6 +365,13 @@ export class FreespinsService {
           validFrom,
           validTo,
           isActive: data.isActive ?? true,
+          ...(data.availabilitySchedule !== undefined
+            ? {
+                availabilitySchedule: this.normalizeSchedule(
+                  data.availabilitySchedule,
+                ) as Prisma.InputJsonValue | null,
+              }
+            : {}),
           games: {
             create: games.map((g) => ({ gameId: g.id })),
           },
@@ -452,6 +495,13 @@ export class FreespinsService {
       ...(data.validFrom !== undefined ? { validFrom } : {}),
       ...(data.validTo !== undefined ? { validTo } : {}),
       ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+      ...(data.availabilitySchedule !== undefined
+        ? {
+            availabilitySchedule: this.normalizeSchedule(
+              data.availabilitySchedule,
+            ) as Prisma.InputJsonValue | null,
+          }
+        : {}),
     };
 
     const campaign = await this.prisma.$transaction(async (tx) => {
@@ -501,6 +551,8 @@ export class FreespinsService {
       throw new BadRequestException('Campaign is inactive');
     if (campaign.validTo <= new Date())
       throw new BadRequestException('Campaign is expired');
+
+    await this.assertScheduleAvailableNow(campaign.availabilitySchedule, tenantId);
 
     const directPlayerIds = this.unique(data.playerIds ?? []);
     const segmentIds = this.unique(data.segmentIds ?? []);
@@ -603,6 +655,8 @@ export class FreespinsService {
       throw new BadRequestException('Campaign is inactive');
     if (campaign.validTo <= new Date())
       throw new BadRequestException('Campaign is expired');
+
+    await this.assertScheduleAvailableNow(campaign.availabilitySchedule, data.tenantId);
 
     const existing = await this.prisma.freespin.findUnique({
       where: {
@@ -718,6 +772,11 @@ export class FreespinsService {
       });
       throw new BadRequestException('Campaign is expired');
     }
+
+    await this.assertScheduleAvailableNow(
+      freespin.campaign.availabilitySchedule,
+      freespin.campaign.tenantId ?? tenantId,
+    );
 
     const games = freespin.games.map((item) => item.game);
     if (!games.length)
@@ -841,12 +900,24 @@ export class FreespinsService {
       select: campaignIssueSelect,
     });
 
-    const matchedCampaigns = campaigns.filter((campaign) => {
+    const triggerMatched = campaigns.filter((campaign) => {
       const metaTrigger = String(
         parseMeta(campaign.imageUrl).triggerType ?? 'MANUAL',
       ).toUpperCase();
       return metaTrigger === triggerType.toUpperCase();
     });
+
+    const matchedCampaigns: typeof triggerMatched = [];
+    const timezone = await this.tenantTimezoneService.getTimezone(tenantId);
+    for (const campaign of triggerMatched) {
+      const schedule = (campaign.availabilitySchedule ?? null) as AvailabilitySchedule | null;
+      if (!schedule) {
+        matchedCampaigns.push(campaign);
+        continue;
+      }
+      const { available } = evaluateSchedule(schedule, now, timezone);
+      if (available) matchedCampaigns.push(campaign);
+    }
 
     if (!matchedCampaigns.length) {
       this.logger.debug(

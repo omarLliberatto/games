@@ -38,6 +38,7 @@ model FreespinCampaign {
   isActive       Boolean  @default(true) @map("is_active")
   validFrom      DateTime @map("valid_from")
   validTo        DateTime @map("valid_to")
+  availabilitySchedule Json? @map("availability_schedule")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 

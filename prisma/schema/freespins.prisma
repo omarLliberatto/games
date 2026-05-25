@@ -13,6 +13,11 @@ enum FreespinAudienceType {
   CATEGORY
 }
 
+enum FreespinPayoutWalletType {
+  REAL
+  BONUS
+}
+
 model FreespinCampaign {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid()
   tenantId       String   @map("tenant_id") @db.Uuid()
@@ -94,6 +99,7 @@ model Freespin {
   issuedAt           DateTime? @map("issued_at")
   finishedAt         DateTime? @map("finished_at")
   finishedAmount      Decimal?  @map("finished_amount") @db.Decimal(28, 12)
+  payoutWalletType   FreespinPayoutWalletType? @map("payout_wallet_type")
   currency           String?
   failureReason      String?   @map("failure_reason")
   createdAt          DateTime  @default(now())

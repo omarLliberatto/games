@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  InternalServerErrorException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -10,8 +11,13 @@ import {
   UseGuards,
   ValidationPipe,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ApiHeader, ApiOkResponse, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { TransactionStatus, SessionTransactionType } from '@prisma/client';
+import {
+  Prisma,
+  TransactionStatus,
+  SessionTransactionType,
+} from '@prisma/client';
 import { ApiKeyGuard } from 'src/auth/guards/api-key.guard';
 import { SkipPlayerBlockedGuard } from '@common/decorators/skip-player-blocked-guard.decorator';
 
@@ -35,6 +41,7 @@ export class InternalGamesController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gamesService: GamesService,
+    private readonly configService: ConfigService,
   ) {}
 
   @Get('list')
@@ -72,7 +79,7 @@ export class InternalGamesController {
       throw new BadRequestException('timezone query parameter is required');
     }
 
-    const dateFrom = new Date(dateFromValue);
+    let dateFrom = new Date(dateFromValue);
     const dateTo = new Date(dateToValue);
 
     if (Number.isNaN(dateFrom.getTime()) || Number.isNaN(dateTo.getTime())) {
@@ -96,38 +103,72 @@ export class InternalGamesController {
       throw new BadRequestException('currency must be a valid ISO 4217 code');
     }
 
-    const transactions = await this.prisma.gameSessionTransaction.findMany({
-      where: {
-        createdAt: {
-          gte: dateFrom,
-          lte: dateTo,
-        },
-        status: TransactionStatus.OK,
-        ...(currency ? { currency } : {}),
-        session: {
-          tenantId,
-        },
-      },
-      select: {
-        createdAt: true,
-        currency: true,
-        betAmount: true,
-        betAmountCash: true,
-        betAmountPromo: true,
-        winAmount: true,
-        winAmountCash: true,
-        winAmountPromo: true,
-        type: true,
-        session: {
-          select: {
-            playerId: true,
+    const requestedDateFrom = dateFrom;
+    const cutoffResult = this.applyCashPromoCutoff(dateFrom, dateTo);
+    const effectiveDateFrom = cutoffResult.effectiveDateFrom;
+
+    const [transactions, freespins, rolloverRows] = await Promise.all([
+      this.prisma.gameSessionTransaction.findMany({
+        where: {
+          createdAt: {
+            gte: effectiveDateFrom,
+            lte: dateTo,
+          },
+          status: TransactionStatus.OK,
+          ...(currency ? { currency } : {}),
+          session: {
+            tenantId,
           },
         },
-      },
-      orderBy: {
-        createdAt: 'asc',
-      },
-    });
+        select: {
+          createdAt: true,
+          currency: true,
+          betAmount: true,
+          betAmountCash: true,
+          betAmountPromo: true,
+          winAmount: true,
+          winAmountCash: true,
+          winAmountPromo: true,
+          type: true,
+          session: {
+            select: {
+              playerId: true,
+            },
+          },
+        },
+        orderBy: {
+          createdAt: 'asc',
+        },
+      }),
+      this.prisma.$queryRaw<
+        Array<{
+          finishedAt: Date;
+          currency: string;
+          amount: number | string | null;
+        }>
+      >`
+        SELECT
+          fs.finished_at AS "finishedAt",
+          fs.currency,
+          COALESCE(fs.finished_amount, 0)::float AS amount
+        FROM freespins fs
+        WHERE fs.tenant_id = ${tenantId}::uuid
+          AND fs.status = 'FINISHED'::"FreespinStatus"
+          AND fs.finished_at >= ${effectiveDateFrom}
+          AND fs.finished_at <= ${dateTo}
+          AND fs.finished_amount IS NOT NULL
+          AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
+          ${currency ? Prisma.sql`AND fs.currency = ${currency}` : Prisma.empty}
+      `,
+      this.gamesService.getBonusConversionsPeriodCurrencySummary(
+        tenantId,
+        effectiveDateFrom,
+        dateTo,
+        granularity,
+        timezone,
+        currency,
+      ),
+    ]);
 
     const rows = new Map<
       string,
@@ -139,6 +180,9 @@ export class InternalGamesController {
         totalRealWinAmount: number;
         totalRealWinCount: number;
         totalRealGgr: number;
+        totalRolloverConvertedAmount: number;
+        totalFreespinAmount: number;
+        totalRealNgr: number;
         playerIds: Set<string>;
       }
     >();
@@ -157,6 +201,9 @@ export class InternalGamesController {
         totalRealWinAmount: 0,
         totalRealWinCount: 0,
         totalRealGgr: 0,
+        totalRolloverConvertedAmount: 0,
+        totalFreespinAmount: 0,
+        totalRealNgr: 0,
         playerIds: new Set<string>(),
       };
       const betAmount = this.resolveRealAmount(
@@ -185,12 +232,90 @@ export class InternalGamesController {
       rows.set(key, current);
     }
 
+    for (const freespin of freespins) {
+      const date = this.formatRegulatoryPeriodDate(
+        freespin.finishedAt,
+        timezone,
+        granularity,
+      );
+      const key = `${date}|${freespin.currency}`;
+      const current = rows.get(key) ?? {
+        date,
+        currency: freespin.currency,
+        totalRealBetAmount: 0,
+        totalRealBetCount: 0,
+        totalRealWinAmount: 0,
+        totalRealWinCount: 0,
+        totalRealGgr: 0,
+        totalRolloverConvertedAmount: 0,
+        totalFreespinAmount: 0,
+        totalRealNgr: 0,
+        playerIds: new Set<string>(),
+      };
+
+      current.totalFreespinAmount += Number(freespin.amount || 0);
+      rows.set(key, current);
+    }
+
+    for (const rollover of rolloverRows) {
+      if (!rollover.date || !rollover.currency) continue;
+
+      const key = `${rollover.date}|${rollover.currency}`;
+      const current = rows.get(key) ?? {
+        date: rollover.date,
+        currency: rollover.currency,
+        totalRealBetAmount: 0,
+        totalRealBetCount: 0,
+        totalRealWinAmount: 0,
+        totalRealWinCount: 0,
+        totalRealGgr: 0,
+        totalRolloverConvertedAmount: 0,
+        totalFreespinAmount: 0,
+        totalRealNgr: 0,
+        playerIds: new Set<string>(),
+      };
+
+      current.totalRolloverConvertedAmount += Number(rollover.amount || 0);
+      rows.set(key, current);
+    }
+
+    for (const row of rows.values()) {
+      row.totalRealNgr =
+        row.totalRealGgr -
+        row.totalRolloverConvertedAmount -
+        row.totalFreespinAmount;
+    }
+
+    const warnings: string[] = [];
+    if (cutoffResult.clamped) {
+      warnings.push(
+        `cash/promo data is only available from ${cutoffResult.cutoff.toISOString()}; effective dateFrom was advanced from the requested ${requestedDateFrom.toISOString()}`,
+      );
+    }
+
     return {
       tenantId,
-      dateFrom: dateFrom.toISOString(),
+      // Preserve the originally requested range so the report consumer can
+      // tell when the cutoff trimmed the window; `effective.dateFrom` is what
+      // the totals actually cover.
+      period: {
+        requested: {
+          dateFrom: requestedDateFrom.toISOString(),
+          dateTo: dateTo.toISOString(),
+        },
+        effective: {
+          dateFrom: effectiveDateFrom.toISOString(),
+          dateTo: dateTo.toISOString(),
+        },
+        cashPromoCutoff: cutoffResult.cutoff.toISOString(),
+      },
+      // Legacy top-level fields — kept for backwards compatibility but they
+      // now mirror `period.effective`. Prefer the `period` block for new code.
+      dateFrom: effectiveDateFrom.toISOString(),
       dateTo: dateTo.toISOString(),
       timezone,
       granularity,
+      warnings,
       rows: [...rows.values()]
         .map((row) => ({
           date: row.date,
@@ -200,6 +325,9 @@ export class InternalGamesController {
           totalRealWinAmount: row.totalRealWinAmount,
           totalRealWinCount: row.totalRealWinCount,
           totalRealGgr: row.totalRealGgr,
+          totalRolloverConvertedAmount: row.totalRolloverConvertedAmount,
+          totalFreespinAmount: row.totalFreespinAmount,
+          totalRealNgr: row.totalRealNgr,
           totalUniquePlayers: row.playerIds.size,
         }))
         .sort((left, right) => {
@@ -214,15 +342,50 @@ export class InternalGamesController {
     cashAmount: unknown,
     promoAmount: unknown,
   ): number {
-    const total = Number(totalAmount || 0);
+    void totalAmount;
+    void promoAmount;
     const cash = Number(cashAmount || 0);
-    const promo = Number(promoAmount || 0);
 
-    if (cash !== 0 || promo !== 0) {
-      return cash;
+    return cash;
+  }
+
+  private applyCashPromoCutoff(
+    dateFrom: Date,
+    dateTo: Date,
+  ): { effectiveDateFrom: Date; cutoff: Date; clamped: boolean } {
+    const cutoff = this.getCashPromoCutoffDate();
+    const clamped = dateFrom.getTime() < cutoff.getTime();
+    const effectiveDateFrom = clamped ? cutoff : dateFrom;
+
+    if (effectiveDateFrom.getTime() > dateTo.getTime()) {
+      throw new BadRequestException(
+        `GLI cash/promo report is available from ${cutoff.toISOString()}; the requested range ends before that date.`,
+      );
     }
 
-    return total;
+    return { effectiveDateFrom, cutoff, clamped };
+  }
+
+  private getCashPromoCutoffDate(): Date {
+    // Joi validation at boot guarantees this is set and ISO-parseable; this is a
+    // defensive guard against config-loading regressions, hence the 500 (server
+    // misconfiguration) rather than a 400 (client error).
+    const raw = this.configService.get<string>('GLI_CASH_PROMO_CUTOFF_DATE');
+
+    if (!raw) {
+      throw new InternalServerErrorException(
+        'GLI_CASH_PROMO_CUTOFF_DATE is not configured',
+      );
+    }
+
+    const date = new Date(raw);
+    if (Number.isNaN(date.getTime())) {
+      throw new InternalServerErrorException(
+        'GLI_CASH_PROMO_CUTOFF_DATE is not a valid ISO date',
+      );
+    }
+
+    return date;
   }
 
   private formatRegulatoryPeriodDate(
@@ -443,13 +606,10 @@ export class InternalGamesController {
   // and tombstoned rows) JOIN player_game_sessions by
   // (player_id, game_id, client_type) for the requested UTC day.
   //
-  // NGR formula (CONTEXT.md §14):
-  //   NGR = GGR - bonus_bet_amount - freespin_cost
-  //   GGR = SUM(bet_amount) - SUM(win_amount)   -- total, matches the repo
-  //                                              -- convention (see
-  //                                              -- games.repository.ts).
-  //   bonus_bet_amount = SUM(bet_amount_promo)  -- bonus consumed in play.
+  // NGR formula:
+  //   NGR = SUM(bet_amount_cash) - SUM(win_amount_cash) - freespin_cost
   //   freespin_cost = SUM(freespins.finished_amount) over finished freespins
+  //                   that paid real money,
   //                   whose eligible games include this row's game_id and
   //                   whose finishedAt falls in the day window. The amount
   //                   is the payout from Softswiss `Freespins/Finish`.
@@ -542,10 +702,10 @@ export class InternalGamesController {
             AND fs.finished_at < ${dayEnd}::timestamptz
             AND fsg.game_id = sess.game_id
             AND fs.finished_amount IS NOT NULL
+            AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
         ), 0)::text AS freespin_cost,
         (
-          (COALESCE(SUM(tx.bet_amount), 0) - COALESCE(SUM(tx.win_amount), 0))
-          - COALESCE(SUM(tx.bet_amount_promo), 0)
+          (COALESCE(SUM(tx.bet_amount_cash), 0) - COALESCE(SUM(tx.win_amount_cash), 0))
           - COALESCE((
               SELECT SUM(fs.finished_amount)
               FROM freespins fs
@@ -556,6 +716,7 @@ export class InternalGamesController {
                 AND fs.finished_at < ${dayEnd}::timestamptz
                 AND fsg.game_id = sess.game_id
                 AND fs.finished_amount IS NOT NULL
+                AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
             ), 0)
         )::text AS net_gaming_revenue,
         (COUNT(*) FILTER (WHERE tx.type::text = 'BET' AND tx.bet_amount_cash > 0))::int AS number_of_real_bets,

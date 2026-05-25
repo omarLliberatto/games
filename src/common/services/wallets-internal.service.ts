@@ -13,7 +13,11 @@ export type WalletBalanceResponse = {
   walletId?: string;
   walletType?: string;
 };
-export type WalletTransactionResponse = { balance: string, id: string };
+export type WalletTransactionResponse = {
+  balance: string;
+  id: string;
+  type?: string;
+};
 export type WalletDetailsResponse = {
   id: string;
   type: string;
@@ -30,11 +34,21 @@ export type WalletTransactionType =
 
 export type WalletTransactionCategory = 'CASINO' | 'SPORTS' | 'OTHER';
 
+export type BonusConversionsSummaryResponse = {
+  data: Array<{ playerId: string; amount: number }>;
+  rows?: Array<{
+    date: string | null;
+    currency: string | null;
+    amount: number;
+  }>;
+  totalAmount: number;
+};
+
 @Injectable()
 export class WalletsInternalService extends HttpService {
   constructor(
     @Inject(config.KEY) private env: ConfigType<typeof config>,
-    private prisma: PrismaService
+    private prisma: PrismaService,
   ) {
     super(
       axios.create({
@@ -46,7 +60,7 @@ export class WalletsInternalService extends HttpService {
 
   private getInternalHeaders() {
     return {
-      "x-internal-secret": `${this.env.wallets.INTERNAL_SECRET}`,
+      'x-internal-secret': `${this.env.wallets.INTERNAL_SECRET}`,
     };
   }
 
@@ -100,18 +114,18 @@ export class WalletsInternalService extends HttpService {
       description?: string;
       source?: string;
       category?: WalletTransactionCategory;
-    }
+    },
   ) {
     const internalGameId = await this.prisma.game.findFirst({
       where: { externalId: payload.gameId },
-      select: { id: true }
-    })
+      select: { id: true },
+    });
 
     const requestBody = {
       ...payload,
       tenantId: tenantId,
       gameId: internalGameId.id,
-    }
+    };
 
     const { data } = await this.axiosRef.post<WalletTransactionResponse>(
       'internal/transaction',
@@ -126,9 +140,33 @@ export class WalletsInternalService extends HttpService {
     return data;
   }
 
-  extractBalance(
-    data: WalletBalanceResponse,
-  ) {
+  async getBonusConversionsSummary(params: {
+    tenantId: string;
+    dateFrom: Date;
+    dateTo: Date;
+    currency?: string;
+    groupBy?: Array<'day' | 'month' | 'currency'>;
+    timezone?: string;
+  }) {
+    const { data } = await this.axiosRef.post<BonusConversionsSummaryResponse>(
+      '/transactions/internal/bonus-conversions/summary',
+      {
+        dateFrom: params.dateFrom.toISOString(),
+        dateTo: params.dateTo.toISOString(),
+        ...(params.currency ? { currency: params.currency } : {}),
+        ...(params.groupBy ? { groupBy: params.groupBy } : {}),
+        ...(params.timezone ? { timezone: params.timezone } : {}),
+      },
+      {
+        headers: this.getInternalHeaders(),
+        params: { tenantId: params.tenantId },
+      },
+    );
+
+    return data;
+  }
+
+  extractBalance(data: WalletBalanceResponse) {
     return new Decimal(data.balance).toFixed(12);
   }
 }

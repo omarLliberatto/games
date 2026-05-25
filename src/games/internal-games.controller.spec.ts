@@ -1,6 +1,14 @@
 import { SKIP_PLAYER_BLOCKED_GUARD_KEY } from '@common/guards/player-blocked.guard';
+import { InternalServerErrorException } from '@nestjs/common';
 
 import { InternalGamesController } from './internal-games.controller';
+
+const buildConfigService = (cutoff: string | undefined) =>
+  ({
+    get: jest.fn((key: string) =>
+      key === 'GLI_CASH_PROMO_CUTOFF_DATE' ? cutoff : undefined,
+    ),
+  }) as any;
 
 describe('InternalGamesController', () => {
   it('validates rollover metadata without running the player-blocked guard', () => {
@@ -46,6 +54,7 @@ describe('InternalGamesController', () => {
     const controller = new InternalGamesController(
       {} as any,
       gamesService as any,
+      buildConfigService(undefined),
     );
 
     await expect(controller.getRolloverMetadata(body)).resolves.toEqual(
@@ -53,5 +62,110 @@ describe('InternalGamesController', () => {
     );
 
     expect(gamesService.getRolloverMetadata).toHaveBeenCalledWith(body);
+  });
+
+  it('caps GLI report to cutoff date and fetches rollover grouped once', async () => {
+    const prisma = {
+      gameSessionTransaction: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest.fn().mockResolvedValue([
+        {
+          date: '2026-05-24',
+          currency: 'USD',
+          amount: 80,
+        },
+      ]),
+    };
+    const controller = new InternalGamesController(
+      prisma as any,
+      gamesService as any,
+      buildConfigService('2026-05-24T00:00:00.000Z'),
+    );
+
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-05-01T00:00:00.000Z',
+      '2026-05-25T00:00:00.000Z',
+      'UTC',
+      'day',
+      'USD',
+    );
+
+    expect(result.dateFrom).toBe('2026-05-24T00:00:00.000Z');
+    expect(result.period).toEqual({
+      requested: {
+        dateFrom: '2026-05-01T00:00:00.000Z',
+        dateTo: '2026-05-25T00:00:00.000Z',
+      },
+      effective: {
+        dateFrom: '2026-05-24T00:00:00.000Z',
+        dateTo: '2026-05-25T00:00:00.000Z',
+      },
+      cashPromoCutoff: '2026-05-24T00:00:00.000Z',
+    });
+    expect(result.warnings).toEqual([
+      expect.stringContaining('cash/promo data is only available from'),
+    ]);
+    expect(
+      gamesService.getBonusConversionsPeriodCurrencySummary,
+    ).toHaveBeenCalledTimes(1);
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        date: '2026-05-24',
+        currency: 'USD',
+        totalRolloverConvertedAmount: 80,
+        totalRealNgr: -80,
+      }),
+    ]);
+  });
+
+  it('returns empty warnings array when the requested range is entirely after the cutoff', async () => {
+    const prisma = {
+      gameSessionTransaction: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest.fn().mockResolvedValue([]),
+    };
+    const controller = new InternalGamesController(
+      prisma as any,
+      gamesService as any,
+      buildConfigService('2026-05-24T00:00:00.000Z'),
+    );
+
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-06-01T00:00:00.000Z',
+      '2026-06-15T00:00:00.000Z',
+      'UTC',
+      'day',
+      'USD',
+    );
+
+    expect(result.warnings).toEqual([]);
+    expect(result.period.effective.dateFrom).toBe('2026-06-01T00:00:00.000Z');
+  });
+
+  it('fails fast with 500 when the cutoff env var is missing', async () => {
+    const controller = new InternalGamesController(
+      {} as any,
+      {} as any,
+      buildConfigService(undefined),
+    );
+
+    await expect(
+      controller.getTotalGamingActivitySource(
+        '11111111-1111-1111-1111-111111111111',
+        '2026-05-01T00:00:00.000Z',
+        '2026-05-25T00:00:00.000Z',
+        'UTC',
+        'day',
+        'USD',
+      ),
+    ).rejects.toBeInstanceOf(InternalServerErrorException);
   });
 });

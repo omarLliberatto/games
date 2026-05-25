@@ -47,6 +47,13 @@ export interface PendingWinResult {
   pendingWin: PendingGameWin;
 }
 
+type CashPromoAmounts = {
+  betAmountCash: string;
+  betAmountPromo: string;
+  winAmountCash: string;
+  winAmountPromo: string;
+};
+
 @Injectable()
 export class SessionsBetsRepository {
   private readonly logger = new Logger(SessionsBetsRepository.name);
@@ -182,6 +189,7 @@ export class SessionsBetsRepository {
 
           type,
           ...amounts,
+          ...this.resolveCashPromoAmounts(type, amount, walletTx?.type),
           status: 'OK',
           currency: payload.currency,
           balanceBefore: beforeBalance,
@@ -376,6 +384,11 @@ export class SessionsBetsRepository {
           type: SessionTransactionType.WIN,
           betAmount: '0',
           winAmount: pending.amount.toFixed(12),
+          ...this.resolveCashPromoAmounts(
+            SessionTransactionType.WIN,
+            pending.amount.toFixed(12),
+            walletTx.type,
+          ),
           status: 'OK',
           currency: pending.currency,
           balanceBefore: currentBalance,
@@ -390,6 +403,47 @@ export class SessionsBetsRepository {
     }
 
     return { appliedWins, finalBalance: currentBalance };
+  }
+
+  private resolveCashPromoAmounts(
+    type: SessionTransactionType,
+    amount: string,
+    walletType?: string | null,
+  ): CashPromoAmounts {
+    const isBet = type === SessionTransactionType.BET;
+    const isWin = type === SessionTransactionType.WIN;
+    const bucket = this.classifyWalletBucket(walletType);
+
+    // When the wallet type is unknown we leave both cash and promo at 0 to
+    // avoid silently inflating GGR real. The total `betAmount`/`winAmount`
+    // columns are still recorded by the caller, so legacy KPIs are intact;
+    // only the new cash/promo split is skipped for that row.
+    const cashTarget = bucket === 'cash';
+    const promoTarget = bucket === 'promo';
+
+    return {
+      betAmountCash: isBet && cashTarget ? amount : '0',
+      betAmountPromo: isBet && promoTarget ? amount : '0',
+      winAmountCash: isWin && cashTarget ? amount : '0',
+      winAmountPromo: isWin && promoTarget ? amount : '0',
+    };
+  }
+
+  private classifyWalletBucket(
+    walletType: string | null | undefined,
+  ): 'cash' | 'promo' | null {
+    if (walletType === 'BONUS') return 'promo';
+    if (
+      walletType === 'REAL' ||
+      walletType === 'REAL_USED' ||
+      walletType === 'REAL_UNUSED'
+    ) {
+      return 'cash';
+    }
+    this.logger.warn(
+      `Unknown walletType=${String(walletType)} when classifying cash/promo bucket; row will not contribute to cash/promo split`,
+    );
+    return null;
   }
 
   async handleRollback(

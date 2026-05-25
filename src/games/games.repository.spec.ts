@@ -41,6 +41,11 @@ describe('GamesRepository', () => {
         .fn()
         .mockResolvedValue({ active: false, statusType: 'ACTIVE' }),
     };
+    const walletsService = {
+      getBonusConversionsSummary: jest
+        .fn()
+        .mockResolvedValue({ data: [], totalAmount: 0 }),
+    };
 
     const repository = new GamesRepository(
       prisma,
@@ -48,10 +53,10 @@ describe('GamesRepository', () => {
       geolocation as any,
       {} as any,
       playersService as any,
-      {} as any,
+      walletsService as any,
     );
 
-    return { repository, prisma, playersService, geolocation };
+    return { repository, prisma, playersService, geolocation, walletsService };
   };
 
   const mockMergedRestrictions = (
@@ -143,6 +148,10 @@ describe('GamesRepository', () => {
       _sum: {
         betAmount: 1000,
         winAmount: 700,
+        betAmountCash: 1000,
+        betAmountPromo: 0,
+        winAmountCash: 700,
+        winAmountPromo: 0,
       },
     });
     prisma.$queryRaw
@@ -159,8 +168,12 @@ describe('GamesRepository', () => {
       totalBet: 1000,
       totalWin: 700,
       ggr: 300,
+      ggrTotal: 300,
+      ggrReal: 300,
       globalRounds: 25,
       freespinFinishedAmount: 50,
+      rolloverConvertedAmount: 0,
+      ngr: 250,
     });
   });
 

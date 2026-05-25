@@ -41,6 +41,7 @@ import {
   type ResponsibleGamingRestrictionType,
 } from '@common/utils/responsible-gaming-restriction';
 import { WalletsInternalService } from '@common/services/wallets-internal.service';
+import { computeGamingKpis } from './financial-kpis';
 
 type GameRestrictionSet = {
   allGamesBlocked: boolean;
@@ -67,8 +68,12 @@ type DashboardGameRankingRow = {
   totalBet: number;
   totalWin: number;
   ggr: number;
+  ggrTotal?: number;
+  ggrReal?: number;
   bonusBetAmount?: number;
+  bonusWinAmount?: number;
   freespinFinishedAmount?: number;
+  rolloverConvertedAmount?: number;
   ngr?: number;
   holdPct: number | null;
   margin: number | null;
@@ -91,12 +96,17 @@ type DashboardPlayerRoundsRow = {
 export type GamesDashboardMetric =
   | 'activeGamePlayers'
   | 'ggr'
+  | 'ggrTotal'
+  | 'ggrReal'
   | 'ngr'
   | 'mgn'
   | 'holdPct'
   | 'avgBet'
   | 'totalBet'
   | 'totalWin'
+  | 'bonusBetAmount'
+  | 'bonusWinAmount'
+  | 'freespinFinishedAmount'
   | 'mostPlayedGames'
   | 'worstGgrGames'
   | 'maxBet'
@@ -118,6 +128,11 @@ export type GamesDashboardMetricItemsOptions = {
 @Injectable()
 export class GamesRepository {
   private logger = new Logger(GamesRepository.name);
+  private readonly bonusConversionsCache = new Map<
+    string,
+    { expiresAt: number; value: Promise<number> }
+  >();
+  private readonly bonusConversionsCacheTtlMs = 15_000;
   private static readonly ALL_GAMES_BLOCKED_REASON =
     'All games are blocked for this tenant';
   private static readonly GAME_RESTRICTED_REASON =
@@ -133,6 +148,64 @@ export class GamesRepository {
     private playerResolver: PlayersService,
     private walletsService: WalletsInternalService,
   ) {}
+
+  async getBonusConversionsTotal(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    currency?: string,
+  ) {
+    const key = [
+      tenantId,
+      currency ?? '',
+      dateFrom.toISOString(),
+      dateTo.toISOString(),
+    ].join('|');
+    const cached = this.bonusConversionsCache.get(key);
+
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value;
+    }
+
+    const value = this.walletsService
+      .getBonusConversionsSummary({ tenantId, dateFrom, dateTo, currency })
+      .then((summary) => Number(summary.totalAmount || 0))
+      .catch((error) => {
+        this.bonusConversionsCache.delete(key);
+        throw error;
+      });
+
+    this.bonusConversionsCache.set(key, {
+      expiresAt: Date.now() + this.bonusConversionsCacheTtlMs,
+      value,
+    });
+
+    return value;
+  }
+
+  async getBonusConversionsPeriodCurrencySummary(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    granularity: 'day' | 'month',
+    timezone: string,
+    currency?: string,
+  ) {
+    const groupBy: Array<'day' | 'month' | 'currency'> = [
+      granularity,
+      'currency',
+    ];
+    const summary = await this.walletsService.getBonusConversionsSummary({
+      tenantId,
+      dateFrom,
+      dateTo,
+      currency,
+      groupBy,
+      timezone,
+    });
+
+    return summary.rows ?? [];
+  }
 
   async getDashboardBlock1Source(
     tenantId: string,
@@ -212,28 +285,33 @@ export class GamesRepository {
       ? Prisma.sql`AND t.currency = ${currency}`
       : Prisma.empty;
 
-    const [aggregate, freespins, roundsAggregate] =
-      await this.prisma.$transaction([
-        this.prisma.gameSessionTransaction.aggregate({
-          where: {
-            createdAt: {
-              gte: dateFrom,
-              lte: dateTo,
+    const [[aggregate, freespins, roundsAggregate], rolloverConvertedAmount] =
+      await Promise.all([
+        this.prisma.$transaction([
+          this.prisma.gameSessionTransaction.aggregate({
+            where: {
+              createdAt: {
+                gte: dateFrom,
+                lte: dateTo,
+              },
+              status: TransactionStatus.OK,
+              ...(currency ? { currency } : {}),
+              session: {
+                tenantId,
+              },
             },
-            status: TransactionStatus.OK,
-            ...(currency ? { currency } : {}),
-            session: {
-              tenantId,
+            _sum: {
+              betAmount: true,
+              winAmount: true,
+              betAmountCash: true,
+              betAmountPromo: true,
+              winAmountCash: true,
+              winAmountPromo: true,
             },
-          },
-          _sum: {
-            betAmount: true,
-            winAmount: true,
-          },
-        }),
-        this.prisma.$queryRaw<
-          Array<{ amount: number | string | null }>
-        >(Prisma.sql`
+          }),
+          this.prisma.$queryRaw<
+            Array<{ amount: number | string | null }>
+          >(Prisma.sql`
         SELECT COALESCE(SUM(fs.finished_amount), 0)::float AS amount
         FROM freespins fs
         WHERE fs.tenant_id = ${tenantId}::uuid
@@ -241,11 +319,12 @@ export class GamesRepository {
           AND fs.finished_at >= ${dateFrom}
           AND fs.finished_at <= ${dateTo}
           AND fs.finished_amount IS NOT NULL
+          AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
           ${freespinCurrencyFilter}
       `),
-        this.prisma.$queryRaw<
-          Array<{ globalRounds: number | string | null }>
-        >(Prisma.sql`
+          this.prisma.$queryRaw<
+            Array<{ globalRounds: number | string | null }>
+          >(Prisma.sql`
         SELECT COUNT(DISTINCT t.round_id)::int AS "globalRounds"
         FROM game_session_transactions t
         JOIN player_game_sessions s ON s.id = t.session_id
@@ -255,13 +334,27 @@ export class GamesRepository {
           AND t.status = ${TransactionStatus.OK}::"TransactionStatus"
           ${currencyFilter}
       `),
+        ]),
+        this.getBonusConversionsTotal(tenantId, dateFrom, dateTo, currency),
       ]);
 
     const totalBet = Number(aggregate._sum.betAmount || 0);
     const totalWin = Number(aggregate._sum.winAmount || 0);
+    const ar = Number(aggregate._sum.betAmountCash || 0);
+    const ab = Number(aggregate._sum.betAmountPromo || 0);
+    const pr = Number(aggregate._sum.winAmountCash || 0);
+    const pb = Number(aggregate._sum.winAmountPromo || 0);
     const freespinFinishedAmount = Number(freespins[0]?.amount || 0);
     const globalRounds = Number(roundsAggregate[0]?.globalRounds || 0);
-    const ggr = totalBet - totalWin;
+    const { ggrReal, ngr } = computeGamingKpis({
+      ar,
+      ab,
+      pr,
+      pb,
+      rollover: rolloverConvertedAmount,
+      fs: freespinFinishedAmount,
+    });
+    const ggrTotal = totalBet - totalWin;
 
     return {
       tenantId,
@@ -269,9 +362,15 @@ export class GamesRepository {
       dateTo: dateTo.toISOString(),
       totalBet,
       totalWin,
-      ggr,
+      ggr: ggrTotal,
+      ggrTotal,
+      ggrReal,
+      bonusBetAmount: ab,
+      bonusWinAmount: pb,
       globalRounds,
       freespinFinishedAmount,
+      rolloverConvertedAmount,
+      ngr,
     };
   }
 
@@ -289,6 +388,13 @@ export class GamesRepository {
       : Prisma.empty;
 
     if (currencyBreakdown) {
+      const freespinCurrencyAggregate =
+        this.dashboardFreespinGameCurrencyAggregate(
+          tenantId,
+          dateFrom,
+          dateTo,
+          currency,
+        );
       const gameCurrencyQuery = Prisma.sql`
         SELECT
           g.id::text as "gameId",
@@ -299,6 +405,15 @@ export class GamesRepository {
           COALESCE(SUM(t.bet_amount), 0)::float as "totalBet",
           COALESCE(SUM(t.win_amount), 0)::float as "totalWin",
           (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggr",
+          (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggrTotal",
+          (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))::float as "ggrReal",
+          COALESCE(SUM(t.bet_amount_promo), 0)::float as "bonusBetAmount",
+          COALESCE(SUM(t.win_amount_promo), 0)::float as "bonusWinAmount",
+          COALESCE(MAX(fsagg.freespin_finished_amount), 0)::float as "freespinFinishedAmount",
+          (
+            (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))
+            - COALESCE(MAX(fsagg.freespin_finished_amount), 0)
+          )::float as "ngr",
           CASE
             WHEN COALESCE(SUM(t.bet_amount), 0) = 0 THEN NULL
             ELSE ROUND((((COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0)) / COALESCE(SUM(t.bet_amount), 0)) * 100)::numeric, 2)::float
@@ -315,6 +430,8 @@ export class GamesRepository {
         JOIN player_game_sessions s ON s.id = t.session_id
         JOIN games g ON g.id = s.game_id
         LEFT JOIN game_producers gp ON gp.id = g.producer_id
+        LEFT JOIN (${freespinCurrencyAggregate}) fsagg
+          ON fsagg.game_id = g.id AND fsagg.currency = t.currency
         WHERE s.tenant_id = ${tenantId}
           AND t.created_at >= ${dateFrom}
           AND t.created_at <= ${dateTo}
@@ -452,6 +569,12 @@ export class GamesRepository {
       };
     }
 
+    const freespinAggregate = this.dashboardFreespinGameAggregate(
+      tenantId,
+      dateFrom,
+      dateTo,
+      currency,
+    );
     const topPlayedQuery = Prisma.sql`
       SELECT
         g.id::text as "gameId",
@@ -461,6 +584,15 @@ export class GamesRepository {
         COALESCE(SUM(t.bet_amount), 0)::float as "totalBet",
         COALESCE(SUM(t.win_amount), 0)::float as "totalWin",
         (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggr",
+        (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggrTotal",
+        (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))::float as "ggrReal",
+        COALESCE(SUM(t.bet_amount_promo), 0)::float as "bonusBetAmount",
+        COALESCE(SUM(t.win_amount_promo), 0)::float as "bonusWinAmount",
+        COALESCE(MAX(fsagg.freespin_finished_amount), 0)::float as "freespinFinishedAmount",
+        (
+          (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))
+          - COALESCE(MAX(fsagg.freespin_finished_amount), 0)
+        )::float as "ngr",
         CASE
           WHEN COALESCE(SUM(t.bet_amount), 0) = 0 THEN NULL
           ELSE ROUND((((COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0)) / COALESCE(SUM(t.bet_amount), 0)) * 100)::numeric, 2)::float
@@ -477,6 +609,7 @@ export class GamesRepository {
       JOIN player_game_sessions s ON s.id = t.session_id
       JOIN games g ON g.id = s.game_id
       LEFT JOIN game_producers gp ON gp.id = g.producer_id
+      LEFT JOIN (${freespinAggregate}) fsagg ON fsagg.game_id = g.id
       WHERE s.tenant_id = ${tenantId}
         AND t.created_at >= ${dateFrom}
         AND t.created_at <= ${dateTo}
@@ -668,12 +801,17 @@ export class GamesRepository {
       case 'mostPlayedGames':
       case 'worstGgrGames':
       case 'ggr':
+      case 'ggrTotal':
+      case 'ggrReal':
       case 'ngr':
       case 'mgn':
       case 'holdPct':
       case 'avgBet':
       case 'totalBet':
       case 'totalWin':
+      case 'bonusBetAmount':
+      case 'bonusWinAmount':
+      case 'freespinFinishedAmount':
         return this.getGameAggregateItems(
           tenantId,
           metric,
@@ -737,11 +875,13 @@ export class GamesRepository {
           COALESCE(SUM(t.bet_amount), 0)::float as "totalBet",
           COALESCE(SUM(t.win_amount), 0)::float as "totalWin",
           (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggr",
+          (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))::float as "ggrTotal",
+          (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))::float as "ggrReal",
           COALESCE(SUM(t.bet_amount_promo), 0)::float as "bonusBetAmount",
+          COALESCE(SUM(t.win_amount_promo), 0)::float as "bonusWinAmount",
           COALESCE(MAX(fsagg.freespin_finished_amount), 0)::float as "freespinFinishedAmount",
           (
-            (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))
-            - COALESCE(SUM(t.bet_amount_promo), 0)
+            (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))
             - COALESCE(MAX(fsagg.freespin_finished_amount), 0)
           )::float as "ngr",
           CASE
@@ -1011,9 +1151,16 @@ export class GamesRepository {
       totalBet: 'COALESCE(SUM(t.bet_amount), 0)',
       totalWin: 'COALESCE(SUM(t.win_amount), 0)',
       ggr: '(COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))',
+      ggrTotal:
+        '((COALESCE(SUM(t.bet_amount_cash), 0) + COALESCE(SUM(t.bet_amount_promo), 0)) - (COALESCE(SUM(t.win_amount_cash), 0) + COALESCE(SUM(t.win_amount_promo), 0)))',
+      ggrReal:
+        '(COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))',
+      bonusBetAmount: 'COALESCE(SUM(t.bet_amount_promo), 0)',
+      bonusWinAmount: 'COALESCE(SUM(t.win_amount_promo), 0)',
+      freespinFinishedAmount:
+        'COALESCE(MAX(fsagg.freespin_finished_amount), 0)',
       ngr: Prisma.sql`(
-        (COALESCE(SUM(t.bet_amount), 0) - COALESCE(SUM(t.win_amount), 0))
-        - COALESCE(SUM(t.bet_amount_promo), 0)
+        (COALESCE(SUM(t.bet_amount_cash), 0) - COALESCE(SUM(t.win_amount_cash), 0))
         - COALESCE(MAX(fsagg.freespin_finished_amount), 0)
       )`,
       mgn: `CASE
@@ -1048,6 +1195,11 @@ export class GamesRepository {
       totalBet: '"totalBet"',
       totalWin: '"totalWin"',
       ggr: '"ggr"',
+      ggrTotal: '"ggrTotal"',
+      ggrReal: '"ggrReal"',
+      bonusBetAmount: '"bonusBetAmount"',
+      bonusWinAmount: '"bonusWinAmount"',
+      freespinFinishedAmount: '"freespinFinishedAmount"',
       ngr: '"ngr"',
       holdPct: '"holdPct"',
       margin: '"margin"',
@@ -1090,8 +1242,37 @@ export class GamesRepository {
         AND fs.finished_at >= ${dateFrom}
         AND fs.finished_at <= ${dateTo}
         AND fs.finished_amount IS NOT NULL
+        AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
         ${currencyFilter}
       GROUP BY fsg.game_id
+    `;
+  }
+
+  private dashboardFreespinGameCurrencyAggregate(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    currency?: string,
+  ) {
+    const currencyFilter = currency
+      ? Prisma.sql`AND fs.currency = ${currency}`
+      : Prisma.empty;
+
+    return Prisma.sql`
+      SELECT
+        fsg.game_id,
+        fs.currency,
+        COALESCE(SUM(fs.finished_amount), 0)::float AS freespin_finished_amount
+      FROM freespins fs
+      JOIN freespin_games fsg ON fsg.freespin_id = fs.id
+      WHERE fs.tenant_id = ${tenantId}::uuid
+        AND fs.status = 'FINISHED'::"FreespinStatus"
+        AND fs.finished_at >= ${dateFrom}
+        AND fs.finished_at <= ${dateTo}
+        AND fs.finished_amount IS NOT NULL
+        AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
+        ${currencyFilter}
+      GROUP BY fsg.game_id, fs.currency
     `;
   }
 

@@ -101,6 +101,38 @@ export class GamesService {
     return this.gamesRepository.getRolloverMetadata(body);
   }
 
+  getBonusConversionsTotal(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    currency?: string,
+  ) {
+    return this.gamesRepository.getBonusConversionsTotal(
+      tenantId,
+      dateFrom,
+      dateTo,
+      currency,
+    );
+  }
+
+  getBonusConversionsPeriodCurrencySummary(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    granularity: 'day' | 'month',
+    timezone: string,
+    currency?: string,
+  ) {
+    return this.gamesRepository.getBonusConversionsPeriodCurrencySummary(
+      tenantId,
+      dateFrom,
+      dateTo,
+      granularity,
+      timezone,
+      currency,
+    );
+  }
+
   getDemoLauncher(
     gameId: string,
     playerIP: string,
@@ -126,10 +158,7 @@ export class GamesService {
     );
   }
 
-  async getRealLauncher(
-    params: CreateSessionForUserParams,
-    tenantId: string,
-  ) {
+  async getRealLauncher(params: CreateSessionForUserParams, tenantId: string) {
     const player = await this.assertPlayerCanLaunchGames({
       playerId: params.playerId,
       gameIds: [params.gameId],
@@ -595,10 +624,7 @@ export class GamesService {
 
       return created;
     } catch (error) {
-      const status =
-        error instanceof HttpException
-          ? error.getStatus()
-          : 500;
+      const status = error instanceof HttpException ? error.getStatus() : 500;
       const message =
         error instanceof Error ? error.message : 'Error desconocido';
 
@@ -656,9 +682,8 @@ export class GamesService {
       });
       previousPosition = olderCount + 1;
 
-      const removed = await this.gamesRepository.removeFeatureGame(
-        featuredGameId,
-      );
+      const removed =
+        await this.gamesRepository.removeFeatureGame(featuredGameId);
 
       await this.auditService.logSignificantEvent({
         tableName: 'featured_games',
@@ -685,8 +710,7 @@ export class GamesService {
 
       return removed;
     } catch (error) {
-      const status =
-        error instanceof HttpException ? error.getStatus() : 500;
+      const status = error instanceof HttpException ? error.getStatus() : 500;
       const message =
         error instanceof Error ? error.message : 'Error desconocido';
 
@@ -788,8 +812,7 @@ export class GamesService {
 
       return result;
     } catch (error) {
-      const status =
-        error instanceof HttpException ? error.getStatus() : 500;
+      const status = error instanceof HttpException ? error.getStatus() : 500;
       const message =
         error instanceof Error ? error.message : 'Error desconocido';
 

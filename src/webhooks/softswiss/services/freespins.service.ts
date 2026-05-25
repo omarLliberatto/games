@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  Optional,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { FreespinFinishRequest } from '../types/freespins/freespin-finish';
@@ -9,6 +14,8 @@ import { AuditService } from 'src/audit/audit.service';
 
 @Injectable()
 export class FreespinsService {
+  private readonly logger = new Logger(FreespinsService.name);
+
   constructor(
     private walletsService: WalletsInternalService,
     private playersService: PlayersService,
@@ -127,12 +134,19 @@ export class FreespinsService {
       },
     });
 
+    const payoutWalletType = this.resolvePayoutWalletType(
+      walletTx.type,
+      data.issue_id,
+      freespin.playerId,
+    );
+
     await this.prisma.freespin.update({
       where: { id: data.issue_id },
       data: {
         status: 'FINISHED',
         finishedAt: new Date(),
         finishedAmount,
+        payoutWalletType,
         currency,
       },
     });
@@ -181,6 +195,27 @@ export class FreespinsService {
     if (!amount) return null;
     if (!maxPrizeAmount) return amount;
     return amount.gt(maxPrizeAmount) ? maxPrizeAmount : amount;
+  }
+
+  private resolvePayoutWalletType(
+    walletType: string | null | undefined,
+    freespinId: string,
+    playerId: string,
+  ): 'REAL' | 'BONUS' | null {
+    if (walletType === 'BONUS') return 'BONUS';
+    if (
+      walletType === 'REAL' ||
+      walletType === 'REAL_USED' ||
+      walletType === 'REAL_UNUSED'
+    ) {
+      return 'REAL';
+    }
+    // Wallet service returned an unexpected/missing type. Leave the column NULL
+    // so this freespin is excluded from NGR rather than silently counted as REAL.
+    this.logger.warn(
+      `freespin ${freespinId} (player ${playerId}) finished with unknown walletType=${String(walletType)}; payoutWalletType left NULL`,
+    );
+    return null;
   }
 
   private getWalletTransactionId(walletTx: unknown) {

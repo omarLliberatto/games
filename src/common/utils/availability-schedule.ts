@@ -17,11 +17,12 @@ export type AvailabilitySchedule = {
   daysOfWeek?: number[];
   specificDates?: string[];
   timeRange?: { start: string; end: string };
+  dateRange?: { start: string; end: string };
 };
 
 export type EvaluateResult = {
   available: boolean;
-  reason?: 'day_not_allowed' | 'outside_time_range';
+  reason?: 'day_not_allowed' | 'outside_time_range' | 'before_range' | 'after_range';
 };
 
 export function validateScheduleShape(value: unknown): AvailabilitySchedule | null {
@@ -85,7 +86,34 @@ export function validateScheduleShape(value: unknown): AvailabilitySchedule | nu
     result.timeRange = { start: tr.start, end: tr.end };
   }
 
-  if (result.daysOfWeek === undefined && result.specificDates === undefined && result.timeRange === undefined) {
+  if (raw.dateRange !== undefined && raw.dateRange !== null) {
+    if (typeof raw.dateRange !== 'object' || Array.isArray(raw.dateRange)) {
+      throw new Error('availabilitySchedule.dateRange must be an object.');
+    }
+    const dr = raw.dateRange as Record<string, unknown>;
+    for (const key of ['start', 'end'] as const) {
+      const val = dr[key];
+      if (typeof val !== 'string' || !YYYY_MM_DD_PATTERN.test(val)) {
+        throw new Error(`availabilitySchedule.dateRange.${key} must match YYYY-MM-DD.`);
+      }
+      const [y, m, d] = val.split('-').map(Number);
+      const probe = new Date(Date.UTC(y, m - 1, d));
+      if (probe.getUTCFullYear() !== y || probe.getUTCMonth() !== m - 1 || probe.getUTCDate() !== d) {
+        throw new Error(`availabilitySchedule.dateRange.${key} is not a real date: ${val}`);
+      }
+    }
+    if ((dr.start as string) > (dr.end as string)) {
+      throw new Error('availabilitySchedule.dateRange.start must be <= end.');
+    }
+    result.dateRange = { start: dr.start as string, end: dr.end as string };
+  }
+
+  if (
+    result.daysOfWeek === undefined &&
+    result.specificDates === undefined &&
+    result.timeRange === undefined &&
+    result.dateRange === undefined
+  ) {
     return null;
   }
 
@@ -124,6 +152,11 @@ export function evaluateSchedule(
   if (!schedule) return { available: true };
 
   const { dayOfWeek, dateString, minutes } = getZonedParts(now, timezone);
+
+  if (schedule.dateRange) {
+    if (dateString < schedule.dateRange.start) return { available: false, reason: 'before_range' };
+    if (dateString > schedule.dateRange.end) return { available: false, reason: 'after_range' };
+  }
 
   const hasDayList = schedule.daysOfWeek && schedule.daysOfWeek.length > 0;
   const hasDateList = schedule.specificDates && schedule.specificDates.length > 0;
@@ -177,9 +210,16 @@ export function describeScheduleForPlayer(schedule: AvailabilitySchedule | null 
 
   let base: string;
   if (parts.length === 0) {
-    base = 'Esta promoción no está disponible en este momento.';
+    if (schedule.dateRange) {
+      base = `Esta promoción solo está disponible entre el ${formatDateEs(schedule.dateRange.start)} y el ${formatDateEs(schedule.dateRange.end)}`;
+    } else {
+      base = 'Esta promoción no está disponible en este momento.';
+    }
   } else {
     base = `Esta promoción solo está disponible ${parts.join(', y ')}`;
+    if (schedule.dateRange) {
+      base += `, entre el ${formatDateEs(schedule.dateRange.start)} y el ${formatDateEs(schedule.dateRange.end)}`;
+    }
   }
 
   if (schedule.timeRange) {

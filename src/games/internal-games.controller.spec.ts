@@ -1,5 +1,4 @@
 import { SKIP_PLAYER_BLOCKED_GUARD_KEY } from '@common/guards/player-blocked.guard';
-import { InternalServerErrorException } from '@nestjs/common';
 
 import { InternalGamesController } from './internal-games.controller';
 
@@ -150,22 +149,41 @@ describe('InternalGamesController', () => {
     expect(result.period.effective.dateFrom).toBe('2026-06-01T00:00:00.000Z');
   });
 
-  it('fails fast with 500 when the cutoff env var is missing', async () => {
+  it('passes through the full requested range when the cutoff env var is missing (staging/dev)', async () => {
+    const prisma = {
+      gameSessionTransaction: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest.fn().mockResolvedValue([]),
+    };
     const controller = new InternalGamesController(
-      {} as any,
-      {} as any,
+      prisma as any,
+      gamesService as any,
       buildConfigService(undefined),
     );
 
-    await expect(
-      controller.getTotalGamingActivitySource(
-        '11111111-1111-1111-1111-111111111111',
-        '2026-05-01T00:00:00.000Z',
-        '2026-05-25T00:00:00.000Z',
-        'UTC',
-        'day',
-        'USD',
-      ),
-    ).rejects.toBeInstanceOf(InternalServerErrorException);
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-05-01T00:00:00.000Z',
+      '2026-05-25T00:00:00.000Z',
+      'UTC',
+      'day',
+      'USD',
+    );
+
+    expect(result.dateFrom).toBe('2026-05-01T00:00:00.000Z');
+    expect(result.period).toEqual({
+      requested: {
+        dateFrom: '2026-05-01T00:00:00.000Z',
+        dateTo: '2026-05-25T00:00:00.000Z',
+      },
+      effective: {
+        dateFrom: '2026-05-01T00:00:00.000Z',
+        dateTo: '2026-05-25T00:00:00.000Z',
+      },
+      cashPromoCutoff: null,
+    });
+    expect(result.warnings).toEqual([]);
   });
 });

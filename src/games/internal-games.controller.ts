@@ -4,6 +4,7 @@ import {
   Controller,
   Get,
   InternalServerErrorException,
+  Logger,
   Param,
   ParseUUIDPipe,
   Post,
@@ -38,6 +39,9 @@ import { Public } from 'src/submodules/sm-play-common';
 @Public()
 @UseGuards(ApiKeyGuard)
 export class InternalGamesController {
+  private readonly logger = new Logger(InternalGamesController.name);
+  private cutoffWarningLogged = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly gamesService: GamesService,
@@ -287,7 +291,7 @@ export class InternalGamesController {
     }
 
     const warnings: string[] = [];
-    if (cutoffResult.clamped) {
+    if (cutoffResult.clamped && cutoffResult.cutoff) {
       warnings.push(
         `cash/promo data is only available from ${cutoffResult.cutoff.toISOString()}; effective dateFrom was advanced from the requested ${requestedDateFrom.toISOString()}`,
       );
@@ -297,7 +301,8 @@ export class InternalGamesController {
       tenantId,
       // Preserve the originally requested range so the report consumer can
       // tell when the cutoff trimmed the window; `effective.dateFrom` is what
-      // the totals actually cover.
+      // the totals actually cover. `cashPromoCutoff` is null when no cutoff
+      // is configured (staging/dev).
       period: {
         requested: {
           dateFrom: requestedDateFrom.toISOString(),
@@ -307,7 +312,7 @@ export class InternalGamesController {
           dateFrom: effectiveDateFrom.toISOString(),
           dateTo: dateTo.toISOString(),
         },
-        cashPromoCutoff: cutoffResult.cutoff.toISOString(),
+        cashPromoCutoff: cutoffResult.cutoff?.toISOString() ?? null,
       },
       // Legacy top-level fields — kept for backwards compatibility but they
       // now mirror `period.effective`. Prefer the `period` block for new code.
@@ -352,8 +357,16 @@ export class InternalGamesController {
   private applyCashPromoCutoff(
     dateFrom: Date,
     dateTo: Date,
-  ): { effectiveDateFrom: Date; cutoff: Date; clamped: boolean } {
+  ): { effectiveDateFrom: Date; cutoff: Date | null; clamped: boolean } {
     const cutoff = this.getCashPromoCutoffDate();
+
+    // No cutoff configured (typical in staging/dev): pass through without
+    // clamping. The report still runs but does not protect against silent
+    // subreporting of pre-deploy data — that's a prod-only concern.
+    if (!cutoff) {
+      return { effectiveDateFrom: dateFrom, cutoff: null, clamped: false };
+    }
+
     const clamped = dateFrom.getTime() < cutoff.getTime();
     const effectiveDateFrom = clamped ? cutoff : dateFrom;
 
@@ -366,20 +379,23 @@ export class InternalGamesController {
     return { effectiveDateFrom, cutoff, clamped };
   }
 
-  private getCashPromoCutoffDate(): Date {
-    // Joi validation at boot guarantees this is set and ISO-parseable; this is a
-    // defensive guard against config-loading regressions, hence the 500 (server
-    // misconfiguration) rather than a 400 (client error).
+  private getCashPromoCutoffDate(): Date | null {
     const raw = this.configService.get<string>('GLI_CASH_PROMO_CUTOFF_DATE');
 
     if (!raw) {
-      throw new InternalServerErrorException(
-        'GLI_CASH_PROMO_CUTOFF_DATE is not configured',
-      );
+      if (!this.cutoffWarningLogged) {
+        this.logger.warn(
+          'GLI_CASH_PROMO_CUTOFF_DATE is not set; total-gaming-activity reports will not protect against pre-deploy data being reported as zero real GGR. Set this env var in prod.',
+        );
+        this.cutoffWarningLogged = true;
+      }
+      return null;
     }
 
     const date = new Date(raw);
     if (Number.isNaN(date.getTime())) {
+      // The value is configured but unparseable — that *is* a config error, so
+      // surface it as 500 rather than silently ignoring it.
       throw new InternalServerErrorException(
         'GLI_CASH_PROMO_CUTOFF_DATE is not a valid ISO date',
       );

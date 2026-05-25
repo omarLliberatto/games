@@ -1,4 +1,4 @@
-import { ClientType } from '@prisma/client';
+import { ClientType, Prisma } from '@prisma/client';
 
 import { GamesRepository } from './games.repository';
 
@@ -23,6 +23,13 @@ describe('GamesRepository', () => {
       },
       gameSessionTransaction: {
         aggregate: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+        create: jest.fn(),
+      },
+      freespin: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
       },
       $queryRaw: jest.fn(),
       $transaction: jest.fn((operations: Array<Promise<unknown>>) =>
@@ -45,6 +52,7 @@ describe('GamesRepository', () => {
       getBonusConversionsSummary: jest
         .fn()
         .mockResolvedValue({ data: [], totalAmount: 0 }),
+      getWalletById: jest.fn(),
     };
 
     const repository = new GamesRepository(
@@ -175,6 +183,100 @@ describe('GamesRepository', () => {
       rolloverConvertedAmount: 0,
       ngr: 250,
     });
+  });
+
+  it('merges finished freespins into player game history without creating game transactions', async () => {
+    const { repository, prisma, walletsService } = createRepository();
+    walletsService.getWalletById.mockResolvedValue({ type: 'REAL' });
+    const gameTransaction = {
+      id: 'tx-1',
+      roundId: 'round-1',
+      externalId: 'external-tx-1',
+      type: 'BET',
+      status: 'OK',
+      walletId: 'wallet-1',
+      currency: 'PYG',
+      betAmount: new Prisma.Decimal('5000'),
+      winAmount: new Prisma.Decimal('0'),
+      balanceBefore: new Prisma.Decimal('10000'),
+      balanceAfter: new Prisma.Decimal('5000'),
+      betAmountCash: new Prisma.Decimal('5000'),
+      betAmountPromo: new Prisma.Decimal('0'),
+      winAmountCash: new Prisma.Decimal('0'),
+      winAmountPromo: new Prisma.Decimal('0'),
+      isJackpot: false,
+      jackpotAmount: new Prisma.Decimal('0'),
+      sessionId: 'session-1',
+      session: {
+        playerId: 'player-1',
+        game: {
+          id: 'game-1',
+          title: 'Slot Game',
+          category: 'slots',
+          producer: { name: 'Provider' },
+        },
+      },
+      createdAt: new Date('2026-05-20T10:00:00.000Z'),
+      updatedAt: new Date('2026-05-20T10:00:00.000Z'),
+    };
+    const freespin = {
+      id: 'free-1',
+      playerId: 'player-1',
+      currency: 'PYG',
+      finishedAmount: new Prisma.Decimal('7500'),
+      payoutWalletType: 'REAL',
+      finishedAt: new Date('2026-05-20T11:00:00.000Z'),
+      games: [
+        {
+          game: {
+            id: 'game-1',
+            title: 'Slot Game',
+            category: 'slots',
+            producer: { name: 'Provider' },
+          },
+        },
+      ],
+    };
+
+    prisma.gameSessionTransaction.findMany.mockResolvedValue([gameTransaction]);
+    prisma.gameSessionTransaction.count.mockResolvedValue(1);
+    prisma.freespin.findMany.mockResolvedValue([freespin]);
+    prisma.freespin.count.mockResolvedValue(1);
+
+    const result = await repository.getPlayerTransactions(
+      'player-1',
+      'tenant-1',
+      { page: 1, limit: 10 } as any,
+    );
+
+    expect(prisma.gameSessionTransaction.create).not.toHaveBeenCalled();
+    expect(result.total).toBe(2);
+    expect(result.data).toEqual([
+      expect.objectContaining({
+        id: 'freespin:free-1',
+        source: 'FREESPIN',
+        type: 'WIN',
+        winAmount: freespin.finishedAmount,
+        betAmount: '0',
+      }),
+      expect.objectContaining({
+        id: 'tx-1',
+        source: 'GAME',
+      }),
+    ]);
+  });
+
+  it('excludes freespins from player game history when filtering only bets', async () => {
+    const { repository, prisma } = createRepository();
+
+    await repository.getPlayerTransactions('player-1', 'tenant-1', {
+      page: 1,
+      limit: 10,
+      types: ['BET'],
+    } as any);
+
+    expect(prisma.freespin.findMany).not.toHaveBeenCalled();
+    expect(prisma.freespin.count).not.toHaveBeenCalled();
   });
 
   it('excludes featured games without treating them as blocked', async () => {

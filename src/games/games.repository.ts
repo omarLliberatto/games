@@ -20,7 +20,13 @@ import {
 } from './dtos/game.response';
 import { PaginatedGamesDto } from './dtos/paginated-games.dto';
 import { PaginateResult } from '@common/types/pagination.types';
-import { GameCategory, Prisma, TransactionStatus } from '@prisma/client';
+import {
+  FreespinStatus,
+  GameCategory,
+  Prisma,
+  SessionTransactionType,
+  TransactionStatus,
+} from '@prisma/client';
 import { GetCategoriesListDto } from './dtos/get-categories-list.dto';
 import { CreatePlayerGameRestrictionDto } from './dtos/create-player-game-restriction.dto';
 import { CreatePlayerProducerRestrictionDto } from './dtos/create-player-producer-restriction.dto';
@@ -2057,29 +2063,55 @@ export class GamesRepository {
       tenantId,
       filters,
     );
+    const freespinWhere = this.buildPlayerFreespinTransactionsWhere(
+      playerId,
+      tenantId,
+      filters,
+    );
 
     const skip = (page - 1) * limit;
+    const take = skip + limit;
 
-    const [transactions, total] = await this.prisma.$transaction([
-      this.prisma.gameSessionTransaction.findMany({
-        where,
-        include: this.getPlayerTransactionsInclude(),
-        orderBy: {
-          createdAt: 'desc',
-        },
-        skip,
-        take: limit,
-      }),
-      this.prisma.gameSessionTransaction.count({ where }),
-    ]);
+    const [transactions, transactionTotal, freespins, freespinTotal] =
+      await Promise.all([
+        this.prisma.gameSessionTransaction.findMany({
+          where,
+          include: this.getPlayerTransactionsInclude(),
+          orderBy: {
+            createdAt: 'desc',
+          },
+          take,
+        }),
+        this.prisma.gameSessionTransaction.count({ where }),
+        freespinWhere
+          ? this.prisma.freespin.findMany({
+              where: freespinWhere,
+              include: this.getPlayerFreespinTransactionsInclude(),
+              orderBy: { finishedAt: 'desc' },
+              take,
+            })
+          : Promise.resolve([]),
+        freespinWhere
+          ? this.prisma.freespin.count({ where: freespinWhere })
+          : Promise.resolve(0),
+      ]);
 
     const walletTypesById = await this.getWalletTypesByIds(
       transactions.map((transaction) => transaction.walletId),
     );
+    const mappedTransactions = this.mapPlayerTransactions(
+      transactions,
+      walletTypesById,
+    );
+    const mappedFreespins = this.mapPlayerFreespinTransactions(freespins);
 
     return {
-      data: this.mapPlayerTransactions(transactions, walletTypesById),
-      total,
+      data: this.paginateMergedPlayerTransactions(
+        [...mappedTransactions, ...mappedFreespins],
+        skip,
+        limit,
+      ),
+      total: transactionTotal + freespinTotal,
       page,
       limit,
     };
@@ -2387,20 +2419,37 @@ export class GamesRepository {
       tenantId,
       filters,
     );
+    const freespinWhere = this.buildPlayerFreespinTransactionsWhere(
+      playerId,
+      tenantId,
+      filters,
+    );
 
-    const transactions = await this.prisma.gameSessionTransaction.findMany({
-      where,
-      include: this.getPlayerTransactionsInclude(),
-      orderBy: {
-        createdAt: 'desc',
-      },
-    });
+    const [transactions, freespins] = await Promise.all([
+      this.prisma.gameSessionTransaction.findMany({
+        where,
+        include: this.getPlayerTransactionsInclude(),
+        orderBy: {
+          createdAt: 'desc',
+        },
+      }),
+      freespinWhere
+        ? this.prisma.freespin.findMany({
+            where: freespinWhere,
+            include: this.getPlayerFreespinTransactionsInclude(),
+            orderBy: { finishedAt: 'desc' },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const walletTypesById = await this.getWalletTypesByIds(
       transactions.map((transaction) => transaction.walletId),
     );
 
-    return this.mapPlayerTransactions(transactions, walletTypesById);
+    return this.sortPlayerTransactionsByDate([
+      ...this.mapPlayerTransactions(transactions, walletTypesById),
+      ...this.mapPlayerFreespinTransactions(freespins),
+    ]);
   }
 
   async getPlayerPromoTransactionsExport(
@@ -2463,6 +2512,40 @@ export class GamesRepository {
     return where;
   }
 
+  private buildPlayerFreespinTransactionsWhere(
+    playerId: string,
+    tenantId: string,
+    filters: GetPlayerTransactionsDto,
+  ): Prisma.FreespinWhereInput | null {
+    const { currency, dateFrom, dateTo, types, gameId } = filters;
+
+    if (types?.length && !types.includes(SessionTransactionType.WIN)) {
+      return null;
+    }
+
+    const where: Prisma.FreespinWhereInput = {
+      playerId,
+      tenantId,
+      status: FreespinStatus.FINISHED,
+      finishedAmount: { not: null },
+      finishedAt: {
+        not: null,
+        ...(dateFrom ? { gte: dateFrom } : {}),
+        ...(dateTo ? { lte: dateTo } : {}),
+      },
+    };
+
+    if (currency) {
+      where.currency = currency;
+    }
+
+    if (gameId) {
+      where.games = { some: { gameId } };
+    }
+
+    return where;
+  }
+
   private buildPlayerGameSessionsWhere(
     playerId: string,
     tenantId: string,
@@ -2517,6 +2600,28 @@ export class GamesRepository {
     };
   }
 
+  private getPlayerFreespinTransactionsInclude() {
+    return {
+      games: {
+        take: 1,
+        select: {
+          game: {
+            select: {
+              id: true,
+              title: true,
+              category: true,
+              producer: {
+                select: {
+                  name: true,
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+  }
+
   private getPlayerGameSessionsInclude() {
     return {
       game: {
@@ -2543,6 +2648,7 @@ export class GamesRepository {
       roundId: transaction.roundId,
       externalId: transaction.externalId,
       type: transaction.type,
+      source: 'GAME',
       status: transaction.status,
       walletId: transaction.walletId,
       walletType: walletTypesById?.get(transaction.walletId) ?? null,
@@ -2570,6 +2676,67 @@ export class GamesRepository {
       createdAt: transaction.createdAt,
       updatedAt: transaction.updatedAt,
     }));
+  }
+
+  private mapPlayerFreespinTransactions(freespins: any[]) {
+    return freespins.map((freespin) => {
+      const game = freespin.games?.[0]?.game;
+      const id = `freespin:${freespin.id}`;
+      const amount = freespin.finishedAmount ?? '0';
+
+      return {
+        id,
+        roundId: id,
+        externalId: id,
+        type: SessionTransactionType.WIN,
+        source: 'FREESPIN',
+        status: TransactionStatus.OK,
+        walletId: 'NOT-APPLICABLE',
+        walletType: freespin.payoutWalletType ?? null,
+        currency: freespin.currency ?? '',
+        betAmount: '0',
+        winAmount: amount,
+        balanceBefore: null,
+        balanceAfter: null,
+        betAmountCash: '0',
+        betAmountPromo: '0',
+        winAmountCash: '0',
+        winAmountPromo: '0',
+        isJackpot: false,
+        jackpotAmount: '0',
+        sessionId: null,
+        playerId: freespin.playerId,
+        game: game
+          ? {
+              id: game.id,
+              title: game.title,
+              category: game.category,
+              producerName: game.producer?.name,
+            }
+          : null,
+        createdAt: freespin.finishedAt,
+        updatedAt: freespin.finishedAt,
+      };
+    });
+  }
+
+  private paginateMergedPlayerTransactions(
+    transactions: any[],
+    skip: number,
+    limit: number,
+  ) {
+    return this.sortPlayerTransactionsByDate(transactions).slice(
+      skip,
+      skip + limit,
+    );
+  }
+
+  private sortPlayerTransactionsByDate(transactions: any[]) {
+    return transactions.sort((a, b) => {
+      const bTime = new Date(b.createdAt).getTime();
+      const aTime = new Date(a.createdAt).getTime();
+      return bTime - aTime;
+    });
   }
 
   private mapPlayerGameSessions(sessions: any[]) {

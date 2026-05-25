@@ -83,9 +83,42 @@ describe('GamesController', () => {
     );
     expect(res.send).toHaveBeenCalledWith(
       [
-        'Fecha/Hora,Tenant,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
-        '01/04/2026 12:30,tenant-abc,Lucky Seven,10,25,20,100,120,USD',
-        '01/04/2026 12:00,tenant-abc,Lucky Seven,10,0,-10,100,90,USD',
+        'Fecha/Hora,Tenant,Origen,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
+        '01/04/2026 12:30,tenant-abc,Juego,Lucky Seven,10,25,20,100,120,USD',
+        '01/04/2026 12:00,tenant-abc,Juego,Lucky Seven,10,0,-10,100,90,USD',
+      ].join('\n'),
+    );
+  });
+
+  it('exports freespin history rows with source and empty balances', async () => {
+    (gamesService.getPlayerTransactionsExport as jest.Mock).mockResolvedValue([
+      {
+        balanceAfter: null,
+        balanceBefore: null,
+        betAmount: '0',
+        createdAt: new Date('2026-04-01T12:30:00.000Z'),
+        currency: 'USD',
+        game: { title: 'Lucky Seven' },
+        jackpotAmount: '0',
+        source: 'FREESPIN',
+        type: 'WIN',
+        winAmount: new Decimal('20.00'),
+      },
+    ]);
+
+    const res = createResponseMock();
+
+    await controller.exportPlayerTransactionsCsv(
+      '58c8277e-ef0f-4ea9-b36d-48a58e5b7677',
+      'tenant-abc',
+      {} as any,
+      res as any,
+    );
+
+    expect(res.send).toHaveBeenCalledWith(
+      [
+        'Fecha/Hora,Tenant,Origen,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
+        '01/04/2026 12:30,tenant-abc,Free Spin,Lucky Seven,0,20,20,,,USD',
       ].join('\n'),
     );
   });
@@ -105,7 +138,7 @@ describe('GamesController', () => {
     );
 
     expect(res.send).toHaveBeenCalledWith(
-      'Fecha/Hora,Tenant,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
+      'Fecha/Hora,Tenant,Origen,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
     );
   });
 

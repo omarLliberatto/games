@@ -848,6 +848,7 @@ export class GamesController {
     const headers = [
       'Fecha/Hora',
       'Tenant',
+      'Origen',
       'Juego',
       'Apuesta',
       'Ganancia total',
@@ -860,12 +861,17 @@ export class GamesController {
     const rows = transactions.map((transaction) => [
       this.formatCsvDateTime(transaction.createdAt),
       tenantId,
+      transaction.source === 'FREESPIN' ? 'Free Spin' : 'Juego',
       transaction.game?.title,
       this.toDecimal(transaction.betAmount).toString(),
       this.getCasinoTransactionTotalWin(transaction),
       this.getCasinoTransactionNetWin(transaction),
-      this.toDecimal(transaction.balanceBefore).toString(),
-      this.toDecimal(transaction.balanceAfter).toString(),
+      transaction.source === 'FREESPIN'
+        ? ''
+        : this.toDecimal(transaction.balanceBefore).toString(),
+      transaction.source === 'FREESPIN'
+        ? ''
+        : this.toDecimal(transaction.balanceAfter).toString(),
       transaction.currency ?? '',
     ]);
 

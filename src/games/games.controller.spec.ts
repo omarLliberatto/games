@@ -90,11 +90,11 @@ describe('GamesController', () => {
     );
   });
 
-  it('exports freespin history rows with source and empty balances', async () => {
+  it('exports freespin history rows with source and balances', async () => {
     (gamesService.getPlayerTransactionsExport as jest.Mock).mockResolvedValue([
       {
-        balanceAfter: null,
-        balanceBefore: null,
+        balanceAfter: new Decimal('120.00'),
+        balanceBefore: new Decimal('100.00'),
         betAmount: '0',
         createdAt: new Date('2026-04-01T12:30:00.000Z'),
         currency: 'USD',
@@ -118,7 +118,7 @@ describe('GamesController', () => {
     expect(res.send).toHaveBeenCalledWith(
       [
         'Fecha/Hora,Tenant,Origen,Juego,Apuesta,Ganancia total,Ganancias,Saldo Antes,Saldo despues,Moneda',
-        '01/04/2026 12:30,tenant-abc,Free Spin,Lucky Seven,0,20,20,,,USD',
+        '01/04/2026 12:30,tenant-abc,Free Spin,Lucky Seven,0,20,20,100,120,USD',
       ].join('\n'),
     );
   });

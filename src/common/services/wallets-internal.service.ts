@@ -18,6 +18,14 @@ export type WalletTransactionResponse = {
   id: string;
   type?: string;
 };
+export type WalletReferenceTransactionResponse = {
+  referenceId: string;
+  walletId: string;
+  walletType: string;
+  currency: string;
+  balanceBefore: string;
+  balanceAfter: string;
+};
 export type WalletDetailsResponse = {
   id: string;
   type: string;
@@ -94,6 +102,26 @@ export class WalletsInternalService extends HttpService {
   async getWalletById(walletId: string) {
     const { data } = await this.axiosRef.get<WalletDetailsResponse>(
       `/internal/wallets/${walletId}`,
+      { headers: this.getInternalHeaders() },
+    );
+
+    return data;
+  }
+
+  async getTransactionsByReferenceIds(
+    referenceIds: string[],
+    tenantId?: string,
+  ) {
+    if (referenceIds.length === 0) return [];
+
+    const { data } = await this.axiosRef.post<
+      WalletReferenceTransactionResponse[]
+    >(
+      '/internal/transactions/by-reference-ids',
+      {
+        referenceIds,
+        ...(tenantId ? { tenantId } : {}),
+      },
       { headers: this.getInternalHeaders() },
     );
 

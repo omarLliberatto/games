@@ -53,6 +53,7 @@ describe('GamesRepository', () => {
         .fn()
         .mockResolvedValue({ data: [], totalAmount: 0 }),
       getWalletById: jest.fn(),
+      getTransactionsByReferenceIds: jest.fn().mockResolvedValue([]),
     };
 
     const repository = new GamesRepository(
@@ -188,6 +189,16 @@ describe('GamesRepository', () => {
   it('merges finished freespins into player game history without creating game transactions', async () => {
     const { repository, prisma, walletsService } = createRepository();
     walletsService.getWalletById.mockResolvedValue({ type: 'REAL' });
+    walletsService.getTransactionsByReferenceIds.mockResolvedValue([
+      {
+        referenceId: 'free-1',
+        walletId: 'wallet-free-1',
+        walletType: 'REAL',
+        currency: 'PYG',
+        balanceBefore: '5000',
+        balanceAfter: '12500',
+      },
+    ]);
     const gameTransaction = {
       id: 'tx-1',
       roundId: 'round-1',
@@ -258,6 +269,9 @@ describe('GamesRepository', () => {
         type: 'WIN',
         winAmount: freespin.finishedAmount,
         betAmount: '0',
+        balanceBefore: '5000',
+        balanceAfter: '12500',
+        walletId: 'wallet-free-1',
       }),
       expect.objectContaining({
         id: 'tx-1',

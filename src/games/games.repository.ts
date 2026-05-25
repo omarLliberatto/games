@@ -2099,11 +2099,19 @@ export class GamesRepository {
     const walletTypesById = await this.getWalletTypesByIds(
       transactions.map((transaction) => transaction.walletId),
     );
+    const freespinWalletTransactions =
+      await this.getFreespinWalletTransactionsByReferenceId(
+        freespins,
+        tenantId,
+      );
     const mappedTransactions = this.mapPlayerTransactions(
       transactions,
       walletTypesById,
     );
-    const mappedFreespins = this.mapPlayerFreespinTransactions(freespins);
+    const mappedFreespins = this.mapPlayerFreespinTransactions(
+      freespins,
+      freespinWalletTransactions,
+    );
 
     return {
       data: this.paginateMergedPlayerTransactions(
@@ -2445,10 +2453,18 @@ export class GamesRepository {
     const walletTypesById = await this.getWalletTypesByIds(
       transactions.map((transaction) => transaction.walletId),
     );
+    const freespinWalletTransactions =
+      await this.getFreespinWalletTransactionsByReferenceId(
+        freespins,
+        tenantId,
+      );
 
     return this.sortPlayerTransactionsByDate([
       ...this.mapPlayerTransactions(transactions, walletTypesById),
-      ...this.mapPlayerFreespinTransactions(freespins),
+      ...this.mapPlayerFreespinTransactions(
+        freespins,
+        freespinWalletTransactions,
+      ),
     ]);
   }
 
@@ -2678,11 +2694,17 @@ export class GamesRepository {
     }));
   }
 
-  private mapPlayerFreespinTransactions(freespins: any[]) {
+  private mapPlayerFreespinTransactions(
+    freespins: any[],
+    walletTransactionsByReferenceId = new Map<string, any>(),
+  ) {
     return freespins.map((freespin) => {
       const game = freespin.games?.[0]?.game;
       const id = `freespin:${freespin.id}`;
       const amount = freespin.finishedAmount ?? '0';
+      const walletTransaction = walletTransactionsByReferenceId.get(
+        freespin.id,
+      );
 
       return {
         id,
@@ -2691,13 +2713,14 @@ export class GamesRepository {
         type: SessionTransactionType.WIN,
         source: 'FREESPIN',
         status: TransactionStatus.OK,
-        walletId: 'NOT-APPLICABLE',
-        walletType: freespin.payoutWalletType ?? null,
-        currency: freespin.currency ?? '',
+        walletId: walletTransaction?.walletId ?? 'NOT-APPLICABLE',
+        walletType:
+          walletTransaction?.walletType ?? freespin.payoutWalletType ?? null,
+        currency: freespin.currency ?? walletTransaction?.currency ?? '',
         betAmount: '0',
         winAmount: amount,
-        balanceBefore: null,
-        balanceAfter: null,
+        balanceBefore: walletTransaction?.balanceBefore ?? null,
+        balanceAfter: walletTransaction?.balanceAfter ?? null,
         betAmountCash: '0',
         betAmountPromo: '0',
         winAmountCash: '0',
@@ -2718,6 +2741,37 @@ export class GamesRepository {
         updatedAt: freespin.finishedAt,
       };
     });
+  }
+
+  private async getFreespinWalletTransactionsByReferenceId(
+    freespins: any[],
+    tenantId: string,
+  ) {
+    const referenceIds = freespins
+      .map((freespin) => freespin.id)
+      .filter(Boolean);
+
+    if (referenceIds.length === 0) return new Map<string, any>();
+
+    try {
+      const transactions =
+        await this.walletsService.getTransactionsByReferenceIds(
+          referenceIds,
+          tenantId,
+        );
+
+      return new Map(
+        transactions
+          .filter((transaction) => transaction.referenceId)
+          .map((transaction) => [transaction.referenceId, transaction]),
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to resolve freespin wallet transactions: ${message}`,
+      );
+      return new Map<string, any>();
+    }
   }
 
   private paginateMergedPlayerTransactions(

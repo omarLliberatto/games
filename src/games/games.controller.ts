@@ -866,10 +866,10 @@ export class GamesController {
       this.toDecimal(transaction.betAmount).toString(),
       this.getCasinoTransactionTotalWin(transaction),
       this.getCasinoTransactionNetWin(transaction),
-      transaction.source === 'FREESPIN'
+      transaction.source === 'FREESPIN' && transaction.balanceBefore == null
         ? ''
         : this.toDecimal(transaction.balanceBefore).toString(),
-      transaction.source === 'FREESPIN'
+      transaction.source === 'FREESPIN' && transaction.balanceAfter == null
         ? ''
         : this.toDecimal(transaction.balanceAfter).toString(),
       transaction.currency ?? '',

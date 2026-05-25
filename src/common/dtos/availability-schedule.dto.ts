@@ -12,16 +12,6 @@ export class AvailabilityTimeRangeDto {
   end: string;
 }
 
-export class AvailabilityDateRangeDto {
-  @ApiPropertyOptional({ description: 'Fecha desde (YYYY-MM-DD, TZ del tenant).', example: '2026-06-01' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  start: string;
-
-  @ApiPropertyOptional({ description: 'Fecha hasta (YYYY-MM-DD, TZ del tenant, inclusivo).', example: '2026-08-30' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  end: string;
-}
-
 export class AvailabilityScheduleDto {
   @ApiPropertyOptional({
     description: 'Días de la semana habilitados (0=Domingo .. 6=Sábado). Vacío = todos.',
@@ -51,11 +41,4 @@ export class AvailabilityScheduleDto {
   @ValidateNested()
   @Type(() => AvailabilityTimeRangeDto)
   timeRange?: AvailabilityTimeRangeDto;
-
-  @ApiPropertyOptional({ type: AvailabilityDateRangeDto })
-  @IsOptional()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => AvailabilityDateRangeDto)
-  dateRange?: AvailabilityDateRangeDto;
 }

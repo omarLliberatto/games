@@ -187,6 +187,110 @@ describe('InternalGamesController', () => {
     expect(result.warnings).toEqual([]);
   });
 
+  it('falls back to legacy total amounts when the cutoff env var is missing', async () => {
+    const prisma = {
+      gameSessionTransaction: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            createdAt: new Date('2026-05-20T12:00:00.000Z'),
+            currency: 'ARS',
+            betAmount: 1000,
+            betAmountCash: 0,
+            betAmountPromo: 0,
+            winAmount: 250,
+            winAmountCash: 0,
+            winAmountPromo: 0,
+            type: 'BET',
+            session: {
+              playerId: 'player-1',
+            },
+          },
+        ]),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest.fn().mockResolvedValue([]),
+    };
+    const controller = new InternalGamesController(
+      prisma as any,
+      gamesService as any,
+      buildConfigService(undefined),
+    );
+
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-05-01T00:00:00.000Z',
+      '2026-05-25T00:00:00.000Z',
+      'UTC',
+      'day',
+      'ARS',
+    );
+
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        date: '2026-05-20',
+        currency: 'ARS',
+        totalRealBetAmount: 1000,
+        totalRealWinAmount: 250,
+        totalRealGgr: 750,
+        totalRealNgr: 750,
+      }),
+    ]);
+  });
+
+  it('does not fall back to total amounts when the cutoff env var is configured', async () => {
+    const prisma = {
+      gameSessionTransaction: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            createdAt: new Date('2026-05-24T12:00:00.000Z'),
+            currency: 'ARS',
+            betAmount: 1000,
+            betAmountCash: 0,
+            betAmountPromo: 0,
+            winAmount: 250,
+            winAmountCash: 0,
+            winAmountPromo: 0,
+            type: 'BET',
+            session: {
+              playerId: 'player-1',
+            },
+          },
+        ]),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest.fn().mockResolvedValue([]),
+    };
+    const controller = new InternalGamesController(
+      prisma as any,
+      gamesService as any,
+      buildConfigService('2026-05-24T00:00:00.000Z'),
+    );
+
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-05-24T00:00:00.000Z',
+      '2026-05-25T00:00:00.000Z',
+      'UTC',
+      'day',
+      'ARS',
+    );
+
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        date: '2026-05-24',
+        currency: 'ARS',
+        totalRealBetAmount: 0,
+        totalRealWinAmount: 0,
+        totalRealGgr: 0,
+        totalRealNgr: 0,
+      }),
+    ]);
+  });
+
   it('keeps the GLI report available when the optional freespins source fails', async () => {
     const prisma = {
       gameSessionTransaction: { findMany: jest.fn().mockResolvedValue([]) },

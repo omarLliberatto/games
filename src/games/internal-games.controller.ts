@@ -122,6 +122,7 @@ export class InternalGamesController {
     const requestedDateFrom = dateFrom;
     const cutoffResult = this.applyCashPromoCutoff(dateFrom, dateTo);
     const effectiveDateFrom = cutoffResult.effectiveDateFrom;
+    const allowLegacyAmountFallback = !cutoffResult.cutoff;
 
     const [transactions, freespins, rolloverRows] = await Promise.all([
       this.prisma.gameSessionTransaction.findMany({
@@ -212,11 +213,13 @@ export class InternalGamesController {
         transaction.betAmount,
         transaction.betAmountCash,
         transaction.betAmountPromo,
+        allowLegacyAmountFallback,
       );
       const winAmount = this.resolveRealAmount(
         transaction.winAmount,
         transaction.winAmountCash,
         transaction.winAmountPromo,
+        allowLegacyAmountFallback,
       );
 
       current.totalRealBetAmount += betAmount;
@@ -344,10 +347,15 @@ export class InternalGamesController {
     totalAmount: unknown,
     cashAmount: unknown,
     promoAmount: unknown,
+    allowLegacyAmountFallback: boolean,
   ): number {
-    void totalAmount;
-    void promoAmount;
+    const total = Number(totalAmount || 0);
     const cash = Number(cashAmount || 0);
+    const promo = Number(promoAmount || 0);
+
+    if (allowLegacyAmountFallback && cash === 0 && promo === 0) {
+      return total;
+    }
 
     return cash;
   }

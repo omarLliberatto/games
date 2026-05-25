@@ -186,4 +186,88 @@ describe('InternalGamesController', () => {
     });
     expect(result.warnings).toEqual([]);
   });
+
+  it('keeps the GLI report available when the optional freespins source fails', async () => {
+    const prisma = {
+      gameSessionTransaction: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest
+        .fn()
+        .mockRejectedValue(
+          new Error('column payout_wallet_type does not exist'),
+        ),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest.fn().mockResolvedValue([]),
+    };
+    const controller = new InternalGamesController(
+      prisma as any,
+      gamesService as any,
+      buildConfigService(undefined),
+    );
+
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-05-01T00:00:00.000Z',
+      '2026-05-25T00:00:00.000Z',
+      'UTC',
+      'day',
+      'USD',
+    );
+
+    expect(result.rows).toEqual([]);
+  });
+
+  it('keeps the GLI report available when the optional rollover source fails', async () => {
+    const prisma = {
+      gameSessionTransaction: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            createdAt: new Date('2026-05-24T12:00:00.000Z'),
+            currency: 'USD',
+            betAmount: 100,
+            betAmountCash: 100,
+            betAmountPromo: 0,
+            winAmount: 40,
+            winAmountCash: 40,
+            winAmountPromo: 0,
+            type: 'BET',
+            session: {
+              playerId: 'player-1',
+            },
+          },
+        ]),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    };
+    const gamesService = {
+      getBonusConversionsPeriodCurrencySummary: jest
+        .fn()
+        .mockRejectedValue(new Error('wallet summary unavailable')),
+    };
+    const controller = new InternalGamesController(
+      prisma as any,
+      gamesService as any,
+      buildConfigService(undefined),
+    );
+
+    const result = await controller.getTotalGamingActivitySource(
+      '11111111-1111-1111-1111-111111111111',
+      '2026-05-01T00:00:00.000Z',
+      '2026-05-25T00:00:00.000Z',
+      'UTC',
+      'day',
+      'USD',
+    );
+
+    expect(result.rows).toEqual([
+      expect.objectContaining({
+        date: '2026-05-24',
+        currency: 'USD',
+        totalRealBetAmount: 100,
+        totalRealGgr: 60,
+        totalRolloverConvertedAmount: 0,
+        totalRealNgr: 60,
+      }),
+    ]);
+  });
 });

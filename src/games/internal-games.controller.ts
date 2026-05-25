@@ -33,6 +33,18 @@ import { RolloverMetadataRequestDto } from './dtos/rollover-metadata.dto';
 import { GetPlayersTransactionsSummaryDto } from './dtos/get-players-transactions-summary.dto';
 import { Public } from 'src/submodules/sm-play-common';
 
+type RegulatoryFreespinRow = {
+  finishedAt: Date;
+  currency: string;
+  amount: number | string | null;
+};
+
+type RegulatoryRolloverRow = {
+  date: string | null;
+  currency: string | null;
+  amount: number;
+};
+
 @Controller('internal/games')
 @ApiTags('Games (Internal)')
 @ApiHeader({ name: 'x-internal-secret', required: true })
@@ -49,7 +61,7 @@ export class InternalGamesController {
   ) {}
 
   @Get('list')
-  async getGamesList(@Query('tenantId') tenantId: string) {
+  async getGamesList(@Query('tenantId') _tenantId: string) {
     // Retornamos la info necesaria para el reporte
     return this.prisma.game.findMany({
       // Si el juego es global, quitamos el filtro de tenantId o lo ajustamos según tu lógica
@@ -144,27 +156,13 @@ export class InternalGamesController {
           createdAt: 'asc',
         },
       }),
-      this.prisma.$queryRaw<
-        Array<{
-          finishedAt: Date;
-          currency: string;
-          amount: number | string | null;
-        }>
-      >`
-        SELECT
-          fs.finished_at AS "finishedAt",
-          fs.currency,
-          COALESCE(fs.finished_amount, 0)::float AS amount
-        FROM freespins fs
-        WHERE fs.tenant_id = ${tenantId}::uuid
-          AND fs.status = 'FINISHED'::"FreespinStatus"
-          AND fs.finished_at >= ${effectiveDateFrom}
-          AND fs.finished_at <= ${dateTo}
-          AND fs.finished_amount IS NOT NULL
-          AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
-          ${currency ? Prisma.sql`AND fs.currency = ${currency}` : Prisma.empty}
-      `,
-      this.gamesService.getBonusConversionsPeriodCurrencySummary(
+      this.fetchRegulatoryFreespins(
+        tenantId,
+        effectiveDateFrom,
+        dateTo,
+        currency,
+      ),
+      this.fetchRegulatoryRolloverRows(
         tenantId,
         effectiveDateFrom,
         dateTo,
@@ -402,6 +400,71 @@ export class InternalGamesController {
     }
 
     return date;
+  }
+
+  private async fetchRegulatoryFreespins(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    currency?: string,
+  ): Promise<RegulatoryFreespinRow[]> {
+    try {
+      return await this.prisma.$queryRaw<RegulatoryFreespinRow[]>`
+        SELECT
+          fs.finished_at AS "finishedAt",
+          fs.currency,
+          COALESCE(fs.finished_amount, 0)::float AS amount
+        FROM freespins fs
+        WHERE fs.tenant_id = ${tenantId}::uuid
+          AND fs.status = 'FINISHED'::"FreespinStatus"
+          AND fs.finished_at >= ${dateFrom}
+          AND fs.finished_at <= ${dateTo}
+          AND fs.finished_amount IS NOT NULL
+          AND fs.payout_wallet_type = 'REAL'::"FreespinPayoutWalletType"
+          ${currency ? Prisma.sql`AND fs.currency = ${currency}` : Prisma.empty}
+      `;
+    } catch (error) {
+      this.logger.warn(
+        `[RegulatoryReports][freespins] optional source unavailable; continuing with zero freespin totals. ${this.describeOptionalSourceError(error)}`,
+      );
+      return [];
+    }
+  }
+
+  private async fetchRegulatoryRolloverRows(
+    tenantId: string,
+    dateFrom: Date,
+    dateTo: Date,
+    granularity: 'day' | 'month',
+    timezone: string,
+    currency?: string,
+  ): Promise<RegulatoryRolloverRow[]> {
+    try {
+      return await this.gamesService.getBonusConversionsPeriodCurrencySummary(
+        tenantId,
+        dateFrom,
+        dateTo,
+        granularity,
+        timezone,
+        currency,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `[RegulatoryReports][rollover] optional source unavailable; continuing with zero rollover totals. ${this.describeOptionalSourceError(error)}`,
+      );
+      return [];
+    }
+  }
+
+  private describeOptionalSourceError(error: unknown) {
+    if (error instanceof Error) {
+      return JSON.stringify({
+        name: error.name,
+        message: error.message,
+      });
+    }
+
+    return JSON.stringify({ error });
   }
 
   private formatRegulatoryPeriodDate(

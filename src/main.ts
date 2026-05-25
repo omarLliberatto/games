@@ -10,6 +10,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 
 import { Request, Response, json } from 'express';
 import { PlayerBlockedGuard } from './common/guards/player-blocked.guard';
+import { parseTrustProxy } from './submodules/sm-play-common';
 
 declare global {
   namespace Express {
@@ -56,7 +57,10 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const logger = new Logger('Bootstrap');
 
-  app.getHttpAdapter().getInstance().set('trust proxy', true);
+  app
+    .getHttpAdapter()
+    .getInstance()
+    .set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
   app.use(json({ verify: getRawBody }));
 
   app.setGlobalPrefix('api/v1');

@@ -2,6 +2,9 @@ import * as Joi from 'joi';
 
 export const EnvSchema = Joi.object({
   HTTP_PORT: Joi.number().default(2001),
+  TRUST_PROXY: Joi.alternatives()
+    .try(Joi.boolean(), Joi.number(), Joi.string())
+    .default(false),
   DATABASE_URL: Joi.string().required(),
   INTERNAL_API_SECRET: Joi.string().required(),
   // Day on which `bet_amount_cash` / `win_amount_cash` started being populated

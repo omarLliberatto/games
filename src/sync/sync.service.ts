@@ -1,6 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Game, Prisma } from '@prisma/client';
 
 import { EventPublisherService } from 'src/submodules/sm-play-common/services/event-publisher.service';
 import { SqsEventTypes } from 'src/submodules/sm-play-common/types/sqs-event-types';
@@ -12,37 +11,6 @@ import {
 
 import { PrismaService } from '@db/prisma/prisma.service';
 import { SoftswissAdapter } from './adapters/softswiss.adapter';
-
-type GameParameterField =
-  | 'category'
-  | 'theme'
-  | 'devices'
-  | 'live'
-  | 'payout'
-  | 'volatilityRating'
-  | 'hitRate'
-  | 'hasFreespins'
-  | 'hasJackpot'
-  | 'lines'
-  | 'ways'
-  | 'releasedAt'
-  | 'recalledAt';
-
-const TRACKED_GAME_PARAMETER_FIELDS: GameParameterField[] = [
-  'category',
-  'theme',
-  'devices',
-  'live',
-  'payout',
-  'volatilityRating',
-  'hitRate',
-  'hasFreespins',
-  'hasJackpot',
-  'lines',
-  'ways',
-  'releasedAt',
-  'recalledAt',
-];
 
 const SYSTEM_EVENT_ACTOR_ID = 'SYSTEM';
 
@@ -115,10 +83,6 @@ export class SyncService {
 
               const changedAt = new Date().toISOString();
               const activeChanged = existingGame.active !== !!game.active;
-              const parameterChanges = this.getGameParameterChanges(
-                existingGame,
-                game,
-              );
 
               await tx.game.update({
                 where: { id: existingGame.id },
@@ -133,20 +97,6 @@ export class SyncService {
                     gameName: game.title,
                     previousActive: existingGame.active,
                     currentActive: !!game.active,
-                    changedAt,
-                  }),
-                );
-              }
-
-              if (parameterChanges.changedFields.length > 0) {
-                eventsToPublish.push(() =>
-                  this.publishGameParametersChangedEvent({
-                    gameId: existingGame.id,
-                    externalId: existingGame.externalId,
-                    gameName: game.title,
-                    changedFields: parameterChanges.changedFields,
-                    previousValues: parameterChanges.previousValues,
-                    newValues: parameterChanges.newValues,
                     changedAt,
                   }),
                 );
@@ -203,49 +153,6 @@ export class SyncService {
     };
   }
 
-  private getGameParameterChanges(existingGame: Game, incomingGame: CanonicalGame) {
-    const changedFields: string[] = [];
-    const previousValues: Record<string, unknown> = {};
-    const newValues: Record<string, unknown> = {};
-
-    for (const field of TRACKED_GAME_PARAMETER_FIELDS) {
-      const previousValue = this.normalizeComparableValue(existingGame[field]);
-      const nextValue = this.normalizeComparableValue(incomingGame[field]);
-
-      if (!this.areValuesEqual(previousValue, nextValue)) {
-        changedFields.push(field);
-        previousValues[field] = previousValue;
-        newValues[field] = nextValue;
-      }
-    }
-
-    return { changedFields, previousValues, newValues };
-  }
-
-  private normalizeComparableValue(value: unknown): unknown {
-    if (value instanceof Prisma.Decimal) {
-      return value.toString();
-    }
-
-    if (value instanceof Date) {
-      return value.toISOString();
-    }
-
-    if (Array.isArray(value)) {
-      return value.map((item) => this.normalizeComparableValue(item));
-    }
-
-    if (value && typeof value === 'object') {
-      return JSON.parse(JSON.stringify(value));
-    }
-
-    return value ?? null;
-  }
-
-  private areValuesEqual(left: unknown, right: unknown) {
-    return JSON.stringify(left) === JSON.stringify(right);
-  }
-
   private async publishGameActivationEvent(metadata: {
     gameId: string;
     externalId: string;
@@ -271,28 +178,5 @@ export class SyncService {
     };
 
     await this.eventPublisher.publish(eventName, payload);
-  }
-
-  private async publishGameParametersChangedEvent(metadata: {
-    gameId: string;
-    externalId: string;
-    gameName: string;
-    changedFields: string[];
-    previousValues: Record<string, unknown>;
-    newValues: Record<string, unknown>;
-    changedAt: string;
-  }) {
-    await this.eventPublisher.publish(
-      SqsEventTypes.GAME_PARAMETERS_CHANGED,
-      {
-        category: 'SYSTEM',
-        severity: 'INFO',
-        title: 'Parámetros de juego actualizados',
-        message: 'Se actualizaron parámetros del juego.',
-        actorId: SYSTEM_EVENT_ACTOR_ID,
-        sourceService: 'games-ms',
-        metadata,
-      },
-    );
   }
 }

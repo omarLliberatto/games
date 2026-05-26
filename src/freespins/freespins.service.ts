@@ -1337,4 +1337,18 @@ export class FreespinsService {
       await tx.freespinCampaignAudience.createMany({ data: rows });
     }
   }
+
+  async listCampaignClaimants(campaignId: string) {
+    const freespins = await this.prisma.freespin.findMany({
+      where: { campaignId },
+      select: { id: true, playerId: true, assignedAt: true, status: true },
+      orderBy: { assignedAt: 'desc' },
+    });
+    return freespins.map((f) => ({
+      assignmentId: f.id,
+      playerId: f.playerId,
+      claimedAt: f.assignedAt,
+      status: f.status,
+    }));
+  }
 }
